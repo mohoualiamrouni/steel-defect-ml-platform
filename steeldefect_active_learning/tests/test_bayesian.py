@@ -1,6 +1,8 @@
 """Unit tests for Bayesian A/B layer."""
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -20,10 +22,10 @@ class TestBetaBinomial:
             n_samples=20_000, seed=0,
         )
         assert out["p_b_gt_a"] > 0.99
-        assert out["decision"] == "ship_b"
+        assert out["p_b_gt_a_reaches_threshold"] is True
         assert out["expected_loss_ship_b"] < out["expected_loss_keep_a"]
 
-    def test_no_winner_under_h0(self):
+    def test_no_difference_under_h0(self):
         out = beta_binomial_decision(
             successes_a=80, trials_a=100,
             successes_b=80, trials_b=100,
@@ -31,7 +33,7 @@ class TestBetaBinomial:
         )
         # P(B > A) should hover around 0.5 (uniform prior, identical data).
         assert 0.4 < out["p_b_gt_a"] < 0.6
-        assert out["decision"] == "keep_a"
+        assert out["p_b_gt_a_reaches_threshold"] is False
 
     def test_credible_interval_brackets_zero_under_h0(self):
         out = beta_binomial_decision(
@@ -49,7 +51,7 @@ class TestNormalDecision:
         b = rng.normal(0.7, 0.1, size=200)
         out = normal_decision(a, b, n_samples=20_000, seed=0)
         assert out["p_b_gt_a"] > 0.99
-        assert out["decision"] == "ship_b"
+        assert out["p_b_gt_a_reaches_threshold"] is True
 
     def test_n_too_small_returns_not_applicable(self):
         out = normal_decision(np.array([0.5]), np.array([0.6]))
@@ -82,7 +84,7 @@ class TestBayesianSummary:
         assert lo < 32 / 650 < hi        # observed acc_B - acc_A = (325 - 293) / 650
         # Dirichlet(33, 294, 326, 1): E[acc_A] = (33 + 294) / 654, E[acc_B] = (33 + 326) / 654.
         assert (acc["posterior_mean_a"], acc["posterior_mean_b"]) == (327 / 654, 359 / 654)
-        assert acc["decision"] == "keep_a"                       # 0.9008 < 0.95
+        assert acc["p_b_gt_a_reaches_threshold"] is False       # 0.9008 < 0.95
         assert acc["expected_loss_keep_a"] > acc["expected_loss_ship_b"]
 
     def test_accuracy_posterior_uses_the_pairing(self):
@@ -94,3 +96,30 @@ class TestBayesianSummary:
     def test_accuracy_block_absent_on_invalid_input(self):
         frame = _paired_frame(32, 293, 325, 0).drop(columns=["image_id"])
         assert "accuracy" not in bayesian_summary(frame, n_samples=1_000)
+
+
+def test_no_diagnostic_block_names_a_decision(ab_df_classification):
+    # The blocks used to say ship_b or keep_a, and the entropy and margin blocks named a
+    # "winner": labels that read as decisions, beside the gate's (ab_decision.json).
+    from steeldefect_active_learning.ab_testing.metrics import compute_all_metrics
+    metrics = compute_all_metrics(ab_df_classification, bayesian=True)
+    for block in metrics["bayesian"].values():
+        assert "decision" not in block and isinstance(block["p_b_gt_a_reaches_threshold"], bool)
+    text = repr({k: v for k, v in metrics.items() if k != "sequential"})
+    assert not re.search(r": '(ship_b|keep_a)'|winner", text)
+
+
+@pytest.mark.filterwarnings("ignore:Mean of empty slice:RuntimeWarning")  # an all-NaN column
+@pytest.mark.parametrize("a, b, expected", [
+    (0.2, 0.5, "b"), (0.5, 0.2, "a"), (0.3, 0.3, "equal"), (float("nan"), 0.3, None),
+])
+def test_entropy_and_margin_comparisons_describe_without_judging(a, b, expected):
+    # A tie, or a NaN mean (it compares false), used to name B.
+    from steeldefect_active_learning.ab_testing.metrics import (
+        entropy_comparison, margin_comparison,
+    )
+    frame = pd.DataFrame({"entropy_a": [a, a], "entropy_b": [b, b],
+                          "margin_a": [a, a], "margin_b": [b, b]})
+    lower = {"a": "b", "b": "a"}.get(expected, expected)    # the smaller entropy
+    assert entropy_comparison(frame)["lower_mean_entropy"] == lower
+    assert margin_comparison(frame)["higher_mean_margin"] == expected

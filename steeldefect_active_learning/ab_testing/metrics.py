@@ -126,7 +126,10 @@ def entropy_comparison(df: pd.DataFrame) -> Dict[str, float]:
     when run in classification mode).
 
     Returns:
-        Dict with mean/std entropy per model and the entropy delta.
+        Dict with mean/std entropy per model, the entropy delta and
+        ``lower_mean_entropy`` (see :func:`_which_model`): which model is the more
+        certain on average. A description, not a verdict: a model can be confidently
+        wrong.
     """
     out: Dict[str, float] = {}
     for m in ("a", "b"):
@@ -138,15 +141,27 @@ def entropy_comparison(df: pd.DataFrame) -> Dict[str, float]:
     if "entropy_a" in df.columns and "entropy_b" in df.columns:
         delta = df["entropy_a"] - df["entropy_b"]
         out["mean_entropy_delta"] = float(delta.mean())
-        out["entropy_winner"] = "a" if out.get("mean_entropy_a", 0) < out.get("mean_entropy_b", 0) else "b"
+        out["lower_mean_entropy"] = _which_model(-out["mean_entropy_a"], -out["mean_entropy_b"])
     return out
+
+
+def _which_model(value_a: float, value_b: float) -> Optional[str]:
+    """'a' or 'b', whichever value is the larger; 'equal' on a tie; None when either is
+    undefined (NaN). Callers negate a quantity to name the smaller one."""
+    if math.isnan(value_a) or math.isnan(value_b):
+        return None
+    if value_a == value_b:
+        return "equal"
+    return "a" if value_a > value_b else "b"
 
 
 def margin_comparison(df: pd.DataFrame) -> Dict[str, float]:
     """Compare margin scores between models.
 
     Margin = softmax_top1 - softmax_top2.  Higher margin = more confident.
-    Requires 'margin_a' and 'margin_b' columns.
+    Requires 'margin_a' and 'margin_b' columns. ``higher_mean_margin`` (see
+    :func:`_which_model`) names the more confident model on average, which says
+    nothing about which one is right.
     """
     out: Dict[str, float] = {}
     for m in ("a", "b"):
@@ -155,7 +170,7 @@ def margin_comparison(df: pd.DataFrame) -> Dict[str, float]:
             out[f"mean_margin_{m}"]   = float(df[col].mean())
             out[f"std_margin_{m}"]    = float(df[col].std())
     if "margin_a" in df.columns and "margin_b" in df.columns:
-        out["margin_winner"] = "a" if out.get("mean_margin_a", 0) > out.get("mean_margin_b", 0) else "b"
+        out["higher_mean_margin"] = _which_model(out["mean_margin_a"], out["mean_margin_b"])
     return out
 
 

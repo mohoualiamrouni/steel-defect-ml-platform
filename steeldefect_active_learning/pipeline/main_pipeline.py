@@ -780,10 +780,11 @@ def _run_ab_testing(cfg: PipelineConfig, model_a, loader, device: str) -> Dict[s
     ``ab_decision.json`` (the gate's verdict), the figures, and the PDF report, whose
     cover shows the same verdict. Both JSON files are strict JSON.
 
-    ``ab_metrics.json`` keeps the diagnostic blocks as compute_all_metrics returns them,
-    with their own labels (the Bayesian blocks' ship_b or keep_a, the sequential block's
-    decision, the entropy and margin "winner"): they are diagnostics, and the decision is
-    the one in ``ab_decision.json``.
+    ``ab_metrics.json`` keeps the diagnostic blocks as compute_all_metrics returns them.
+    None names a decision of its own (the Bayesian blocks say whether a posterior reaches
+    a threshold, the entropy and margin blocks which model is the more certain), except
+    the sequential block's stopping rule: the decision is the one in
+    ``ab_decision.json``.
 
     The gate needs labels. The demo predictions carry them; with model checkpoints,
     ``run_ab_comparison`` reads the images without their labels and returns no ``label``
