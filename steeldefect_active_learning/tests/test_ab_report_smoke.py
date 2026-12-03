@@ -136,8 +136,11 @@ def test_report_reads_derived_columns_and_the_cascade_mcnemar(demo, tmp_path, mo
                    for t in per_class_delta)
     assert not any("improved" in t.lower() or "degraded" in t.lower() for t in per_class_delta)
     assert not any("[+]" in t or "[-]" in t for t in summary)
-    # Mann-Whitney ran on the demo's confidences: no Welch interval, on any page.
-    assert "n/a (Welch only)" in summary and "(nan, nan)" not in summary
+    # The paired t-test on the confidences, with its interval of B − A.
+    stat = metrics.statistical_significance_test(demo)
+    assert f"95% CI ({stat['ci_low']:+.4f}, {stat['ci_high']:+.4f})" in summary
+    assert not any("Welch" in t or "Mann-Whitney" in t or "Post hoc" in t
+                   for t in summary + statistics)
 
 
 def test_an_invalid_slice_gets_no_mcnemar_test_and_no_accuracies(demo, tmp_path, monkeypatch):

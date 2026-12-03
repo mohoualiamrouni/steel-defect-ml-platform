@@ -75,7 +75,8 @@ def test_the_cli_runs_the_gate_and_writes_its_verdict(run, capsys, monkeypatch):
         assert reason["detail"] in printed
     assert printed.index("Promotion decision") < printed.index("Diagnostics (they do not decide promotion)")
     assert "SRM check                    not applicable (paired evaluation: no 'arm' column)" in printed
-    assert "Mann-Whitney U = 691179" in printed and "Welch t" not in printed
+    assert "paired t = -6.31  df=1099" in printed
+    assert not re.search(r"Welch|Mann-Whitney|[Pp]ost hoc", printed)
     assert not re.search(r"SIGNIFICANT|\[OK\] adequate|\[!\] HIGH|winner", printed)
 
     # ab_metrics.json is strict JSON, and holds the block the gate read.

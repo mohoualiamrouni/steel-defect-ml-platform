@@ -324,29 +324,15 @@ def test_the_audit_rows_have_the_table_types(job, registry, config_path):
         assert row["event_ts"].tzinfo is timezone.utc
 
 
-def _normal_confidences(df: pd.DataFrame) -> pd.DataFrame:
-    """The same images with normal confidences: Shapiro-Wilk keeps Welch's t (seed 1)."""
-    rng = np.random.default_rng(1)
-    return df.assign(confidence_a=rng.normal(0.70, 0.05, len(df)),
-                     confidence_b=rng.normal(0.68, 0.05, len(df)))
-
-
-@pytest.mark.parametrize("make, test_used", [
-    (_promote_frame, "mann_whitney_u"),
-    (lambda: _normal_confidences(_promote_frame()), "welch_t"),
-], ids=["uniform confidences", "normal confidences"])
-def test_the_diagnostics_keep_each_confidence_test_under_its_name(job, registry, config_path,
-                                                                 make, test_used):
-    # The audit row had no column for the Mann-Whitney U.
-    df = make()
+def test_the_diagnostics_keep_the_paired_confidence_tests(job, registry, config_path):
+    # The audit row once had a column for Welch's t and none for Mann-Whitney's U; the
+    # block is now the paired t-test and the Wilcoxon signed-rank test, kept whole.
+    df = _promote_frame()
     spark = FakeSpark(df)
     job.main(spark, "eval-1", A, B, promote=False, config_path=config_path)
     stored = json.loads(spark.rows()[0]["diagnostics_json"])["statistical"]
-    stat = strict(statistical_significance_test(df))
-    assert stored["test_used"] == stat["test_used"] == test_used
-    assert (stored["t_stat"], stored["u_stat"], stored["p_value"]) == (
-        stat["t_stat"], stat["u_stat"], stat["p_value"])
-    assert (stored["t_stat"] is None) == (test_used == "mann_whitney_u")
+    assert stored == strict(statistical_significance_test(df))
+    assert stored["difference"] == "confidence_b - confidence_a" and stored["n"] == len(df)
 
 
 def test_the_decision_is_recorded_before_the_registry_moves(job, registry, config_path):

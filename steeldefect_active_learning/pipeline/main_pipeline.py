@@ -924,17 +924,17 @@ def _print_diagnostics(metrics: Dict[str, Any]) -> None:
         _row("Disagreement rate", f"{metrics['disagreement']['rate']:.1%}")
     stat = metrics.get("statistical")
     if stat is not None:
-        _row("Confidence test", f"{statistic_label(stat)}  p={stat['p_value']:.4g}  "
-                                f"({stat['test_used']})")
-        _row("Cohen's d (Hedges)",
-             f"{stat['cohens_d']:.4f} / {stat.get('cohens_d_hedges', float('nan')):.4f}  "
-             f"({stat['effect_magnitude']})")
-        ci = stat["confidence_interval_95"]
-        _row("95% CI of conf. A - B", f"({ci[0]:.4f}, {ci[1]:.4f})"
-             if stat["test_used"] == "welch_t" else "n/a (Welch only)")
+        _row("Confidence B - A", f"{stat['mean_diff']:+.4f}  ({stat['ci_level']:.0%} CI "
+                                 f"{stat['ci_low']:+.4f}, {stat['ci_high']:+.4f})")
+        _row("Paired t-test", f"{statistic_label(stat)}  df={stat['df']}  "
+                              f"p={stat['p_value']:.4g}")
+        _row("Wilcoxon signed-rank", f"p={stat['wilcoxon_p']:.4g}")
+        _row("Effect size d_z / d_av",
+             f"{stat['d_z']:.4f} / {stat['d_av']:.4f}  ({stat['effect_magnitude']})")
     pwr = metrics.get("power")
     if pwr is not None:
-        _row("Post hoc power", f"{pwr['achieved_power']:.1%}  (at the observed effect)")
+        _row("Detectable shift", f"{pwr['detectable_shift']:.4f}  "
+                                 f"(paired t-test, {pwr['power']:.0%} power)")
     delta = metrics.get("delta")
     if delta is not None:
         _row("Conf delta mean/p90", f"{delta['mean']:.4f} / {delta['p90']:.4f}")

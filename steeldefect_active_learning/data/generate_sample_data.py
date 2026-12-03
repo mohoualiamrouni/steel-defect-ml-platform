@@ -1014,9 +1014,8 @@ def generate_demo_ab_data(
         true_label = int(row["class_id"])
         # Scale controls logit peakiness → confidence distribution spread.
         # Lowered (was 2.5-4.5 / 1.5-3.5) so the softmax max does NOT saturate
-        # near 1.0: this yields wider, OVERLAPPING confidence distributions. They
-        # are not normal, so the cascade compares them with Mann-Whitney U, not
-        # Welch's t.
+        # near 1.0: this yields wider, OVERLAPPING confidence distributions, whose
+        # paired differences the cascade's diagnostic tests read.
         scale_a = rng.uniform(1.8, 3.2)
         scale_b = rng.uniform(1.7, 3.1)
 
