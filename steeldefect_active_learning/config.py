@@ -140,8 +140,11 @@ class ABTestingConfig:
                                        disables variance reduction. The covariate must
                                        be pre-treatment (e.g., previous-batch confidence).
         sequential:                    "msprt" | "obrien_fleming" | None. Adds the
-                                       sequential diagnostic block (Johari et al. 2017);
-                                       the gate does not read it.
+                                       sequential diagnostic block on the paired
+                                       confidence differences: the mSPRT's always-valid
+                                       p-value and confidence sequence (Lai 1976; Johari
+                                       et al. 2017), or O'Brien-Fleming at the run's single
+                                       look. The gate does not read it.
         bayesian_decision_threshold:   The level that the diagnostic Bayesian blocks
                                        compare P(B > A) with, in their
                                        ``p_b_gt_a_reaches_threshold`` field; the gate

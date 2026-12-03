@@ -82,7 +82,7 @@ ab_testing:
   expected_arm_ratio: 0.5                # expected fraction of arm A for that diagnostic
   bootstrap_n: 1000                      # Resamples for percentile / BCa CIs
   cuped_covariate: null                  # column name for CUPED variance reduction; null = off
-  sequential: "msprt"                    # null | msprt | obrien_fleming (diagnostic; not read by the gate)
+  sequential: "msprt"                    # null | msprt | obrien_fleming, on the paired confidence differences (diagnostic; not read by the gate)
   bayesian_decision_threshold: 0.95      # diagnostic Bayesian blocks only; the gate thresholds no posterior
   calibrate_before_comparison: false     # not implemented: read by no code
   # ─── Promotion gate v2 (ab_testing/promotion.py), paired offline evaluation ─

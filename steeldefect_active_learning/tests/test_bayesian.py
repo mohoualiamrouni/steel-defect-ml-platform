@@ -102,11 +102,13 @@ def test_no_diagnostic_block_names_a_decision(ab_df_classification):
     # The blocks used to say ship_b or keep_a, and the entropy and margin blocks named a
     # "winner": labels that read as decisions, beside the gate's (ab_decision.json).
     from steeldefect_active_learning.ab_testing.metrics import compute_all_metrics
-    metrics = compute_all_metrics(ab_df_classification, bayesian=True)
+    metrics = compute_all_metrics(ab_df_classification, bayesian=True, sequential="msprt")
     for block in metrics["bayesian"].values():
         assert "decision" not in block and isinstance(block["p_b_gt_a_reaches_threshold"], bool)
-    text = repr({k: v for k, v in metrics.items() if k != "sequential"})
-    assert not re.search(r": '(ship_b|keep_a)'|winner", text)
+    # The sequential block said stop_reject_h0 or continue under a "decision" key.
+    assert "decision" not in metrics["sequential"]
+    assert isinstance(metrics["sequential"]["rejects_h0"], bool)
+    assert not re.search(r": '(ship_b|keep_a)'|winner|stop_reject", repr(metrics))
 
 
 @pytest.mark.filterwarnings("ignore:Mean of empty slice:RuntimeWarning")  # an all-NaN column

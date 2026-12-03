@@ -811,6 +811,31 @@ def power_analysis(df: pd.DataFrame, alpha: float = 0.05) -> Dict:
 
 
 # ---------------------------------------------------------------------------
+# Paired confidence differences
+# ---------------------------------------------------------------------------
+
+def _paired_confidences(df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The confidences of A and B on the images where both are finite, and that mask."""
+    a = df["confidence_a"].astype(float).to_numpy()
+    b = df["confidence_b"].astype(float).to_numpy()
+    keep = np.isfinite(a) & np.isfinite(b)
+    return a[keep], b[keep], keep
+
+
+def _paired_z(d: np.ndarray) -> float:
+    """Normal score of the paired t-test of mean(d) = 0 at the same one-sided tail
+    probability, signed by t; infinite when every difference equals a nonzero mean."""
+    from scipy import stats
+    if d.size < 2:
+        raise ValueError(f"a paired z needs at least two differences, got {d.size}")
+    mean, sd = float(d.mean()), float(d.std(ddof=1))
+    if sd == 0.0:
+        return 0.0 if mean == 0.0 else math.copysign(math.inf, mean)
+    t = mean / (sd / math.sqrt(d.size))
+    return math.copysign(float(stats.norm.isf(stats.t.sf(abs(t), d.size - 1))), t)
+
+
+# ---------------------------------------------------------------------------
 # Unified summary
 # ---------------------------------------------------------------------------
 
@@ -848,6 +873,8 @@ def compute_all_metrics(
                          "none"}. Reads from cfg.ab_testing.multiple_testing_correction.
         srm_threshold:   p-value below which the SRM check flags a mismatch.
         expected_ratio:  Expected fraction of arm A in the SRM check. Default 0.5.
+        sequential:      "msprt" or "obrien_fleming": the sequential block, on the paired
+                         differences confidence_b − confidence_a; None: no block.
         class_col, id_col, cluster_col: columns of the paired-counts contract
                          (``paired.paired_counts``).
 
@@ -863,7 +890,11 @@ def compute_all_metrics(
             "power":             achieved power + required n at 80%
             "mcnemar":           two-sided McNemar (when paired_counts is valid)
             "per_class_mcnemar": per-class McNemar with the correction (idem)
-            "cuped", "bootstrap", "bayesian", "sequential": when requested
+            "sequential":        when requested, on the paired confidence differences: the
+                                 mSPRT's always-valid p-value and confidence sequence, or
+                                 O'Brien-Fleming at one look; rejects_h0 says whether the
+                                 test rejects mean(conf_b − conf_a) = 0
+            "cuped", "bootstrap", "bayesian": when requested
             "entropy", "margin": when their columns are present
             "segmentation":      IoU / Dice metrics (if task='segmentation')
             "per_class":         per-class agreement breakdown
@@ -938,29 +969,24 @@ def compute_all_metrics(
     if bayesian:
         run("bayesian", bayesian_block)
 
-    # Sequential / always-valid testing (mSPRT or O'Brien-Fleming).
+    # Sequential tests on the paired differences d = conf_b - conf_a, one per image.
     def sequential_block() -> Dict:
-        from .sequential import MSPRTState, confidence_sequence, obrien_fleming_decide
+        from .sequential import MSPRT, obrien_fleming_decide
+        a, b, keep = _paired_confidences(df)
+        d = b - a
+        head = {"method": sequential, "difference": "confidence_b - confidence_a",
+                "n": int(d.size), "n_dropped": int((~keep).sum()),
+                "mean_diff": float(d.mean()) if d.size else float("nan")}
         if sequential == "msprt":
-            a = df["confidence_a"].dropna().values.astype(float)
-            b = df["confidence_b"].dropna().values.astype(float)
-            state = MSPRTState()
-            state.update_batch(a, b)
-            cs_lo, cs_hi = confidence_sequence(state, alpha=alpha)
-            return {
-                "method":     "msprt",
-                "p_av":       state.always_valid_p(),
-                "delta":      state.mean_diff(),
-                "cs_low":     cs_lo,
-                "cs_high":    cs_hi,
-                "decision":   "stop_reject_h0" if state.always_valid_p() < alpha else "continue",
-            }
-        # O'Brien-Fleming: treat the current run as the final (and only) look — a sane
-        # default; users with multi-look plans can call the helper directly.
-        block = obrien_fleming_decide(z_observed=out["statistical"]["z"],
-                                      look=1, n_looks=1, alpha=alpha)
-        block["method"] = "obrien_fleming"
-        return block
+            test = MSPRT(alpha=alpha)
+            look = test.update_batch(d)
+            return {**head, "variance": "unknown (t mixture)", "mixing_var": test.mixing_var,
+                    "p_av": look["p_value"], "cs_low": look["ci_low"],
+                    "cs_high": look["ci_high"], "rejects_h0": look["rejects_h0"]}
+        # O'Brien-Fleming at the single look of this run, whose boundary is the
+        # fixed-sample z_{alpha/2}; a plan of K looks calls obrien_fleming_decide itself.
+        return {**head, **obrien_fleming_decide(_paired_z(d), look=1, n_looks=1,
+                                                alpha=alpha)}
 
     if sequential in ("msprt", "obrien_fleming") \
             and "confidence_a" in df.columns and "confidence_b" in df.columns:

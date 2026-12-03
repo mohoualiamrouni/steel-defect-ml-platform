@@ -308,24 +308,66 @@ class TestStatisticalSignificance:
             stats.norm.isf(stat["p_value"] / 2), rel=1e-12)
         assert statistic_label(stat) == f"Welch t = {stat['t_stat']:.2f}"
 
-    def test_obrien_fleming_reads_the_normal_score(self):
-        # p = 0.666: the old block compared U = 44084 with 1.96 and stopped, rejecting H0.
+    def test_obrien_fleming_reads_the_paired_normal_score(self):
+        # Independent confidences: the paired t-test of d = conf_b - conf_a, as a z with
+        # the same tail probability, against z_{alpha/2} at the run's single look.
         rng = np.random.default_rng(1)
         df = pd.DataFrame({"confidence_a": rng.uniform(0.5, 1.0, 300),
                            "confidence_b": rng.uniform(0.5, 1.0, 300)})
-        out = compute_all_metrics(df, sequential="obrien_fleming")
-        assert out["sequential"]["z_observed"] == out["statistical"]["z"]
-        assert abs(out["sequential"]["z_observed"]) < 1 and out["sequential"]["decision"] == "continue"
+        block = compute_all_metrics(df, sequential="obrien_fleming")["sequential"]
+        paired = stats.ttest_rel(df["confidence_b"], df["confidence_a"])
+        assert block["z_observed"] == pytest.approx(
+            np.sign(paired.statistic) * stats.norm.isf(paired.pvalue / 2), rel=1e-9)
+        assert block["z_critical"] == pytest.approx(stats.norm.isf(0.025), rel=1e-12)
+        assert (block["look"], block["n_looks"], block["n"]) == (1, 1, 300)
+        assert block["rejects_h0"] is False and "decision" not in block
 
-    def test_obrien_fleming_stops_on_complete_separation(self):
-        # Every confidence of B above every one of A: U = 0, the strongest evidence there
-        # is. The old block compared U = 0 with its boundary and said continue.
-        df = pd.DataFrame({"confidence_a": np.linspace(0.10, 0.40, 200),
-                           "confidence_b": np.linspace(0.60, 0.90, 200)})
-        out = compute_all_metrics(df, sequential="obrien_fleming")
-        assert out["statistical"]["test_used"] == "mann_whitney_u"
-        assert out["statistical"]["u_stat"] == 0 and out["statistical"]["z"] < -10
-        assert out["sequential"]["decision"] == "stop_reject_h0"
+    def test_obrien_fleming_rejects_when_every_difference_is_the_same(self):
+        # B's confidence is A's plus 0.25 on every image: t is infinite.
+        a = np.linspace(0.10, 0.40, 200)
+        df = pd.DataFrame({"confidence_a": a, "confidence_b": a + 0.25})
+        block = compute_all_metrics(df, sequential="obrien_fleming")["sequential"]
+        assert block["z_observed"] > 1e6 and block["rejects_h0"] is True
+
+
+class TestSequentialBlock:
+    @staticmethod
+    def _shifted(n=400, shift=0.01, seed=3):
+        # B = A + 0.01 + small noise on the same images: a sure paired gain that the
+        # spread of the confidences across images hides from two-sample tests.
+        rng = np.random.default_rng(seed)
+        a = rng.uniform(0.30, 0.95, n)
+        return pd.DataFrame({"confidence_a": a,
+                             "confidence_b": a + shift + rng.normal(0.0, 0.005, n)})
+
+    def test_msprt_reads_the_pairs(self):
+        df = self._shifted()
+        out = compute_all_metrics(df, sequential="msprt")
+        block = out["sequential"]
+        assert block["method"] == "msprt" and block["difference"] == "confidence_b - confidence_a"
+        assert block["rejects_h0"] is True and 0.0 < block["cs_low"] < 0.01 < block["cs_high"] < 0.02
+        assert block["mean_diff"] == pytest.approx((df["confidence_b"] - df["confidence_a"]).mean())
+        assert out["statistical"]["p_value"] > 0.05      # the two-sample test sees nothing
+        assert "decision" not in block
+
+    def test_msprt_is_the_sequential_module_on_the_differences(self):
+        from steeldefect_active_learning.ab_testing.sequential import MSPRT
+        df = self._shifted(n=120, shift=0.0)
+        block = compute_all_metrics(df, sequential="msprt", alpha=0.1)["sequential"]
+        test = MSPRT(alpha=0.1)
+        look = test.update_batch((df["confidence_b"] - df["confidence_a"]).to_numpy())
+        assert (block["p_av"], block["cs_low"], block["cs_high"], block["rejects_h0"]) == (
+            look["p_value"], look["ci_low"], look["ci_high"], look["rejects_h0"])
+        assert block["mixing_var"] == test.mixing_var
+
+    def test_incomplete_pairs_are_dropped_not_misaligned(self):
+        df = self._shifted(n=100)
+        df.loc[[3, 50], "confidence_a"] = np.nan
+        df.loc[[7], "confidence_b"] = np.nan
+        block = compute_all_metrics(df, sequential="msprt")["sequential"]
+        kept = df.dropna(subset=["confidence_a", "confidence_b"])
+        assert (block["n"], block["n_dropped"]) == (97, 3)
+        assert block["mean_diff"] == pytest.approx((kept["confidence_b"] - kept["confidence_a"]).mean())
 
     def test_the_sign_of_z_is_the_direction_of_the_test_that_ran(self):
         # A beats B on 80 % of the pairs, yet its mean is the lower (a fifth of its
