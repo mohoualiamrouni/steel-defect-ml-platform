@@ -134,8 +134,11 @@ class ABTestingConfig:
                                        'arm' column, which the paired gate refuses.
                                        Nothing refuses results on it.
         expected_arm_ratio:            Expected fraction in arm A (default 0.5).
-        bootstrap_n:                   Number of bootstrap resamples for percentile/
-                                       BCa CIs on Cohen's d and confidence-delta mean.
+        bootstrap_n:                   Resamples of the diagnostic paired bootstrap:
+                                       BCa CIs of the mean and of d_z of the confidence
+                                       differences B − A, each image resampled with both
+                                       of its confidences (each coil, given a cluster
+                                       column); 0 disables it.
         cuped_covariate:               Column name to use as the CUPED covariate. None
                                        disables variance reduction. The covariate must
                                        be pre-treatment (e.g., previous-batch confidence).

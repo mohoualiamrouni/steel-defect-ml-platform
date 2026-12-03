@@ -33,7 +33,7 @@ def _config(out: Path, predictions: Path):
     cfg = load_config(SHIPPED_CONFIG_PATH)
     cfg.output.dir = str(out)
     cfg.output.plots_dir = str(out / "plots")
-    cfg.ab_testing.bootstrap_n = 0          # the BCa jackknife is quadratic in n
+    cfg.ab_testing.bootstrap_n = 0          # the bootstrap is tested in test_metrics.py
     cfg.ab_testing.demo_predictions_path = str(predictions)
     return cfg
 

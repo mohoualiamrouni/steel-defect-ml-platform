@@ -7,6 +7,8 @@ import pytest
 from scipy import stats
 
 from steeldefect_active_learning.ab_testing.metrics import (
+    BOOTSTRAP_STATISTICS,
+    _jackknife,
     apply_cuped,
     bootstrap_ci,
     compute_all_metrics,
@@ -247,25 +249,114 @@ class TestCUPED:
 # ---------------------------------------------------------------------------
 
 class TestBootstrap:
-    def test_percentile_ci_brackets_estimate(self, rng):
-        a = rng.normal(0.7, 0.1, size=200)
-        b = rng.normal(0.6, 0.1, size=200)
-        out = bootstrap_ci(a, b, "cohens_d", n_resamples=500,
-                           method="percentile", alpha=0.05, seed=0)
-        assert out["ci_low"] <= out["estimate"] <= out["ci_high"]
+    @staticmethod
+    def _pairs(n=300, shift=0.02, seed=5):
+        # The confidences spread widely across images; B's exceeds A's by a steady 0.02.
+        rng = np.random.default_rng(seed)
+        a = rng.uniform(0.30, 0.95, n)
+        return a, a + shift + rng.normal(0.0, 0.02, n)
 
-    def test_bca_ci_returns_finite(self, rng):
-        a = rng.normal(0.7, 0.1, size=200)
-        b = rng.normal(0.6, 0.1, size=200)
-        out = bootstrap_ci(a, b, "mean_diff", n_resamples=500,
-                           method="bca", alpha=0.05, seed=0)
-        assert np.isfinite(out["ci_low"])
-        assert np.isfinite(out["ci_high"])
-        assert out["ci_low"] <= out["ci_high"]
+    def test_each_image_is_resampled_with_both_confidences(self):
+        a, b = self._pairs()
+        out = bootstrap_ci(a, b, "mean_diff", n_resamples=2_000)
+        # Paired half-width about 1.96 * 0.02 / sqrt(300) = 0.0023. Resampling A and B
+        # apart, as this function did, gives about 1.96 * sqrt(2 * 0.19^2 / 300) = 0.03,
+        # an interval that holds 0.
+        assert 0.015 < out["ci_low"] < out["estimate"] < out["ci_high"] < 0.025
+        assert out["estimate"] == pytest.approx(np.mean(b - a), rel=1e-12)
+        assert (out["unit"], out["n_units"], out["n_resamples"]) == ("image", 300, 2_000)
 
-    def test_unknown_statistic_raises(self):
+    def test_the_difference_is_b_minus_a(self):
+        a, b = self._pairs()
+        swapped = bootstrap_ci(b, a, "mean_diff", n_resamples=500)
+        assert swapped["estimate"] < 0 and swapped["ci_high"] < 0
+
+    def test_d_z_is_the_standardised_paired_effect(self):
+        a, b = self._pairs()
+        d = b - a
+        out = bootstrap_ci(a, b, "d_z", n_resamples=500)
+        assert out["estimate"] == pytest.approx(d.mean() / d.std(ddof=1), rel=1e-10)
+        assert out["ci_low"] < out["estimate"] < out["ci_high"]
+
+    @pytest.mark.parametrize("statistic", BOOTSTRAP_STATISTICS)
+    @pytest.mark.parametrize("clustered", [False, True])
+    def test_the_jackknife_leaves_one_unit_out(self, statistic, clustered):
+        # From running sums, in O(n); the old loop rebuilt the pooled sample n times.
+        d = np.random.default_rng(2).normal(0.1, 1.0, 60)
+        units = np.repeat(np.arange(20), 3) if clustered else np.arange(60)
+        sums = [np.bincount(units, weights=d), np.bincount(units, weights=d * d),
+                np.bincount(units).astype(float)]
+
+        def statistic_of(x):
+            return x.mean() if statistic == "mean_diff" else x.mean() / x.std(ddof=1)
+
+        np.testing.assert_allclose(_jackknife(statistic, *sums),
+                                   [statistic_of(d[units != u]) for u in range(len(sums[0]))],
+                                   rtol=1e-10)
+
+    def test_bca_step_by_step(self):
+        a, b = self._pairs(n=50)
+        d = b - a
+        out = bootstrap_ci(a, b, "mean_diff", n_resamples=999, seed=11)
+        boot = d[np.random.default_rng(11).integers(0, 50, size=(999, 50))].mean(axis=1)
+        z0 = stats.norm.ppf((np.sum(boot < d.mean()) + np.sum(boot <= d.mean())) / (2 * 999))
+        jack = np.array([np.delete(d, i).mean() for i in range(50)])
+        dev = jack.mean() - jack
+        accel = np.sum(dev ** 3) / (6 * np.sum(dev ** 2) ** 1.5)
+        levels = [stats.norm.cdf(z0 + (z0 + z) / (1 - accel * (z0 + z)))
+                  for z in stats.norm.ppf([0.025, 0.975])]
+        np.testing.assert_allclose([out["ci_low"], out["ci_high"]], np.quantile(boot, levels),
+                                   rtol=1e-10)
+
+    def test_blocks_of_resamples_change_nothing(self, monkeypatch):
+        from steeldefect_active_learning.ab_testing import metrics
+        a, b = self._pairs(n=40)
+        whole = bootstrap_ci(a, b, "d_z", n_resamples=300, seed=4)
+        monkeypatch.setattr(metrics, "_BOOTSTRAP_BLOCK", 7 * 40)       # 7 resamples a block
+        assert bootstrap_ci(a, b, "d_z", n_resamples=300, seed=4) == whole
+
+    def test_clusters_are_resampled_whole(self):
+        # Ten coils of 30 images whose differences share a coil effect: resampling the
+        # images takes 300 correlated differences for independent ones.
+        rng = np.random.default_rng(8)
+        coil = np.repeat(np.arange(10), 30)
+        a = rng.uniform(0.3, 0.9, 300)
+        b = a + 0.02 + rng.normal(0.0, 0.03, 10)[coil] + rng.normal(0.0, 0.005, 300)
+        by_image = bootstrap_ci(a, b, n_resamples=2_000)
+        by_coil = bootstrap_ci(a, b, n_resamples=2_000, clusters=coil)
+        assert (by_coil["unit"], by_coil["n_units"]) == ("cluster", 10)
+        assert by_coil["estimate"] == pytest.approx(by_image["estimate"], rel=1e-12)
+        assert (by_coil["ci_high"] - by_coil["ci_low"]) > 3 * (by_image["ci_high"] - by_image["ci_low"])
+
+    def test_bca_covers_a_skewed_mean(self):
+        # 400 samples of 40 centred exponential differences: the 90 % interval of the
+        # mean holds 0 in 86 % of them, SciPy's BCa in 85.5 % on the same samples (a
+        # skewed mean at n = 40 is the bootstrap's known weak spot). Coverage is too
+        # blunt to see the acceleration's sign; test_bca_step_by_step checks the formula.
+        rng = np.random.default_rng(12)
+        covered = 0
+        for k in range(400):
+            d = rng.exponential(1.0, 40) - 1.0
+            out = bootstrap_ci(np.zeros(40), d, n_resamples=1_000, alpha=0.1, seed=k)
+            covered += out["ci_low"] <= 0.0 <= out["ci_high"]
+        assert 0.84 <= covered / 400 <= 0.95
+
+    def test_degenerate_samples(self):
+        single = bootstrap_ci([0.5], [0.6], n_resamples=10)
+        assert np.isnan(single["ci_low"]) and single["n_resamples"] == 0
+        steady = bootstrap_ci(np.zeros(30), np.full(30, 0.25), n_resamples=50)
+        assert (steady["ci_low"], steady["estimate"], steady["ci_high"]) == (0.25, 0.25, 0.25)
+        undefined = bootstrap_ci(np.zeros(30), np.full(30, 0.25), "d_z", n_resamples=50)
+        assert np.isinf(undefined["estimate"]) and np.isnan(undefined["ci_low"])
+
+    @pytest.mark.parametrize("kwargs", [
+        {"statistic": "cohens_d"}, {"method": "basic"}, {"alpha": 0.0}, {"n_resamples": 0},
+        {"n_resamples": 2.5}, {"b": np.zeros(4)}, {"b": np.array([0.1, np.nan, 0.2, 0.3, 0.4])},
+        {"clusters": [1, 2, None, 3, 3]}, {"clusters": [1, 2]},
+    ])
+    def test_invalid_arguments_raise(self, kwargs):
         with pytest.raises(ValueError):
-            bootstrap_ci(np.zeros(5), np.zeros(5), "xyz")
+            bootstrap_ci(**{"a": np.zeros(5), "b": np.full(5, 0.1), **kwargs})
 
 
 # ---------------------------------------------------------------------------
@@ -535,3 +626,18 @@ class TestComputeAllMetrics:
         assert "bootstrap" not in out
         out2 = compute_all_metrics(ab_df_classification, bootstrap_n=200)
         assert "bootstrap" in out2
+
+    def test_the_bootstrap_block_is_paired(self, ab_df_classification):
+        block = compute_all_metrics(ab_df_classification, bootstrap_n=300)["bootstrap"]
+        d = ab_df_classification["confidence_b"] - ab_df_classification["confidence_a"]
+        assert set(block) == {"difference", "resampling_unit", "n_dropped", "mean_diff", "d_z"}
+        assert (block["difference"], block["resampling_unit"], block["n_dropped"]) == (
+            "confidence_b - confidence_a", "image", 0)
+        assert block["mean_diff"]["estimate"] == pytest.approx(d.mean(), rel=1e-12)
+        assert block["d_z"]["estimate"] == pytest.approx(d.mean() / d.std(), rel=1e-10)
+
+    def test_the_bootstrap_block_resamples_the_clusters(self, ab_df_classification):
+        df = ab_df_classification.assign(coil_id=np.arange(len(ab_df_classification)) // 5)
+        block = compute_all_metrics(df, bootstrap_n=200, cluster_col="coil_id")["bootstrap"]
+        assert block["resampling_unit"] == "coil_id"
+        assert (block["mean_diff"]["unit"], block["mean_diff"]["n_units"]) == ("cluster", 100)

@@ -7,7 +7,8 @@ A/B testing metrics, statistical tests and visualisation.
 not read: Shapiro-Wilk then Welch t or Mann-Whitney U on the confidences, the two-sided
 McNemar test overall and per class with a Bonferroni, Holm or Benjamini-Hochberg
 correction across the 11 P1 classes, Cohen's d with Hedges' correction, SRM (frames with
-an 'arm' column only), power, bootstrap, Bayesian, sequential and CUPED blocks.
+an 'arm' column only), power, a paired bootstrap and the sequential tests of the confidence
+differences, Bayesian and CUPED blocks.
 
 Classic metrics:
     derive_summary_columns    — agrees and confidence_delta, recomputed from the columns
@@ -29,6 +30,7 @@ Statistical testing (diagnostics):
     per_class_mcnemar             — per-class McNemar suite with multiple-testing correction
     srm_check                     — sample-ratio-mismatch χ² check (traffic splits only)
     correct_pvalues               — Bonferroni / Holm / Benjamini-Hochberg
+    bootstrap_ci                  — paired bootstrap CI (percentile or BCa) of B − A
     required_sample_size          — n needed for target power/effect
     power_analysis                — power at the observed effect
 
@@ -51,6 +53,9 @@ References:
     Hedges (1981) "Distribution theory for Glass's estimator of effect size".
     Benjamini & Hochberg (1995) "Controlling the false discovery rate", JRSS-B.
     Holm (1979) "A simple sequentially rejective multiple test procedure".
+    Efron (1987) "Better bootstrap confidence intervals", JASA 82(397).
+    Lakens (2013) "Calculating and reporting effect sizes to facilitate cumulative
+        science: a practical primer for t-tests and ANOVAs", Front. Psychol. 4:863.
 """
 
 from __future__ import annotations
@@ -256,97 +261,138 @@ def apply_cuped(
 
 
 # ---------------------------------------------------------------------------
-# Bootstrap CIs (percentile + BCa) for Cohen's d and metric mean
+# Paired bootstrap CIs (percentile + BCa) of B − A
 # ---------------------------------------------------------------------------
+
+#: Statistics of the paired differences d = b − a that bootstrap_ci knows.
+BOOTSTRAP_STATISTICS = ("mean_diff", "d_z")
+#: Resampled indices drawn per block: bounds the memory of a bootstrap at about 16 MB.
+_BOOTSTRAP_BLOCK = 2_000_000
+
+
+def _paired_statistic(statistic: str, s, q, m):
+    """mean_diff or d_z of m differences from their sum s and sum of squares q."""
+    mean = s / m
+    if statistic == "mean_diff":
+        return mean
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return mean / np.sqrt(np.maximum(q - s * mean, 0.0) / (m - 1))
+
+
+def _jackknife(statistic: str, s, q, m) -> np.ndarray:
+    """The statistic with each resampling unit left out, from the units' sums s, q, m."""
+    return _paired_statistic(statistic, s.sum() - s, q.sum() - q, m.sum() - m)
+
 
 def bootstrap_ci(
     a: np.ndarray,
     b: np.ndarray,
-    statistic: str = "cohens_d",
+    statistic: str = "mean_diff",
     n_resamples: int = 10_000,
     alpha: float = 0.05,
     method: str = "bca",
     seed: Optional[int] = 0,
+    clusters: Optional[Sequence] = None,
 ) -> Dict:
-    """Bootstrap CI for two-sample Cohen's d or mean difference.
+    """Paired bootstrap confidence interval for a statistic of d = b − a (B − A).
+
+    ``a[i]`` and ``b[i]`` are the two models' measures of the same image, so an image is
+    resampled with both: the pairs, not two independent samples. With ``clusters`` (for
+    example the coil of each image), whole clusters are resampled, which keeps the
+    correlation of the images of one coil.
+
+    Statistics (Lakens 2013 for d_z):
+        "mean_diff": mean(d), the mean gain of B over A;
+        "d_z":       mean(d) / sd(d), the standardised effect of the paired t-test.
+    Methods (Efron 1987): "percentile", or "bca" (bias-corrected and accelerated). The
+    BCa bias correction counts half the resamples equal to the estimate, as SciPy does;
+    its acceleration is the jackknife over the resampling units, from running sums.
 
     Args:
-        a, b:        1-D float arrays (Model A and Model B observations).
-        statistic:   "cohens_d" or "mean_diff".
-        n_resamples: Number of bootstrap resamples (default 10_000).
-        alpha:       Significance level → CI level = 1 − alpha.
-        method:      "percentile" or "bca" (bias-corrected and accelerated).
-        seed:        RNG seed for reproducibility.
+        a, b:        measures of A and B, one pair per image, all finite.
+        statistic:   one of BOOTSTRAP_STATISTICS.
+        n_resamples: number of bootstrap resamples (default 10_000).
+        alpha:       the interval's level is 1 − alpha.
+        method:      "percentile" or "bca".
+        seed:        RNG seed.
+        clusters:    one cluster label per pair; None resamples the pairs.
 
     Returns:
-        Dict with: estimate, ci_low, ci_high, alpha, method, n_resamples.
+        Dict with: statistic, estimate, ci_low, ci_high, alpha, method, n_resamples,
+        unit ("image" or "cluster") and n_units. The bounds are NaN when the interval is
+        undefined: fewer than two units, a statistic undefined on the sample, or every
+        resample on one side of the estimate (BCa).
     """
     a = np.asarray(a, dtype=float)
     b = np.asarray(b, dtype=float)
-    n_a, n_b = len(a), len(b)
-    if n_a < 2 or n_b < 2:
-        return {
-            "estimate": float("nan"), "ci_low": float("nan"),
-            "ci_high": float("nan"), "alpha": alpha, "method": method,
-            "n_resamples": 0,
-        }
+    if a.ndim != 1 or a.shape != b.shape:
+        raise ValueError(f"a and b must be 1-D with one pair per image, got shapes "
+                         f"{a.shape} and {b.shape}")
+    if statistic not in BOOTSTRAP_STATISTICS:
+        raise ValueError(f"unknown statistic {statistic!r}: one of {BOOTSTRAP_STATISTICS}")
+    if method not in ("percentile", "bca"):
+        raise ValueError(f"method must be 'percentile' or 'bca', got {method!r}")
+    if not 0.0 < float(alpha) < 1.0:
+        raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
+    if isinstance(n_resamples, bool) or int(n_resamples) != n_resamples or n_resamples < 1:
+        raise ValueError(f"n_resamples must be a positive integer, got {n_resamples!r}")
+    if not (np.isfinite(a).all() and np.isfinite(b).all()):
+        raise ValueError("a and b must be finite: drop the incomplete pairs first")
+    d = b - a
+    if clusters is None:
+        unit, s, q, m = "image", d, d * d, np.ones_like(d)
+    else:
+        codes, _ = pd.factorize(pd.Series(list(clusters), dtype=object))
+        if len(codes) != len(d):
+            raise ValueError(f"{len(codes)} cluster labels for {len(d)} pairs")
+        if (codes < 0).any():
+            raise ValueError("a cluster label is missing")
+        unit = "cluster"
+        s = np.bincount(codes, weights=d)
+        q = np.bincount(codes, weights=d * d)
+        m = np.bincount(codes).astype(float)
+    n_units = len(s)
+    nan = float("nan")
+    out = {"statistic": statistic, "estimate": nan, "ci_low": nan, "ci_high": nan,
+           "alpha": float(alpha), "method": method, "n_resamples": 0, "unit": unit,
+           "n_units": int(n_units)}
+    if n_units < 2:
+        return out
+    estimate = float(_paired_statistic(statistic, s.sum(), q.sum(), m.sum()))
+    out["estimate"] = estimate
+    if not np.isfinite(estimate):
+        return out
 
-    def _stat(xa: np.ndarray, xb: np.ndarray) -> float:
-        if statistic == "cohens_d":
-            sp = math.sqrt((np.var(xa, ddof=1) + np.var(xb, ddof=1)) / 2.0 + 1e-12)
-            return float((np.mean(xa) - np.mean(xb)) / sp)
-        if statistic == "mean_diff":
-            return float(np.mean(xa) - np.mean(xb))
-        raise ValueError(f"unknown statistic {statistic!r}")
-
+    n_resamples = int(n_resamples)
     rng = np.random.default_rng(seed)
     boot = np.empty(n_resamples, dtype=float)
-    for i in range(n_resamples):
-        sa = a[rng.integers(0, n_a, size=n_a)]
-        sb = b[rng.integers(0, n_b, size=n_b)]
-        boot[i] = _stat(sa, sb)
+    block = max(1, _BOOTSTRAP_BLOCK // n_units)
+    for start in range(0, n_resamples, block):
+        idx = rng.integers(0, n_units, size=(min(block, n_resamples - start), n_units))
+        boot[start:start + len(idx)] = _paired_statistic(
+            statistic, s[idx].sum(axis=1), q[idx].sum(axis=1), m[idx].sum(axis=1))
+    out["n_resamples"] = n_resamples
+    if np.isnan(boot).any():
+        return out
 
-    estimate = _stat(a, b)
+    from scipy.stats import norm
     if method == "percentile":
-        ci_low  = float(np.quantile(boot, alpha / 2))
-        ci_high = float(np.quantile(boot, 1 - alpha / 2))
-    elif method == "bca":
-        from scipy.stats import norm
-        # Bias-correction
-        z0 = norm.ppf(np.mean(boot < estimate) + 1e-12)
-        # Acceleration via jackknife on the pooled sample
-        pooled = np.concatenate([a, b])
-        n = len(pooled)
-        jack = np.empty(n, dtype=float)
-        for i in range(n):
-            mask = np.arange(n) != i
-            ja = pooled[mask][: n_a - (i < n_a)]
-            jb = pooled[mask][n_a - (i < n_a):]
-            if len(ja) >= 2 and len(jb) >= 2:
-                jack[i] = _stat(ja, jb)
-            else:
-                jack[i] = estimate
-        jbar = jack.mean()
-        num = np.sum((jbar - jack) ** 3)
-        den = 6.0 * (np.sum((jbar - jack) ** 2)) ** 1.5 + 1e-12
-        accel = float(num / den)
-        z_lo = norm.ppf(alpha / 2)
-        z_hi = norm.ppf(1 - alpha / 2)
-        a_lo = norm.cdf(z0 + (z0 + z_lo) / max(1e-12, 1 - accel * (z0 + z_lo)))
-        a_hi = norm.cdf(z0 + (z0 + z_hi) / max(1e-12, 1 - accel * (z0 + z_hi)))
-        ci_low  = float(np.quantile(boot, a_lo))
-        ci_high = float(np.quantile(boot, a_hi))
+        levels = [alpha / 2, 1 - alpha / 2]
     else:
-        raise ValueError(f"method must be 'percentile' or 'bca', got {method!r}")
-
-    return {
-        "estimate":    float(estimate),
-        "ci_low":      ci_low,
-        "ci_high":     ci_high,
-        "alpha":       float(alpha),
-        "method":      method,
-        "n_resamples": int(n_resamples),
-    }
+        z0 = float(norm.ppf((np.count_nonzero(boot < estimate)
+                             + np.count_nonzero(boot <= estimate)) / (2.0 * n_resamples)))
+        jack = _jackknife(statistic, s, q, m)
+        dev = jack.mean() - jack
+        spread = float(np.sum(dev ** 2))       # NaN when a leave-one-out value is undefined
+        accel = 0.0 if spread == 0.0 else float(np.sum(dev ** 3) / (6.0 * spread ** 1.5))
+        levels = []
+        for z in (norm.ppf(alpha / 2), norm.ppf(1 - alpha / 2)):
+            denom = 1.0 - accel * (z0 + z)
+            levels.append(float(norm.cdf(z0 + (z0 + z) / denom)) if denom > 0 else nan)
+        if not (np.isfinite(z0) and np.isfinite(accel) and np.isfinite(levels).all()):
+            return out
+    out["ci_low"], out["ci_high"] = (float(v) for v in np.quantile(boot, levels))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -873,10 +919,12 @@ def compute_all_metrics(
                          "none"}. Reads from cfg.ab_testing.multiple_testing_correction.
         srm_threshold:   p-value below which the SRM check flags a mismatch.
         expected_ratio:  Expected fraction of arm A in the SRM check. Default 0.5.
+        bootstrap_n:     Resamples of the paired bootstrap block; 0: no block.
         sequential:      "msprt" or "obrien_fleming": the sequential block, on the paired
                          differences confidence_b − confidence_a; None: no block.
         class_col, id_col, cluster_col: columns of the paired-counts contract
-                         (``paired.paired_counts``).
+                         (``paired.paired_counts``); the bootstrap block resamples the
+                         clusters of ``cluster_col`` when it is given.
 
     Returns:
         Nested dict:
@@ -894,7 +942,9 @@ def compute_all_metrics(
                                  mSPRT's always-valid p-value and confidence sequence, or
                                  O'Brien-Fleming at one look; rejects_h0 says whether the
                                  test rejects mean(conf_b − conf_a) = 0
-            "cuped", "bootstrap", "bayesian": when requested
+            "bootstrap":         when requested: paired bootstrap CIs of the mean and of
+                                 d_z of conf_b − conf_a (``bootstrap_ci``)
+            "cuped", "bayesian": when requested
             "entropy", "margin": when their columns are present
             "segmentation":      IoU / Dice metrics (if task='segmentation')
             "per_class":         per-class agreement breakdown
@@ -947,14 +997,17 @@ def compute_all_metrics(
     if cuped_covariate and cuped_covariate in df.columns and "confidence_delta" in df.columns:
         run("cuped", cuped)
 
-    # Bootstrap CI for Cohen's d on the confidence distributions, if requested.
+    # Paired bootstrap of the confidence differences B − A: by image, or by cluster.
     def bootstrap() -> Dict:
-        a = df["confidence_a"].dropna().values.astype(float)
-        b = df["confidence_b"].dropna().values.astype(float)
-        return {
-            "cohens_d":  bootstrap_ci(a, b, "cohens_d",  n_resamples=bootstrap_n, alpha=alpha),
-            "mean_diff": bootstrap_ci(a, b, "mean_diff", n_resamples=bootstrap_n, alpha=alpha),
-        }
+        a, b, keep = _paired_confidences(df)
+        clusters = None if cluster_col is None else df[cluster_col].to_numpy()[keep]
+        block = {"difference": "confidence_b - confidence_a",
+                 "resampling_unit": "image" if cluster_col is None else cluster_col,
+                 "n_dropped": int((~keep).sum())}
+        for statistic in BOOTSTRAP_STATISTICS:
+            block[statistic] = bootstrap_ci(a, b, statistic, n_resamples=bootstrap_n,
+                                            alpha=alpha, clusters=clusters)
+        return block
 
     if bootstrap_n > 0 and "confidence_a" in df.columns and "confidence_b" in df.columns:
         run("bootstrap", bootstrap)
