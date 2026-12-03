@@ -13,8 +13,8 @@ Pages:
     1. Cover  — the gate's verdict, key numbers, data-quality warnings
     2. Promotion gate  — every criterion, the per-class bounds and the false-alarm
        vetoes (only when a verdict is given)
-    3. Diagnostics on the confidences  — Welch's t or Mann-Whitney U, Cohen's d, post
-       hoc power
+    3. Diagnostics on the confidences  — paired t-test and Wilcoxon signed-rank test of
+       conf_B − conf_A, d_z and d_av, the detectable shift
     4. McNemar  — paired correctness of A and B
     5. Confidence delta distribution
     6. Per-class agreement  (classification only)
@@ -44,6 +44,7 @@ Usage
 
 from __future__ import annotations
 
+import math
 import os
 import textwrap
 from datetime import datetime
@@ -71,7 +72,6 @@ from steeldefect_active_learning.ab_testing.metrics import (
     maximum_calibration_error,
     per_class_agreement,
     power_analysis,
-    required_sample_size,
     statistical_significance_test,
     statistic_label,
     _STEELDEFECT_CLASS_NAMES,
@@ -89,6 +89,8 @@ def _class_label(class_id: int) -> str:
 
 def _fmt_pvalue(p: float) -> str:
     """Format p-value for display: scientific notation for very small values."""
+    if not math.isfinite(p):
+        return "n/a"
     if p >= 0.001:
         return f"{p:.4f}"
     if p >= 1e-300:
@@ -267,18 +269,16 @@ def _page_cover(pdf, df, stat, pwr, dr, name_a, name_b, task, alpha, verdict, is
         delta_value = f"{slice_delta:+.1%}" if slice_delta is not None else "n/a"
 
     # Key numbers (3 x 3). Neutral colours: none of them decides promotion.
-    test_name, test_value = statistic_label(stat).split(" = ")
     metrics = [
         ("Accuracy A (slice)",      f"{acc_a:.1%}" if acc_a is not None else "n/a", _BLUE),
         ("Accuracy B (slice)",      f"{acc_b:.1%}" if acc_b is not None else "n/a", _BLUE),
         (delta_label,               delta_value, _BLUE),
         ("Disagreement rate",       f"{dr:.1%}", _GREY),
-        ("Confidence test p",       _fmt_pvalue(stat["p_value"]), _GREY),
-        (f"{test_name} (confidence)", test_value, _GREY),
-        ("Cohen's d (confidence)",  f"{stat['cohens_d']:.3f}  ({stat['effect_magnitude']})",
-         _GREY),
-        ("Post hoc power",          f"{pwr['achieved_power']:.1%}", _GREY),
-        ("Mean confidence Δ",       f"{df['confidence_delta'].mean():.4f}", _GREY),
+        ("Confidence B − A",        f"{stat['mean_diff']:+.4f}", _GREY),
+        ("Paired t-test p (conf.)", _fmt_pvalue(stat["p_value"]), _GREY),
+        ("d_z (confidence)",        f"{stat['d_z']:.3f}", _GREY),
+        ("Wilcoxon p (conf.)",      _fmt_pvalue(stat["wilcoxon_p"]), _GREY),
+        (f"Detectable shift ({pwr['power']:.0%})", f"{pwr['detectable_shift']:.4f}", _GREY),
     ]
 
     cols, rows = 3, 3
@@ -311,11 +311,7 @@ def _page_cover(pdf, df, stat, pwr, dr, name_a, name_b, task, alpha, verdict, is
         warnings.append(
             f"Low variance detected (std_A={stat['std_a']:.4f}, "
             f"std_B={stat['std_b']:.4f}). "
-            "The confidence statistic and Cohen's d may be inflated.")
-    if pwr["required_n_for_80pct"] <= 5:
-        warnings.append(
-            f"Required n for 80% power = {pwr['required_n_for_80pct']} "
-            "(extremely low — likely synthetic/demo data).")
+            "The paired t statistic and the effect sizes may be inflated.")
     # Demo mode detection: check if image paths contain 'sample_images' or 'demo'
     demo_mode = False
     if "image_path" in df.columns:
@@ -338,8 +334,8 @@ def _page_cover(pdf, df, stat, pwr, dr, name_a, name_b, task, alpha, verdict, is
     fig.text(0.5, warn_y - 0.02,
              "Decision: the promotion gate (ab_testing.promotion), on paired correctness:\n"
              "exact one-sided McNemar test and Tango score bounds.\n"
-             "Diagnostics: Welch's t or Mann-Whitney U on the confidences, Cohen's d, "
-             "post hoc power (Quin & Weyns 2023)",
+             "Diagnostics: paired tests of the confidences (t, Wilcoxon signed-rank), "
+             "effect sizes, the detectable shift",
              ha="center", fontsize=8, color=_GREY, linespacing=1.8,
              style="italic")
 
@@ -446,38 +442,40 @@ def _page_gate(pdf, verdict, name_a, name_b):
 def _page_statistics(pdf, stat, pwr, delta, name_a, name_b, alpha):
     fig = plt.figure(figsize=(8.27, 11.69))
     _header(fig, "Diagnostics on the Confidences",
-            "Quin & Weyns (2023): a test on the confidences, Cohen's d, post hoc power. "
-            "They do not decide promotion.")
+            "Paired tests of conf_B − conf_A on the same images, effect sizes, the "
+            "detectable shift. They do not decide promotion.")
     _footer(fig)
 
     ax = fig.add_axes([0.08, 0.15, 0.84, 0.72])
     ax.axis("off")
 
+    level = f"{stat['ci_level']:.0%}"
     sections = [
-        ("Test on the confidences (Welch's t if both look normal, else Mann-Whitney U)", [
-            ("H0", "mean confidence of A = mean confidence of B  (two-tailed)"
-                   if stat.get("test_used") == "welch_t" else
-                   "P(conf_A > conf_B) = 1/2  (two-tailed)"),
-            ("Statistic",        statistic_label(stat)),
+        ("Paired tests of d = conf_B − conf_A (both always run)", [
+            ("Paired t-test",    f"mean(d) = 0, two-tailed; {statistic_label(stat)}, "
+                                 f"df = {stat['df']}"),
             ("p-value",          f"{_fmt_pvalue(stat['p_value'])}  ->  {'REJECT H0' if stat['significant'] else 'FAIL TO REJECT H0'}  (alpha = {alpha})"),
-            ("95% CI (A - B)",   f"({stat['confidence_interval_95'][0]:.4f},  {stat['confidence_interval_95'][1]:.4f})"
-                                 if stat.get("test_used") == "welch_t" else "n/a (Welch only)"),
+            ("Mean of d",        f"{stat['mean_diff']:+.4f}  ({level} CI {stat['ci_low']:+.4f}, "
+                                 f"{stat['ci_high']:+.4f})"),
+            ("Wilcoxon signed-rank", f"d symmetric about 0; W = {stat['wilcoxon_stat']:.0f}, "
+                                     f"p = {_fmt_pvalue(stat['wilcoxon_p'])}"),
+            ("Images",           f"n = {stat['n']} pairs ({stat['n_dropped']} dropped: a "
+                                 "confidence missing)"),
         ]),
-        ("Effect Size - Cohen's d", [
-            ("Formula",          "d = (mu_A - mu_B) / sigma_pooled"),
-            ("Cohen's d",        f"{stat['cohens_d']:.4f}"),
-            ("Magnitude",        stat["effect_magnitude"].upper()),
+        ("Effect sizes (Lakens 2013)", [
+            ("d_z",              f"{stat['d_z']:.4f} = mean(d) / sd(d); Hedges "
+                                 f"{stat['d_z_hedges']:.4f}"),
+            ("d_av",             f"{stat['d_av']:.4f} = mean(d) / mean(sd_A, sd_B), "
+                                 f"{stat['effect_magnitude']}"),
             ("Mean A",           f"{stat['mean_a']:.4f}  (std = {stat['std_a']:.4f})"),
             ("Mean B",           f"{stat['mean_b']:.4f}  (std = {stat['std_b']:.4f})"),
-            ("Sample size",      f"n = {stat['n']} images"),
+            ("Correlation A, B", f"{stat['correlation']:.3f} (higher: pairing narrows more)"),
         ]),
-        ("Power Analysis", [
-            ("Observed effect",  f"{pwr['observed_effect']:.4f}"),
-            ("Pooled sigma",     f"{pwr['sigma']:.4f}"),
-            ("Post hoc power",   f"{pwr['achieved_power']:.1%}  (at the observed effect: not a plan)"),
-            ("Required n (80% pwr)",f"{pwr['required_n_for_80pct']} per group"
-             + ("  (very large effect — statistical minimum, not operational)" if pwr['required_n_for_80pct'] < 30 else "")),
-            ("Current n",           f"{pwr['n']} per group"),
+        ("Sensitivity (not post hoc power)", [
+            ("sd of d",          f"{pwr['sd_diff']:.4f}"),
+            ("Detectable shift", f"{pwr['detectable_shift']:.4f} at {pwr['power']:.0%} power, "
+                                 f"alpha = {pwr['alpha']}"),
+            ("Current n",        f"{pwr['n']} images"),
         ]),
         ("Confidence Delta Summary", [
             ("Mean |conf_A − conf_B|",   f"{delta['mean']:.4f}"),
@@ -719,13 +717,13 @@ def _page_confidence_delta(pdf, df, stat, pwr):
     ax.axvline(df["confidence_delta"].quantile(0.9), color=_ORANGE, linestyle=":",
                lw=1.5, label=f"p90 = {df['confidence_delta'].quantile(0.9):.4f}")
 
-    p_str = f"p = {stat['p_value']:.4f}" if stat["p_value"] >= 0.0001 else "p < 0.0001"
-    artifact_note = "  ⚠ synth. artifact" if stat["cohens_d"] > 3.0 else ""
     box_text = (
-        f"{statistic_label(stat)}\n"
-        f"{p_str}\n"
-        f"Cohen's d = {stat['cohens_d']:.3f}  ({stat['effect_magnitude']}){artifact_note}\n"
-        f"Power = {pwr['achieved_power']:.1%}   n = {pwr['n']}"
+        f"B − A = {stat['mean_diff']:+.4f}   {statistic_label(stat)}\n"
+        f"paired t p = {_fmt_pvalue(stat['p_value'])}   "
+        f"Wilcoxon p = {_fmt_pvalue(stat['wilcoxon_p'])}\n"
+        f"d_z = {stat['d_z']:.3f}   d_av = {stat['d_av']:.3f}  ({stat['effect_magnitude']})\n"
+        f"detectable shift ({pwr['power']:.0%}) = {pwr['detectable_shift']:.4f}   "
+        f"n = {pwr['n']}"
     )
     ax.text(0.98, 0.97, box_text, transform=ax.transAxes,
             va="top", ha="right", fontsize=8,
@@ -733,7 +731,7 @@ def _page_confidence_delta(pdf, df, stat, pwr):
 
     ax.set_xlabel("|confidence_A − confidence_B|")
     ax.set_ylabel("Count")
-    ax.set_title("Confidence Delta Distribution — Quin & Weyns (2023) AutoPABS", fontsize=10)
+    ax.set_title("Confidence delta distribution (the box tests the signed B − A)", fontsize=10)
     ax.legend(fontsize=9)
     ax.grid(axis="y", alpha=0.3)
 
@@ -865,7 +863,7 @@ def _page_summary_table(pdf, df, stat, pwr, delta, dr, name_a, name_b, alpha, ve
     ax = fig.add_axes([0.05, 0.10, 0.90, 0.78])
     ax.axis("off")
 
-    test_name = "Mann-Whitney U" if stat.get("test_used") == "mann_whitney_u" else "Welch t-test"
+    level = f"{stat['ci_level']:.0%}"
     gate = ([["Promotion gate", "Decision", verdict["decision"], str(verdict.get("conclusion"))]]
             if verdict is not None else
             [["Promotion gate", "Decision", "not computed", "decide_promotion"]])
@@ -878,25 +876,27 @@ def _page_summary_table(pdf, df, stat, pwr, delta, dr, name_a, name_b, alpha, ve
         ["",               "Model B",                name_b,                    ""],
         ["Agreement",      "Disagreement rate",      f"{dr:.2%}",              ""],
         ["",               "Agreement rate",         f"{1-dr:.2%}",            ""],
-        [test_name,        "Statistic",              statistic_label(stat).split(" = ")[-1],
-         "on the confidences"],
+        ["Paired t-test",  "Statistic",              statistic_label(stat).split(" = ")[-1],
+         f"B − A, df = {stat['df']}"],
         ["",               "p-value",                _fmt_pvalue(stat['p_value']), ""],
         ["",               "Result",
          "REJECT H0" if stat["significant"] else "FAIL TO REJECT H0",
          f"alpha = {alpha}"],
-        ["",               "95% CI (A-B)",
-         f"({stat['confidence_interval_95'][0]:.4f}, {stat['confidence_interval_95'][1]:.4f})"
-         if stat.get("test_used") == "welch_t" else "n/a (Welch only)", ""],
-        ["Effect Size",    "Cohen's d",              f"{stat['cohens_d']:.4f}",
+        ["",               "Mean of B − A",          f"{stat['mean_diff']:+.4f}",
+         f"{level} CI ({stat['ci_low']:+.4f}, {stat['ci_high']:+.4f})"],
+        ["Wilcoxon",       "p-value",                _fmt_pvalue(stat["wilcoxon_p"]),
+         "signed-rank, same pairs"],
+        ["Effect Size",    "d_z",                    f"{stat['d_z']:.4f}",
+         f"Hedges {stat['d_z_hedges']:.4f}"],
+        ["",               "d_av",                   f"{stat['d_av']:.4f}",
          stat["effect_magnitude"]],
         ["",               "Mean A",                 f"{stat['mean_a']:.4f}",  ""],
         ["",               "Std A",                  f"{stat['std_a']:.4f}",   ""],
         ["",               "Mean B",                 f"{stat['mean_b']:.4f}",  ""],
         ["",               "Std B",                  f"{stat['std_b']:.4f}",   ""],
-        ["Power",          "Post hoc power",         f"{pwr['achieved_power']:.1%}",
-         "at the observed effect"],
-        ["",               "Required n (80% power)", str(pwr["required_n_for_80pct"]), "per group"],
-        ["",               "Observed effect Δ",      f"{pwr['observed_effect']:.4f}", ""],
+        ["Sensitivity",    "Detectable shift",       f"{pwr['detectable_shift']:.4f}",
+         f"{pwr['power']:.0%} power, n = {pwr['n']}"],
+        ["",               "sd of B − A",            f"{pwr['sd_diff']:.4f}",   ""],
         ["Conf. Delta",    "Mean |conf_A − conf_B|", f"{delta['mean']:.4f}",   ""],
         ["",               "Median",                 f"{delta['median']:.4f}", ""],
         ["",               "Std",                    f"{delta['std']:.4f}",    ""],

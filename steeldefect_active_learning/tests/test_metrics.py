@@ -1,6 +1,8 @@
 """Unit tests for the A/B testing cascade in `ab_testing/metrics.py`."""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -14,11 +16,11 @@ from steeldefect_active_learning.ab_testing.metrics import (
     compute_all_metrics,
     correct_pvalues,
     cuped_difference,
-    hedges_correction,
     mcnemar_test,
     per_class_mcnemar,
     per_class_significance_test,
     power_analysis,
+    required_sample_size,
     srm_check,
     statistical_significance_test,
     statistic_label,
@@ -122,22 +124,6 @@ class TestSRM:
         out = srm_check(0, 0)
         assert out["applicable"] is False and out["srm_detected"] is None
         assert np.isnan(out["p_value"])
-
-
-# ---------------------------------------------------------------------------
-# Hedges correction
-# ---------------------------------------------------------------------------
-
-class TestHedges:
-    def test_small_n_correction_strict(self):
-        d = 0.5
-        d_corr = hedges_correction(d, n_a=5, n_b=5)
-        assert d_corr < d  # should shrink for small n
-
-    def test_large_n_correction_negligible(self):
-        d = 0.5
-        d_corr = hedges_correction(d, n_a=500, n_b=500)
-        assert abs(d_corr - d) < 0.01  # within 2% for large n
 
 
 # ---------------------------------------------------------------------------
@@ -449,40 +435,83 @@ class TestBootstrap:
 # ---------------------------------------------------------------------------
 
 class TestStatisticalSignificance:
-    def test_includes_hedges(self, ab_df_classification):
-        stat = statistical_significance_test(ab_df_classification)
-        assert "cohens_d_hedges" in stat
-        # Hedges < |Cohen's d| in magnitude.
-        assert abs(stat["cohens_d_hedges"]) <= abs(stat["cohens_d"])
+    @staticmethod
+    def _pairs(n=300, shift=0.0, noise=0.05, seed=1):
+        # Confidences that spread widely across images; B's is A's plus a shift and noise.
+        rng = np.random.default_rng(seed)
+        a = rng.uniform(0.30, 0.95, n)
+        return pd.DataFrame({"confidence_a": a, "confidence_b": a + shift + rng.normal(0.0, noise, n)})
 
-    def test_null_case_pvalue_high(self, ab_df_balanced):
-        stat = statistical_significance_test(ab_df_balanced)
-        assert stat["p_value"] > 0.01  # not significant under matched arms
-
-    def test_a_u_statistic_is_not_a_t_statistic(self):
-        # Uniform confidences fail Shapiro-Wilk: the test falls back to Mann-Whitney. Its
-        # U used to be stored as t_stat, and read as a z by the O'Brien-Fleming block.
-        rng = np.random.default_rng(1)
-        df = pd.DataFrame({"confidence_a": rng.uniform(0.5, 1.0, 300),
-                           "confidence_b": rng.uniform(0.5, 1.0, 300)})
+    def test_the_paired_tests_are_scipys(self):
+        df = self._pairs(shift=0.01)
         stat = statistical_significance_test(df)
-        assert stat["test_used"] == "mann_whitney_u"
-        assert np.isnan(stat["t_stat"]) and stat["u_stat"] == 44084.0
-        assert stat["z"] == pytest.approx(                    # U < 300 * 300 / 2: negative
-            -stats.norm.isf(stat["p_value"] / 2), rel=1e-12)
-        assert statistic_label(stat) == "Mann-Whitney U = 44084"
+        ref = stats.ttest_rel(df["confidence_b"], df["confidence_a"])
+        ci = ref.confidence_interval(0.95)
+        assert stat["t_stat"] == pytest.approx(ref.statistic, rel=1e-12) and stat["df"] == 299
+        assert stat["p_value"] == pytest.approx(ref.pvalue, rel=1e-9)
+        assert (stat["ci_low"], stat["ci_high"]) == pytest.approx((ci.low, ci.high), rel=1e-9)
+        wilcoxon = stats.wilcoxon(df["confidence_b"] - df["confidence_a"])
+        assert stat["wilcoxon_stat"] == wilcoxon.statistic
+        assert stat["wilcoxon_p"] == pytest.approx(wilcoxon.pvalue, rel=1e-9)
+        assert statistic_label(stat) == f"paired t = {ref.statistic:.2f}"
 
-    def test_welch_reports_its_t(self):
-        rng = np.random.default_rng(1)
-        df = pd.DataFrame({"confidence_a": rng.normal(0.70, 0.05, 200),
-                           "confidence_b": rng.normal(0.68, 0.05, 200)})
+    def test_the_pairing_sees_a_steady_shift_that_two_sample_tests_miss(self):
+        # B = A + 0.01 on every image, give or take 0.005: the spread of the confidences
+        # across images (sd 0.19) swamps Welch's t, which this block used to run.
+        df = self._pairs(n=400, shift=0.01, noise=0.005, seed=3)
         stat = statistical_significance_test(df)
-        assert stat["test_used"] == "welch_t" and np.isnan(stat["u_stat"])
-        assert stat["t_stat"] == pytest.approx(stats.ttest_ind(df["confidence_a"], df["confidence_b"],
-                                                               equal_var=False).statistic, rel=1e-12)
-        assert stat["t_stat"] > 0 and stat["z"] == pytest.approx(
-            stats.norm.isf(stat["p_value"] / 2), rel=1e-12)
-        assert statistic_label(stat) == f"Welch t = {stat['t_stat']:.2f}"
+        assert stat["p_value"] < 1e-50 and stat["wilcoxon_p"] < 1e-50
+        assert 0.009 < stat["ci_low"] < 0.01 < stat["ci_high"] < 0.011
+        assert stat["correlation"] > 0.99
+        assert stats.ttest_ind(df["confidence_b"], df["confidence_a"], equal_var=False).pvalue > 0.3
+
+    def test_a_null_shift_is_not_significant(self, ab_df_balanced):
+        assert statistical_significance_test(ab_df_balanced)["p_value"] > 0.01
+
+    def test_effect_sizes(self):
+        df = self._pairs(shift=0.02, seed=4)
+        stat = statistical_significance_test(df)
+        d = df["confidence_b"] - df["confidence_a"]
+        assert stat["d_z"] == pytest.approx(d.mean() / d.std(), rel=1e-12)
+        assert stat["d_z_hedges"] == pytest.approx(stat["d_z"] * (1 - 3 / (4 * 299 - 1)), rel=1e-12)
+        sd_av = (df["confidence_a"].std() + df["confidence_b"].std()) / 2
+        assert stat["d_av"] == pytest.approx(d.mean() / sd_av, rel=1e-12)
+        assert stat["effect_magnitude"] == "negligible"           # |d_av| about 0.1
+
+    def test_no_normality_pre_test_picks_the_test(self):
+        # Uniform confidences failed Shapiro-Wilk and switched the block to Mann-Whitney U,
+        # normal ones kept Welch's t; both now get the same two paired tests.
+        rng = np.random.default_rng(1)
+        for a, b in [(rng.uniform(0.5, 1.0, 300), rng.uniform(0.5, 1.0, 300)),
+                     (rng.normal(0.70, 0.05, 200), rng.normal(0.68, 0.05, 200))]:
+            stat = statistical_significance_test(pd.DataFrame({"confidence_a": a, "confidence_b": b}))
+            assert {"t_stat", "wilcoxon_p"} <= set(stat)
+            assert not {"test_used", "u_stat", "shapiro_p_a", "cohens_d"} & set(stat)
+
+    def test_incomplete_pairs_are_dropped_together(self):
+        df = self._pairs(n=50)
+        df.loc[[1, 2], "confidence_a"] = np.nan
+        df.loc[[2, 9], "confidence_b"] = np.nan
+        stat = statistical_significance_test(df)
+        kept = df.dropna()
+        assert (stat["n"], stat["n_dropped"]) == (47, 3)
+        assert stat["mean_diff"] == pytest.approx((kept["confidence_b"] - kept["confidence_a"]).mean())
+
+    @pytest.mark.parametrize("shift, t_stat, p_value", [(0.0, 0.0, 1.0), (0.25, math.inf, 0.0)])
+    def test_identical_differences(self, shift, t_stat, p_value):
+        a = np.arange(20) / 64.0                               # exact in binary
+        stat = statistical_significance_test(pd.DataFrame({"confidence_a": a,
+                                                           "confidence_b": a + shift}))
+        assert (stat["t_stat"], stat["p_value"], stat["ci_low"], stat["ci_high"]) == (
+            t_stat, p_value, shift, shift)
+        expected = 1.0 if shift == 0 else stats.wilcoxon(np.full(20, shift)).pvalue
+        assert stat["wilcoxon_p"] == pytest.approx(expected, rel=1e-12)
+
+    def test_one_pair_has_no_test(self):
+        stat = statistical_significance_test(pd.DataFrame({"confidence_a": [0.5, np.nan],
+                                                           "confidence_b": [0.6, 0.7]}))
+        assert (stat["n"], stat["n_dropped"], stat["significant"]) == (1, 1, False)
+        assert math.isnan(stat["p_value"]) and math.isnan(stat["d_z"])
 
     def test_obrien_fleming_reads_the_paired_normal_score(self):
         # Independent confidences: the paired t-test of d = conf_b - conf_a, as a z with
@@ -523,7 +552,7 @@ class TestSequentialBlock:
         assert block["method"] == "msprt" and block["difference"] == "confidence_b - confidence_a"
         assert block["rejects_h0"] is True and 0.0 < block["cs_low"] < 0.01 < block["cs_high"] < 0.02
         assert block["mean_diff"] == pytest.approx((df["confidence_b"] - df["confidence_a"]).mean())
-        assert out["statistical"]["p_value"] > 0.05      # the two-sample test sees nothing
+        assert out["statistical"]["p_value"] < 1e-50     # the paired t-test sees it too
         assert "decision" not in block
 
     def test_msprt_is_the_sequential_module_on_the_differences(self):
@@ -545,25 +574,39 @@ class TestSequentialBlock:
         assert (block["n"], block["n_dropped"]) == (97, 3)
         assert block["mean_diff"] == pytest.approx((kept["confidence_b"] - kept["confidence_a"]).mean())
 
-    def test_the_sign_of_z_is_the_direction_of_the_test_that_ran(self):
-        # A beats B on 80 % of the pairs, yet its mean is the lower (a fifth of its
-        # confidences are 0): Mann-Whitney's direction, U - n_a*n_b/2, signs z.
-        n = 500
-        df = pd.DataFrame({"confidence_a": np.where(np.arange(n) % 5 == 0, 0.0, 0.61),
-                           "confidence_b": np.random.default_rng(0).uniform(0.40, 0.60, n)})
-        stat = statistical_significance_test(df)
-        assert stat["test_used"] == "mann_whitney_u"
-        assert stat["u_stat"] == 0.8 * n * n and stat["mean_a"] < stat["mean_b"]
-        assert stat["z"] > 0
 
+class TestPower:
+    def test_the_detectable_shift_is_the_paired_sensitivity(self):
+        df = TestStatisticalSignificance._pairs(n=400, seed=2)
+        out = power_analysis(df, alpha=0.05, power=0.8)
+        sd = (df["confidence_b"] - df["confidence_a"]).std()
+        z = stats.norm.isf(0.025) + stats.norm.ppf(0.8)
+        assert out["detectable_shift"] == pytest.approx(z * sd / 20.0, rel=1e-12)
+        assert out == {"n": 400, "sd_diff": pytest.approx(sd, rel=1e-12), "alpha": 0.05,
+                       "power": 0.8, "detectable_shift": out["detectable_shift"]}
 
-@pytest.mark.filterwarnings("ignore::RuntimeWarning")
-def test_power_that_cannot_be_computed_is_not_adequate():
-    # No usable confidence: the power is NaN, and min(1.0, nan) used to give 1.0.
-    out = power_analysis(pd.DataFrame({"confidence_a": [np.nan, np.nan],
-                                       "confidence_b": [np.nan, np.nan]}))
-    assert np.isnan(out["achieved_power"])
-    assert out["adequately_powered"] is False
+    def test_the_paired_test_detects_that_shift_with_the_stated_power(self):
+        # 4,000 simulated samples of 200 differences at the detectable shift: the paired
+        # t-test at alpha = 0.05 rejects in about 80 % of them (the shift uses z, not t).
+        n, sd = 200, 0.05
+        shift = (stats.norm.isf(0.025) + stats.norm.ppf(0.8)) * sd / math.sqrt(n)
+        d = np.random.default_rng(5).normal(shift, sd, (4_000, n))
+        t = d.mean(axis=1) / (d.std(axis=1, ddof=1) / math.sqrt(n))
+        assert 0.77 < (2 * stats.t.sf(np.abs(t), n - 1) <= 0.05).mean() < 0.83
+
+    def test_power_needs_two_pairs(self):
+        # Post hoc power at the observed effect, which this block returned, is gone.
+        out = power_analysis(pd.DataFrame({"confidence_a": [np.nan, 0.5],
+                                           "confidence_b": [0.4, np.nan]}))
+        assert out["n"] == 0 and math.isnan(out["detectable_shift"])
+        assert "achieved_power" not in out
+
+    def test_required_sample_size_counts_paired_images(self):
+        # (1.96 + 0.84)^2 * 0.15^2 / 0.05^2 = 70.6: 71 images; the two-sample formula this
+        # function used said 142 per group.
+        assert required_sample_size(0.05, sigma=0.15) == 71
+        with pytest.raises(ValueError):
+            required_sample_size(0.0)
 
 
 # ---------------------------------------------------------------------------

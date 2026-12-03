@@ -4,11 +4,12 @@ A/B testing metrics, statistical tests and visualisation.
 ``compute_all_metrics`` first builds the validated paired counts
 (``paired.paired_counts``), the only input of the promotion gate
 (``promotion.decide_promotion``). Every other block is a diagnostic that the gate does
-not read: Shapiro-Wilk then Welch t or Mann-Whitney U on the confidences, the two-sided
-McNemar test overall and per class with a Bonferroni, Holm or Benjamini-Hochberg
-correction across the 11 P1 classes, Cohen's d with Hedges' correction, SRM (frames with
-an 'arm' column only), power, a paired bootstrap and the sequential tests of the confidence
-differences, Bayesian blocks, and CUPED (frames with an 'arm' column only).
+not read: the paired t-test and Wilcoxon signed-rank test of the confidence differences
+with their effect sizes and the shift they can detect, the two-sided McNemar test overall
+and per class with a Bonferroni, Holm or Benjamini-Hochberg correction across the 11 P1
+classes, SRM (frames with an 'arm' column only), a paired bootstrap and the sequential tests
+of the confidence differences, Bayesian blocks, and CUPED (frames with an 'arm' column
+only).
 
 Classic metrics:
     derive_summary_columns    — agrees and confidence_delta, recomputed from the columns
@@ -23,9 +24,9 @@ Advanced metrics:
     disagreement_by_entropy_quartile — disagreement rate per entropy quartile
 
 Statistical testing (diagnostics):
-    statistical_significance_test — Welch's t-test or Mann-Whitney U on the confidences,
-                                    with Cohen's d (+ Hedges) and the signed normal score z
-    statistic_label               — 'Welch t = ...' or 'Mann-Whitney U = ...'
+    statistical_significance_test — paired t-test and Wilcoxon signed-rank test of
+                                    conf_B − conf_A, with d_z and d_av
+    statistic_label               — 'paired t = ...'
     mcnemar_test                  — two-sided paired-classifier McNemar (Yates / exact)
     per_class_mcnemar             — per-class McNemar suite with multiple-testing correction
     srm_check                     — sample-ratio-mismatch χ² check (traffic splits only)
@@ -33,8 +34,8 @@ Statistical testing (diagnostics):
     bootstrap_ci                  — paired bootstrap CI (percentile or BCa) of B − A
     apply_cuped, cuped_difference — CUPED adjustment, and the adjusted B − A of a traffic
                                     split
-    required_sample_size          — n needed for target power/effect
-    power_analysis                — power at the observed effect
+    required_sample_size          — images the paired t-test needs for a planned shift
+    power_analysis                — the shift the paired t-test detects at this n
 
 Summary:
     compute_all_metrics       — single call returning all metrics as one dict
@@ -48,11 +49,15 @@ Visualisation:
                                   disagreement_decomposition
 
 References:
-    Quin & Weyns (2023) "Automating Pipelines of A/B Tests with Population
-        Split Using Self-Adaptation and Machine Learning", IEEE.
     McNemar (1947) "Note on the sampling error of the difference between
         correlated proportions or percentages", Psychometrika 12(2).
     Hedges (1981) "Distribution theory for Glass's estimator of effect size".
+    Wilcoxon (1945) "Individual comparisons by ranking methods", Biometrics Bulletin 1(6).
+    Cohen (1988) "Statistical Power Analysis for the Behavioral Sciences", 2nd ed.
+    Hoenig & Heisey (2001) "The abuse of power: the pervasive fallacy of power
+        calculations for data analysis", The American Statistician 55(1).
+    Rochon, Gondan & Kieser (2012) "To test or not to test: preliminary assessment of
+        normality when comparing two independent samples", BMC Med. Res. Methodol. 12:81.
     Benjamini & Hochberg (1995) "Controlling the false discovery rate", JRSS-B.
     Holm (1979) "A simple sequentially rejective multiple test procedure".
     Efron (1987) "Better bootstrap confidence intervals", JASA 82(397).
@@ -637,23 +642,6 @@ def _srm_block(df: pd.DataFrame, expected_ratio: float, threshold: float) -> Dic
 
 
 # ---------------------------------------------------------------------------
-# Hedges' small-sample correction for Cohen's d
-# ---------------------------------------------------------------------------
-
-def hedges_correction(d: float, n_a: int, n_b: int) -> float:
-    """Multiply Cohen's d by Hedges' J(ν) = 1 − 3 / (4ν − 1).
-
-    Removes positive bias in d for small samples (ν = n_a + n_b − 2).
-    For n ≳ 50 the correction is negligible; for n ≲ 20 it matters.
-    """
-    nu = n_a + n_b - 2
-    if nu < 2:
-        return float("nan")
-    j = 1.0 - 3.0 / (4.0 * nu - 1.0)
-    return float(d * j)
-
-
-# ---------------------------------------------------------------------------
 # McNemar's test for paired classifiers
 # ---------------------------------------------------------------------------
 
@@ -734,136 +722,120 @@ def per_class_mcnemar(
 
 
 # ---------------------------------------------------------------------------
-# Statistical significance testing (Quin & Weyns 2023)
+# Paired tests on the confidences (diagnostics)
 # ---------------------------------------------------------------------------
 
 def statistic_label(stat: Dict) -> str:
-    """'Welch t = 2.31' or 'Mann-Whitney U = 691179', from statistical_significance_test."""
-    if stat.get("test_used") == "mann_whitney_u":
-        return f"Mann-Whitney U = {stat['u_stat']:.0f}"
-    return f"Welch t = {stat['t_stat']:.2f}"
+    """'paired t = 2.31', from statistical_significance_test."""
+    return f"paired t = {stat['t_stat']:.2f}"
+
+
+def _hedges_j(nu: float) -> float:
+    """Hedges' small-sample factor J(nu) = 1 − 3 / (4 nu − 1); NaN below nu = 2."""
+    return 1.0 - 3.0 / (4.0 * nu - 1.0) if nu >= 2 else float("nan")
+
+
+def _standardised(mean: float, scale: float) -> float:
+    """mean / scale, with a zero scale giving 0 for a zero mean and ±inf otherwise."""
+    if scale > 0:
+        return mean / scale
+    return 0.0 if mean == 0 else math.copysign(math.inf, mean)
+
+
+def _cohen_magnitude(d: float) -> str:
+    """Cohen's (1988) benchmarks for a two-sample d: 0.2, 0.5, 0.8."""
+    size = abs(d)
+    if math.isnan(size):
+        return "undefined"
+    return ("negligible" if size < 0.2 else "small" if size < 0.5
+            else "medium" if size < 0.8 else "large")
 
 
 def statistical_significance_test(
     df: pd.DataFrame,
     alpha: float = 0.05,
 ) -> Dict:
-    """Welch's t-test or Mann-Whitney U comparing the confidences of A and B (a diagnostic).
+    """Paired tests of B's confidences against A's on the same images (a diagnostic).
 
-    Implements the hypothesis test framework from Quin & Weyns (2023):
-    - H0: μ_A = μ_B  (no difference between models)
-    - H1: μ_A ≠ μ_B  (two-tailed)
+    Each image carries both models' confidences, so the comparison is on the differences
+    d = conf_B − conf_A of the images where both are finite:
+      - the paired t-test of H0: mean(d) = 0, two-sided, with the (1 − alpha) t interval
+        of mean(d);
+      - the Wilcoxon (1945) signed-rank test of H0: d is symmetric about 0, a check that
+        does not rest on the mean (zero differences dropped, SciPy's default).
+    Both always run. This block used to pick Welch's t or Mann-Whitney U, two-sample
+    tests that ignore the pairing, by a Shapiro-Wilk pre-test on the same data; choosing
+    a test that way changes the error rates of the test that follows (Rochon et al. 2012).
 
-    Uses Welch's t-test (unequal variance) which is more robust than
-    Student's t-test when sample variances differ between groups.
+    Effect sizes (Lakens 2013): d_z = mean(d) / sd(d), the standardised effect of the
+    paired test and the one a power analysis uses, with Hedges' (1981) correction
+    J(n − 1); and d_av = mean(d) / ((sd_A + sd_B) / 2), on the scale of a two-sample d,
+    which effect_magnitude reads against Cohen's (1988) benchmarks.
 
-    Effect size is Cohen's d:
-        d = (μ_A − μ_B) / σ_pooled
-        where σ_pooled = √((σ²_A + σ²_B) / 2)
-
-    Cohen's d interpretation:
-        |d| < 0.2  → negligible
-        0.2 ≤ |d| < 0.5 → small
-        0.5 ≤ |d| < 0.8 → medium
-        |d| ≥ 0.8  → large
-
-    Args:
-        df:    A/B comparison DataFrame with 'confidence_a', 'confidence_b'.
-        alpha: Significance level (default 0.05).
-
-    Shapiro-Wilk decides the test: Welch's t when both confidence samples look normal,
-    Mann-Whitney U otherwise (the usual case for confidences, bounded in [0, 1]).
+    Confidences are the models' own scores: a difference says how the models' certainty
+    differs, not which model is right. The promotion gate reads none of this.
 
     Returns:
-        Dict with keys:
-            t_stat (Welch only, NaN under Mann-Whitney), u_stat (Mann-Whitney only, NaN
-            under Welch), z (the signed normal score of the two-sided p-value: the sign
-            of t, or of U - n_a*n_b/2), test_used, p_value, significant, cohens_d,
-            effect_magnitude, mean_a, mean_b, std_a, std_b, n,
-            confidence_interval_95 (tuple: (lower, upper) of μ_A - μ_B; NaN under
-            Mann-Whitney)
+        Dict with: difference ("confidence_b - confidence_a"), n (pairs), n_dropped,
+        mean_a, mean_b, std_a, std_b, correlation (of the two confidences across the
+        images), mean_diff, sd_diff, t_stat, df, p_value, significant (p_value <= alpha),
+        ci_low, ci_high, ci_level, wilcoxon_stat, wilcoxon_p, d_z, d_z_hedges, d_av,
+        effect_magnitude. When every difference is equal, t is 0 with p = 1 if they are
+        0, and infinite with p = 0 otherwise; below two pairs the statistics are NaN.
     """
     from scipy import stats
 
-    a = df["confidence_a"].dropna().values.astype(float)
-    b = df["confidence_b"].dropna().values.astype(float)
-    n_a, n_b = len(a), len(b)
+    a, b, keep = _paired_confidences(df)
+    d = b - a
+    n = int(d.size)
+    nan = float("nan")
+    out: Dict = {"difference": "confidence_b - confidence_a", "n": n,
+                 "n_dropped": int((~keep).sum()), "ci_level": 1.0 - alpha}
+    if n < 2:
+        out.update({key: nan for key in (
+            "mean_a", "mean_b", "std_a", "std_b", "correlation", "mean_diff", "sd_diff",
+            "t_stat", "p_value", "ci_low", "ci_high", "wilcoxon_stat", "wilcoxon_p", "d_z",
+            "d_z_hedges", "d_av")})
+        out.update(df=max(n - 1, 0), significant=False, effect_magnitude="undefined")
+        return out
 
-    # Normality check (Shapiro-Wilk, capped at 5000 samples)
-    n_sw = min(n_a, n_b, 5000)
-    _, p_norm_a = stats.shapiro(a[:n_sw])
-    _, p_norm_b = stats.shapiro(b[:n_sw])
-    use_parametric = (p_norm_a >= 0.05 and p_norm_b >= 0.05)
-
-    if use_parametric:
-        t_stat, p_value = stats.ttest_ind(a, b, equal_var=False)
-        u_stat = float("nan")
-        test_used = "welch_t"
+    mean_d, sd_d = float(d.mean()), float(d.std(ddof=1))
+    sd_a, sd_b = float(a.std(ddof=1)), float(b.std(ddof=1))
+    t_stat = _standardised(mean_d, sd_d / math.sqrt(n))
+    if sd_d > 0:
+        p_value = float(2.0 * stats.t.sf(abs(t_stat), n - 1))
+        half = float(stats.t.isf(alpha / 2.0, n - 1)) * sd_d / math.sqrt(n)
     else:
-        u_stat, p_value = stats.mannwhitneyu(a, b, alternative="two-sided")
-        t_stat = float("nan")      # a U statistic is not a t statistic
-        test_used = "mann_whitney_u"
-
-    # Cohen's d (always computed — meaningful regardless of test)
-    pooled_std = math.sqrt((np.var(a, ddof=1) + np.var(b, ddof=1)) / 2.0)
-    # Degenerate-variance guard: with near-constant confidences the pooled standard
-    # deviation collapses, and Cohen's d (and Welch's t, when it runs) become
-    # meaningless. Flag it so that callers can say so.
-    degenerate_variance = bool(pooled_std < 1e-3)
-    cohens_d = (np.mean(a) - np.mean(b)) / (pooled_std + 1e-12)
-
-    abs_d = abs(cohens_d)
-    if abs_d < 0.2:
-        magnitude = "negligible"
-    elif abs_d < 0.5:
-        magnitude = "small"
-    elif abs_d < 0.8:
-        magnitude = "medium"
-    else:
-        magnitude = "large"
-
-    # 95% confidence interval for (μ_A - μ_B) using Welch-Satterthwaite df
-    diff = np.mean(a) - np.mean(b)
-    # The signed normal score of the two-sided p-value: comparable across both tests, and
-    # what a normal-boundary rule (O'Brien-Fleming) reads. Its sign is the direction the
-    # test measures: t's under Welch, U - n_a*n_b/2 under Mann-Whitney (positive when A's
-    # confidences tend to be the higher), which can differ from the sign of mean_a - mean_b.
-    direction = np.sign(t_stat) if use_parametric else np.sign(u_stat - n_a * n_b / 2.0)
-    z = float(direction * stats.norm.isf(float(p_value) / 2.0))
-    if use_parametric:
-        se = math.sqrt(np.var(a, ddof=1) / n_a + np.var(b, ddof=1) / n_b)
-        df_welch = (
-            (np.var(a, ddof=1) / n_a + np.var(b, ddof=1) / n_b) ** 2
-            / (
-                (np.var(a, ddof=1) / n_a) ** 2 / (n_a - 1)
-                + (np.var(b, ddof=1) / n_b) ** 2 / (n_b - 1)
-            )
-        )
-        t_crit = stats.t.ppf(1 - alpha / 2, df=df_welch)
-        ci = (diff - t_crit * se, diff + t_crit * se)
-    else:
-        ci = (float("nan"), float("nan"))  # CI not applicable for Mann-Whitney
-
-    return {
-        "t_stat":                 float(t_stat),
-        "u_stat":                 float(u_stat),
-        "z":                      z,
-        "p_value":                float(p_value),
-        "significant":            bool(p_value < alpha),
-        "cohens_d":               float(cohens_d),
-        "cohens_d_hedges":        hedges_correction(float(cohens_d), n_a, n_b),
-        "effect_magnitude":       magnitude,
-        "test_used":              test_used,
-        "degenerate_variance":    degenerate_variance,
-        "shapiro_p_a":            float(p_norm_a),
-        "shapiro_p_b":            float(p_norm_b),
-        "mean_a":                 float(np.mean(a)),
-        "mean_b":                 float(np.mean(b)),
-        "std_a":                  float(np.std(a, ddof=1)),
-        "std_b":                  float(np.std(b, ddof=1)),
-        "n":                      int(min(n_a, n_b)),
-        "confidence_interval_95": (float(ci[0]), float(ci[1])),
-    }
+        p_value, half = (1.0 if mean_d == 0 else 0.0), 0.0
+    if np.any(d != 0):
+        wilcoxon = stats.wilcoxon(d)
+        w_stat, w_p = float(wilcoxon.statistic), float(wilcoxon.pvalue)
+    else:                                   # no nonzero difference: nothing to rank
+        w_stat, w_p = 0.0, 1.0
+    d_z = _standardised(mean_d, sd_d)
+    d_av = _standardised(mean_d, (sd_a + sd_b) / 2.0)
+    out.update({
+        "mean_a":           float(a.mean()),
+        "mean_b":           float(b.mean()),
+        "std_a":            sd_a,
+        "std_b":            sd_b,
+        "correlation":      float(np.corrcoef(a, b)[0, 1]) if sd_a > 0 and sd_b > 0 else nan,
+        "mean_diff":        mean_d,
+        "sd_diff":          sd_d,
+        "t_stat":           t_stat,
+        "df":               n - 1,
+        "p_value":          p_value,
+        "significant":      bool(p_value <= alpha),
+        "ci_low":           mean_d - half,
+        "ci_high":          mean_d + half,
+        "wilcoxon_stat":    w_stat,
+        "wilcoxon_p":       w_p,
+        "d_z":              d_z,
+        "d_z_hedges":       d_z * _hedges_j(n - 1),
+        "d_av":             d_av,
+        "effect_magnitude": _cohen_magnitude(d_av),
+    })
+    return out
 
 
 def required_sample_size(
@@ -872,70 +844,56 @@ def required_sample_size(
     alpha: float = 0.05,
     power: float = 0.80,
 ) -> int:
-    """Minimum sample size to detect a given effect at target power.
+    """Images the two-sided paired t-test needs to detect a mean confidence shift.
 
-    Formula (two-sample, two-tailed):
-        n = 2 * (z_{α/2} + z_{β})² * σ² / Δ²
-
-    Args:
-        effect_size: Desired detectable mean difference (e.g. 0.05).
-        sigma:       Expected standard deviation per group (default 0.15).
-        alpha:       Significance level (default 0.05).
-        power:       Desired statistical power (default 0.80).
-
-    Returns:
-        Required sample size per group (int).
-    """
-    from scipy.stats import norm
-    z_alpha = norm.ppf(1 - alpha / 2)
-    z_beta  = norm.ppf(power)
-    if effect_size <= 0:
-        return int(1e6)
-    n = 2 * ((z_alpha + z_beta) ** 2) * (sigma ** 2) / (effect_size ** 2)
-    return max(2, math.ceil(n))
-
-
-def power_analysis(df: pd.DataFrame, alpha: float = 0.05) -> Dict:
-    """Compute achieved statistical power given the current A/B data.
+    n = (z_{alpha/2} + z_power)² · sigma² / effect_size² (normal approximation), where
+    sigma is the standard deviation of the differences conf_B − conf_A. Every image is
+    scored by both models: the two-sample formula this function used,
+    2 (z_{alpha/2} + z_power)² sigma² / effect_size² per group, ignored it.
 
     Args:
-        df:    A/B comparison DataFrame.
-        alpha: Significance level.
+        effect_size: the mean shift to detect (> 0).
+        sigma:       standard deviation of the paired differences (> 0).
+        alpha:       two-sided level, in (0, 1).
+        power:       probability of detecting the shift, in (0, 1).
 
     Returns:
-        Dict with: achieved_power (NaN when it cannot be computed), observed_effect, n,
-                   required_n_for_80pct, sigma, adequately_powered.
+        The number of images, at least 2.
     """
     from scipy.stats import norm
+    if not (effect_size > 0 and sigma > 0 and 0 < alpha < 1 and 0 < power < 1):
+        raise ValueError(f"need effect_size > 0, sigma > 0 and alpha, power in (0, 1); got "
+                         f"{effect_size!r}, {sigma!r}, {alpha!r}, {power!r}")
+    z = norm.isf(alpha / 2.0) + norm.ppf(power)
+    return max(2, math.ceil((z * sigma / effect_size) ** 2))
 
-    a = df["confidence_a"].dropna().values.astype(float)
-    b = df["confidence_b"].dropna().values.astype(float)
 
-    n = min(len(a), len(b))
-    observed_effect = abs(np.mean(a) - np.mean(b))
-    sigma = math.sqrt((np.var(a, ddof=1) + np.var(b, ddof=1)) / 2.0)
+def power_analysis(df: pd.DataFrame, alpha: float = 0.05, power: float = 0.80) -> Dict:
+    """The confidence shift that the paired t-test detects at this n (a diagnostic).
 
-    z_alpha = norm.ppf(1 - alpha / 2)
-    se  = sigma * math.sqrt(2.0 / n) if n > 0 else 1.0
-    ncp = observed_effect / (se + 1e-12)
-    achieved_power = float(norm.cdf(ncp - z_alpha) + norm.cdf(-ncp - z_alpha))
-    # min(1.0, nan) is 1.0: clamp only a finite value, and never call NaN adequate.
-    if math.isfinite(achieved_power):
-        achieved_power = max(0.0, min(1.0, achieved_power))
-    else:
-        achieved_power = float("nan")
+    A sensitivity analysis: with the n images that have both confidences and the standard
+    deviation of their differences, the two-sided paired test at level alpha detects a
+    shift |mean(conf_B − conf_A)| of (z_{alpha/2} + z_power) · sd(d) / sqrt(n) with
+    probability ``power`` (normal approximation). This function used to return the power
+    at the observed effect: a function of the p-value, which adds nothing to it (Hoenig &
+    Heisey 2001).
 
-    req_n = required_sample_size(
-        effect_size=observed_effect, sigma=sigma, alpha=alpha, power=0.80
-    ) if observed_effect > 1e-6 else int(1e6)
-
+    Returns:
+        Dict with: n, sd_diff, alpha, power, detectable_shift (NaN below two pairs).
+    """
+    from scipy.stats import norm
+    if not (0 < alpha < 1 and 0 < power < 1):
+        raise ValueError(f"alpha and power must be in (0, 1), got {alpha!r} and {power!r}")
+    a, b, _ = _paired_confidences(df)
+    n = int(a.size)
+    sd_d = float((b - a).std(ddof=1)) if n >= 2 else float("nan")
+    z = float(norm.isf(alpha / 2.0) + norm.ppf(power))
     return {
-        "achieved_power":       achieved_power,
-        "observed_effect":      float(observed_effect),
-        "sigma":                float(sigma),
-        "n":                    n,
-        "required_n_for_80pct": req_n,
-        "adequately_powered":   achieved_power >= 0.80,
+        "n":                n,
+        "sd_diff":          sd_d,
+        "alpha":            float(alpha),
+        "power":            float(power),
+        "detectable_shift": z * sd_d / math.sqrt(n) if n >= 2 else float("nan"),
     }
 
 
@@ -1019,8 +977,10 @@ def compute_all_metrics(
                                  'arm' column (a traffic split, which the gate refuses)
             "disagreement":      disagreement rate + n
             "delta":             confidence-delta summary
-            "statistical":       Welch / Mann-Whitney + Cohen's d (+ Hedges)
-            "power":             achieved power + required n at 80%
+            "statistical":       paired t-test and Wilcoxon signed-rank test of
+                                 conf_b − conf_a, with d_z and d_av
+            "power":             the shift of mean(conf_b − conf_a) that the paired t-test
+                                 detects with 80 % power at this n
             "mcnemar":           two-sided McNemar (when paired_counts is valid)
             "per_class_mcnemar": per-class McNemar with the correction (idem)
             "sequential":        when requested, on the paired confidence differences: the
@@ -1285,6 +1245,12 @@ _AGREE_COLOUR = "#90A4AE"
 _DISAGREE_COLOUR = "#3F51B5"
 
 
+def _p_text(p: float) -> str:
+    if not math.isfinite(p):
+        return "p=n/a"
+    return f"p={p:.4f}" if p >= 0.0001 else "p<0.0001"
+
+
 def _plot_disagreement_rate(df, output_dir, prefix):
     stat = statistical_significance_test(df)
     agree    = int(df["agrees"].sum())
@@ -1297,10 +1263,9 @@ def _plot_disagreement_rate(df, output_dir, prefix):
         ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + len(df) * 0.01,
                 f"{count}\n({count/len(df):.1%})", ha="center", va="bottom", fontsize=10)
 
-    p_str  = f"p={stat['p_value']:.4f}" if stat["p_value"] >= 0.0001 else "p<0.0001"
-    d_str  = f"d={stat['cohens_d']:.3f} ({stat['effect_magnitude']})"
     ax.set_title(f"A/B Agreement  |  disagreement={disagree/len(df):.1%}\n"
-                 f"confidence test: {p_str}  {d_str}", fontsize=9)
+                 f"confidence B − A, paired t-test: {_p_text(stat['p_value'])}  "
+                 f"d_z={stat['d_z']:.3f}", fontsize=9)
     ax.set_ylabel("Number of images")
     ax.set_ylim(0, max(agree, disagree) * 1.2)
     ax.grid(axis="y", alpha=0.3)
@@ -1320,15 +1285,16 @@ def _plot_confidence_delta(df, output_dir, prefix):
     ax.axvline(df["confidence_delta"].quantile(0.9), color="#FF9800", linestyle=":",
                label=f"p90={df['confidence_delta'].quantile(0.9):.3f}")
 
-    p_str = f"p={stat['p_value']:.4f}" if stat["p_value"] >= 0.0001 else "p<0.0001"
-    box = (f"{statistic_label(stat)}, {p_str}\n"
-           f"Cohen's d={stat['cohens_d']:.3f} ({stat['effect_magnitude']})\n"
-           f"Power={pwr['achieved_power']:.1%}  n={pwr['n']}")
+    box = (f"B − A: {stat['mean_diff']:+.4f}, {statistic_label(stat)}, "
+           f"{_p_text(stat['p_value'])}\n"
+           f"d_z={stat['d_z']:.3f}  d_av={stat['d_av']:.3f} ({stat['effect_magnitude']})\n"
+           f"detectable shift at {pwr['power']:.0%} power: {pwr['detectable_shift']:.4f}"
+           f"  n={pwr['n']}")
     ax.text(0.98, 0.95, box, transform=ax.transAxes, va="top", ha="right",
             fontsize=8, bbox=dict(boxstyle="round,pad=0.4", alpha=0.1, edgecolor="#607D8B"))
     ax.set_xlabel("|confidence_a − confidence_b|")
     ax.set_ylabel("Count")
-    ax.set_title("Confidence Delta Distribution — A/B Testing (Quin & Weyns 2023)")
+    ax.set_title("Confidence delta distribution (the box tests the signed B − A)")
     ax.legend(fontsize=9)
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()

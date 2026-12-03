@@ -50,8 +50,9 @@ def _verdict_word(flag) -> str:
 # ===========================================================================
 def _gate_footer(verdict: dict) -> str:
     """The numbers the gate judged: the one-sided exact McNemar p of the slice and the
-    estimand with the lower bound its superiority clause compared, with n. The confidence
-    test and Cohen's d decide nothing, and stay off the decision card."""
+    estimand with the lower bound its superiority clause compared, with n. The paired
+    tests of the confidences and their effect sizes decide nothing, and stay off the
+    decision card."""
     est = verdict.get("estimates") or {}
     n = verdict.get("n_images")
     if est.get("estimand_delta") is None or est.get("estimand_lower") is None:
