@@ -107,7 +107,7 @@ def _generate_rows(n_coils: int, seed_rng: int) -> List[Dict[str, Any]]:
                 defect_type=_GROUP_NAMES[g], expert_group=_GROUP_NAMES[g],
                 expert_group_id=g, steeldefect_class_conf=float(rng.uniform(0.6, 0.99)),
                 cnn_dim=CNN_DIM, cnn_vector=emb.tolist(),
-                cnn_model_uri="models:/steeldefect_segmenter/Production",
+                cnn_model_uri=None,   # no model drew these vectors: they are synthetic
                 coil_length_m=coil_len, coil_width_m=coil_w,
                 crop_uri=f"abfss://steeldefect@datalake/crops/{seg_id}.png",
                 mask_uri=f"abfss://steeldefect@datalake/masks/{seg_id}.png",
@@ -177,53 +177,154 @@ def _severity_updates_df(spark, rows: List[Dict[str, Any]]):
     return spark.createDataFrame(recs, schema=schema)
 
 
-def _seed_ab_mlflow(spark, rows: List[Dict[str, Any]], model_name: str = "steeldefect_segmenter") -> bool:
-    """Best-effort: log an A/B run and register two model versions. Returns success."""
+#: The registered model of the seeder's A/B demo: a model of its own, never the segmenter
+#: that the A/B decision job promotes. (On Unity Catalog, a short name is completed with
+#: the session's current catalog and schema.)
+SEED_DEMO_MODEL = "steeldefect_segmenter_seed_demo"
+
+
+def _coil_split(rows: List[Dict[str, Any]], train_frac: float = 0.7, seed: int = 0):
+    """(training coils, held-out coils). The split is by coil, not by row: rows of one coil
+    share its conditions, so a row split leaks them into the evaluation, and the gate
+    counts coils, not rows, as independent."""
+    import numpy as np
+
+    coils = sorted({r["coil_id"] for r in rows})
+    order = np.random.default_rng(seed).permutation(len(coils))
+    n_train = int(round(train_frac * len(coils)))
+    train = {coils[i] for i in order[:n_train]}
+    return train, set(coils) - train
+
+
+def _ab_slice(rows: List[Dict[str, Any]], held_out, model_a, model_b):
+    """The paired evaluation slice: one row per held-out coil (its first defect, by
+    segmentation_id), with the true group and the predictions and confidences of A and B
+    on the same row."""
+    import numpy as np
+    import pandas as pd
+
+    first: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        if r["coil_id"] in held_out:
+            kept = first.get(r["coil_id"])
+            if kept is None or r["segmentation_id"] < kept["segmentation_id"]:
+                first[r["coil_id"]] = r
+    picked = [first[c] for c in sorted(first)]
+    X = np.array([r["cnn_vector"] for r in picked], dtype="float32")
+    out = pd.DataFrame({
+        "image_id": [r["segmentation_id"] for r in picked],
+        "coil_id": [r["coil_id"] for r in picked],
+        "label": [int(r["expert_group_id"]) for r in picked],
+        "label_name": [r["expert_group"] for r in picked],
+    })
+    for tag, model in (("a", model_a), ("b", model_b)):
+        out[f"pred_{tag}"] = model.predict(X).astype(int)
+        out[f"confidence_{tag}"] = model.predict_proba(X).max(axis=1)
+    return out
+
+
+def _gate_verdict(slice_df) -> Dict[str, Any]:
+    """The promotion gate's verdict on the slice: the cascade, then ``decide_promotion``
+    with the shipped thresholds. The shipped taxonomy, prior and per-class margins describe
+    P1's 11 classes; here the taxonomy is the OBT's 28 expert groups, the prior the slice's
+    own class mix (no shipped prior describes these groups), and every class takes the
+    default margins."""
+    from steeldefect_active_learning.ab_testing.metrics import compute_all_metrics
+    from steeldefect_active_learning.ab_testing.promotion import decide_promotion
+    from steeldefect_active_learning.config import SHIPPED_CONFIG_PATH, load_config
+
+    cfg = load_config(SHIPPED_CONFIG_PATH).ab_testing
+    metrics = compute_all_metrics(
+        slice_df, task="classification", alpha=cfg.alpha,
+        correction=cfg.multiple_testing_correction, srm_threshold=cfg.srm_threshold,
+        expected_ratio=cfg.expected_arm_ratio, bootstrap_n=cfg.bootstrap_n, bayesian=True,
+        bayesian_decision_threshold=cfg.bayesian_decision_threshold,
+        sequential=cfg.sequential, id_col="image_id", cluster_col="coil_id")
+    gate = {**cfg.gate_kwargs(), "expected_classes": list(range(N_EXPERT_GROUPS)),
+            "class_prior": "slice", "class_margins": {}, "class_false_alarm_margins": {}}
+    return decide_promotion(metrics, **gate)
+
+
+def _seed_ab_mlflow(spark, rows: List[Dict[str, Any]], model_name: str = SEED_DEMO_MODEL) -> bool:
+    """Best effort: train A and B, let the promotion gate decide, log both to MLflow.
+
+    A is trained on half the rows of the training coils, B on all of them. The decision is
+    the gate's (:func:`_gate_verdict`), on one row per held-out coil: with the default 40
+    coils, that slice is far below the size the gate plans for, so it keeps A and its
+    verdict says why. As in the A/B decision job, the verdict is recorded before any
+    registry write. Both models are then registered, with a signature (Unity Catalog
+    requires one), as versions of ``model_name``, a demo model of the seeder's own.
+    ``@champion`` is set to A, and only a ``promote_B`` moves it, through
+    ``plan_promotion`` and ``apply_promotion``, the compare-and-set the job uses. Returns
+    whether the verdict was logged.
+    """
     try:
         import mlflow
         import numpy as np
-        from mlflow.tracking import MlflowClient
+        from mlflow.models import infer_signature
         from sklearn.linear_model import LogisticRegression
 
-        X = np.array([r["cnn_vector"] for r in rows], dtype="float32")
-        y = np.array([r["expert_group_id"] for r in rows])
-        n = len(y)
-        idx = np.random.default_rng(0).permutation(n)
-        tr, te = idx[: int(0.7 * n)], idx[int(0.7 * n):]
+        from steeldefect_active_learning.ab_testing.serialization import strict
 
-        # incumbent A trained on half the labels; challenger B on all of them
-        half = tr[: len(tr) // 2]
-        acc = {}
-        for tag, sub in (("A", half), ("B", tr)):
+        train_coils, held_out = _coil_split(rows)
+        train = [r for r in rows if r["coil_id"] in train_coils]
+        X = np.array([r["cnn_vector"] for r in train], dtype="float32")
+        y = np.array([r["expert_group_id"] for r in train])
+        half = np.random.default_rng(0).permutation(len(train))[: len(train) // 2]
+
+        models, uris = {}, {}
+        for tag, idx in (("A", half), ("B", np.arange(len(train)))):
             with mlflow.start_run(run_name=f"segmenter_{tag}"):
-                clf = LogisticRegression(max_iter=200)
-                clf.fit(X[sub], y[sub])
-                a = float((clf.predict(X[te]) == y[te]).mean())
-                acc[tag] = a
-                mlflow.log_param("n_train", int(len(sub)))
-                mlflow.log_metric("val_accuracy", a)
-                mlflow.sklearn.log_model(clf, "model", registered_model_name=model_name)
+                models[tag] = LogisticRegression(max_iter=200).fit(X[idx], y[idx])
+                mlflow.log_param("n_train_rows", int(len(idx)))
+                mlflow.log_param("n_train_coils", len(train_coils))
+                signature = infer_signature(X[:2], models[tag].predict(X[:2]))
+                uris[tag] = mlflow.sklearn.log_model(models[tag], "model",
+                                                     signature=signature).model_uri
 
-        # A/B verdict logged as a run (mirrors ab_testing.promotion semantics)
-        with mlflow.start_run(run_name="ab_decision"):
-            delta = acc["B"] - acc["A"]
-            decision = "promote_B" if delta > 0.02 else "keep_A"
-            mlflow.log_metric("acc_A", acc["A"])
-            mlflow.log_metric("acc_B", acc["B"])
-            mlflow.log_metric("delta_acc", delta)
-            mlflow.set_tag("decision", decision)
-
-        # incumbent A -> Production so the registry shows a real stage transition
-        client = MlflowClient()
-        versions = client.search_model_versions(f"name='{model_name}'")
-        if versions:
-            oldest = min(versions, key=lambda v: int(v.version))
-            client.transition_model_version_stage(model_name, oldest.version, "Production")
-        return True
-    except Exception as exc:  # mlflow/sklearn absent, or no tracking server
-        print(f"[seed] MLflow A/B step skipped: {exc}")
+        slice_df = _ab_slice(rows, held_out, models["A"], models["B"])
+        verdict = _gate_verdict(slice_df)
+        failing = [r["criterion"] for r in verdict["reasons"] if not r["passed"]]
+        with mlflow.start_run(run_name="ab_decision") as run:
+            mlflow.set_tags({"decision": verdict["decision"],
+                             "conclusion": verdict["conclusion"],
+                             "gate_version": verdict["schema"],
+                             "failing_criteria": ",".join(failing) or "none",
+                             "decided_by": "steeldefect_active_learning.ab_testing."
+                                           "promotion.decide_promotion"})
+            mlflow.log_metric("n_images", len(slice_df))
+            for tag in ("a", "b"):    # descriptive: the gate judges the paired counts
+                mlflow.log_metric(f"slice_accuracy_{tag}",
+                                  float((slice_df[f"pred_{tag}"] == slice_df["label"]).mean()))
+            mlflow.log_dict(strict(verdict), "ab_decision.json")
+        print(f"[seed] A/B: the gate says {verdict['decision']} ({verdict['conclusion']}) on "
+              f"{len(slice_df)} held-out coils")
+    except Exception as exc:  # mlflow or scikit-learn absent, no tracking server, ...
+        print(f"[seed] MLflow A/B step skipped: {type(exc).__name__}: {exc}")
         return False
 
+    try:
+        from mlflow.tracking import MlflowClient
+
+        from steeldefect_active_learning.ab_testing.promotion import (
+            apply_promotion, plan_promotion, version_uri,
+        )
+        from steeldefect_platform.mlflow_registry import promote
+
+        versions = {tag: int(mlflow.register_model(uris[tag], model_name).version)
+                    for tag in ("A", "B")}
+        # The demo model's champion is the incumbent just trained (an unconditional write
+        # on the seeder's own model); the gate's verdict alone may move it to B.
+        promote(model_name, versions["A"])
+        plan = plan_promotion(verdict, model_name, version_uri(model_name, versions["B"]),
+                              versions["B"], versions["A"])
+        outcome = apply_promotion(plan, model_name, versions["B"], versions["A"])
+        MlflowClient().set_tag(run.info.run_id, "promotion_status", outcome["status"])
+        print(f"[seed] registry: {model_name} v{versions['A']} and v{versions['B']}; "
+              f"promotion {outcome['status']}")
+    except Exception as exc:  # no model registry, or no right to write it
+        print(f"[seed] verdict logged; registry step skipped: {type(exc).__name__}: {exc}")
+    return True
 
 def seed(spark, n_coils: int = 40, table: str = OBT_TABLE,
          with_mlflow: bool = False, rng_seed: int = 7) -> Dict[str, Any]:
@@ -275,7 +376,8 @@ def main(argv=None) -> int:
     parser.add_argument("--coils", type=int, default=40)
     parser.add_argument("--table", default=OBT_TABLE)
     parser.add_argument("--with-mlflow", action="store_true",
-                        help="also log an A/B run and register two model versions")
+                        help="also train two models, log the promotion gate's verdict on "
+                             "held-out coils, and register both under a demo model")
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args(argv)
 
