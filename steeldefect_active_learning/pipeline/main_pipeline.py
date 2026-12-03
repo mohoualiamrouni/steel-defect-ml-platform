@@ -976,14 +976,21 @@ def _dump_metrics_json(metrics: dict, path: str) -> None:
 # CLI entry-point
 # ---------------------------------------------------------------------------
 
-def _parse_args():
+def _parse_args(argv=None):
     p = argparse.ArgumentParser(description="SteelDefect Active Learning + A/B Testing Pipeline")
     p.add_argument("--config", default="steeldefect_active_learning/config/pipeline_config.yaml",
                    help="Path to pipeline_config.yaml")
-    return p.parse_args()
+    return p.parse_args(argv)
+
+
+def main(argv=None) -> None:
+    """The command line. It writes its figures to files and shows none, so it draws with
+    Agg: no window, no display. ``run_pipeline`` leaves the backend to its caller."""
+    import matplotlib
+    matplotlib.use("Agg")
+    args = _parse_args(argv)
+    run_pipeline(load_config(args.config))
 
 
 if __name__ == "__main__":
-    args = _parse_args()
-    config = load_config(args.config)
-    run_pipeline(config)
+    main()

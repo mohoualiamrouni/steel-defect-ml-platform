@@ -60,9 +60,9 @@ import math
 import os
 from typing import Dict, List, Optional, Sequence, Tuple
 
-import matplotlib
+# The backend is the caller's choice (the CLI and the tests pick Agg; a notebook keeps
+# its inline backend): a library that switched it at import hid every later figure.
 import matplotlib.patches as mpatches
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
