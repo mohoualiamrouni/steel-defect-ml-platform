@@ -139,9 +139,13 @@ class ABTestingConfig:
                                        differences B − A, each image resampled with both
                                        of its confidences (each coil, given a cluster
                                        column); 0 disables it.
-        cuped_covariate:               Column name to use as the CUPED covariate. None
-                                       disables variance reduction. The covariate must
-                                       be pre-treatment (e.g., previous-batch confidence).
+        cuped_covariate:               Pre-experiment covariate column of the diagnostic
+                                       CUPED block (e.g. the incumbent's confidence on
+                                       the same image in an earlier run); None disables
+                                       it. CUPED adjusts a difference between arms, so it
+                                       runs on a traffic split ('arm' column) only; on a
+                                       paired evaluation the block says it does not apply.
+                                       A column that a compared model outputs is refused.
         sequential:                    "msprt" | "obrien_fleming" | None. Adds the
                                        sequential diagnostic block on the paired
                                        confidence differences: the mSPRT's always-valid

@@ -8,7 +8,7 @@ not read: Shapiro-Wilk then Welch t or Mann-Whitney U on the confidences, the tw
 McNemar test overall and per class with a Bonferroni, Holm or Benjamini-Hochberg
 correction across the 11 P1 classes, Cohen's d with Hedges' correction, SRM (frames with
 an 'arm' column only), power, a paired bootstrap and the sequential tests of the confidence
-differences, Bayesian and CUPED blocks.
+differences, Bayesian blocks, and CUPED (frames with an 'arm' column only).
 
 Classic metrics:
     derive_summary_columns    — agrees and confidence_delta, recomputed from the columns
@@ -31,6 +31,8 @@ Statistical testing (diagnostics):
     srm_check                     — sample-ratio-mismatch χ² check (traffic splits only)
     correct_pvalues               — Bonferroni / Holm / Benjamini-Hochberg
     bootstrap_ci                  — paired bootstrap CI (percentile or BCa) of B − A
+    apply_cuped, cuped_difference — CUPED adjustment, and the adjusted B − A of a traffic
+                                    split
     required_sample_size          — n needed for target power/effect
     power_analysis                — power at the observed effect
 
@@ -56,6 +58,8 @@ References:
     Efron (1987) "Better bootstrap confidence intervals", JASA 82(397).
     Lakens (2013) "Calculating and reporting effect sizes to facilitate cumulative
         science: a practical primer for t-tests and ANOVAs", Front. Psychol. 4:863.
+    Deng, Xu, Kohavi & Walker (2013) "Improving the sensitivity of online controlled
+        experiments by utilizing pre-experiment data", WSDM.
 """
 
 from __future__ import annotations
@@ -203,33 +207,54 @@ def disagreement_by_entropy_quartile(df: pd.DataFrame) -> pd.DataFrame:
 # CUPED variance reduction (Deng et al. 2013)
 # ---------------------------------------------------------------------------
 
+#: Columns that the compared models produce on the evaluated images: in a traffic split a
+#: model's output exists after the assignment, so none of them is a CUPED covariate.
+MODEL_OUTPUT_COLUMNS = frozenset({
+    "pred_a", "pred_b", "pred_name_a", "pred_name_b", "confidence_a", "confidence_b",
+    "probs_a", "probs_b", "entropy_a", "entropy_b", "margin_a", "margin_b", "ece_a", "ece_b",
+    "mask_defect_fraction_a", "mask_defect_fraction_b", "correct_a", "correct_b", "agrees",
+    "confidence_delta", "iou", "dice",
+})
+
+
+def _refuse_model_output(covariate_col: str) -> None:
+    if covariate_col in MODEL_OUTPUT_COLUMNS:
+        raise ValueError(f"{covariate_col!r} is an output of a compared model, measured after "
+                         "the assignment: not a pre-experiment covariate")
+
+
 def apply_cuped(
     df: pd.DataFrame,
     metric_col: str,
     covariate_col: str,
 ) -> pd.DataFrame:
-    """Apply CUPED (Controlled-experiment Using Pre-Experiment Data) to a metric.
+    """Adjust a metric by a pre-experiment covariate (CUPED; Deng et al. 2013).
 
-    Replaces the metric Y with Y_cuped = Y − θ · (X − E[X]) where
-    θ = Cov(Y, X) / Var(X). Under the assumption that X is **pre-treatment**
-    (uncorrelated with the assignment), Y_cuped is unbiased for E[Y] and has
-    variance Var(Y) · (1 − ρ²) — typically ≥ 30% reduction at ρ ≈ 0.5, which
-    shrinks MDE by ~15% at the same sample size.
+    Adds ``{metric_col}_cuped`` = Y − θ · (X − mean(X)), with θ = Cov(Y, X) / Var(X) over
+    all the rows. Over a traffic split, the difference of the arms' means of the
+    adjusted metric estimates the same effect as the raw difference when X is unaffected
+    by the assignment, with a variance smaller by a factor close to 1 − ρ²: 25 % smaller
+    at ρ = 0.5, a minimum detectable effect 13 % smaller. :func:`cuped_difference`
+    computes both differences with their standard errors.
 
-    Critical assumption: covariate_col MUST be pre-treatment. In the plant's
-    context that means (a) the previous-batch confidence on the same image,
-    (b) a held-out reference confidence from the incumbent model, or (c) any
-    feature computed before the new model was trained. Using a post-treatment
-    covariate biases the estimate.
+    The reduction is for a difference between arms. A single mean, and the mean of paired
+    differences, are unchanged: centred on its own sample mean, the adjustment sums to
+    zero.
+
+    X must be measured before the experiment and unaffected by it (for example the
+    incumbent's confidence on the same image in an earlier run); a covariate that the
+    treatment changes biases the estimate.
 
     Args:
         df:             A/B comparison DataFrame.
-        metric_col:     Name of the response column (e.g., 'confidence_delta').
-        covariate_col:  Name of the pre-treatment covariate column.
+        metric_col:     Name of the response column.
+        covariate_col:  Name of the pre-experiment covariate column.
 
     Returns:
-        New DataFrame with an added column ``{metric_col}_cuped``. The original
-        column is preserved so vanilla and CUPED-adjusted CIs can be compared.
+        A copy of ``df`` with ``{metric_col}_cuped``. Its attrs hold θ
+        (``{metric_col}_cuped_theta``), ρ (``..._rho``) and 1 − ρ²
+        (``..._variance_ratio``): the variance ratio of the adjusted values, not of an
+        estimator.
 
     References:
         Deng, Xu, Kohavi, Walker (2013) "Improving the Sensitivity of Online
@@ -258,6 +283,62 @@ def apply_cuped(
     out.attrs[f"{metric_col}_cuped_rho"] = rho
     out.attrs[f"{metric_col}_cuped_variance_ratio"] = float(1.0 - rho ** 2)
     return out
+
+
+def cuped_difference(df: pd.DataFrame, covariate_col: str, alpha: float = 0.05) -> Dict:
+    """CUPED estimate of B − A on a traffic split (Deng et al. 2013).
+
+    Each row is an image that the 'arm' column ('a' or 'b') routed to one model, and its
+    outcome is that model's confidence (confidence_a or confidence_b). The raw estimate
+    is the difference of the arms' mean outcomes; CUPED subtracts θ · (mean X_b −
+    mean X_a), θ pooled over both arms (:func:`apply_cuped`). Both come with Welch
+    standard errors and normal (1 − alpha) intervals, and variance_ratio is the ratio of
+    the squared standard errors: the reduction measured on the data.
+
+    Raises:
+        ValueError: the covariate is an output of a compared model (MODEL_OUTPUT_COLUMNS),
+        missing, not numeric or not finite; there is no 'arm' column, an arm other than
+        'a' or 'b', or an arm with fewer than two images; alpha is outside (0, 1).
+    """
+    from scipy.stats import norm
+    if not 0.0 < float(alpha) < 1.0:
+        raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
+    _refuse_model_output(covariate_col)
+    if covariate_col not in df.columns:
+        raise ValueError(f"covariate column {covariate_col!r} not found in DataFrame")
+    if "arm" not in df.columns:
+        raise ValueError("CUPED compares two arms: the frame has no 'arm' column")
+    arm = df["arm"]
+    if arm.isna().any() or not set(arm.unique()) <= {"a", "b"}:
+        raise ValueError("'arm' values must be exactly 'a' or 'b', none missing")
+    is_b = arm.eq("b").to_numpy()
+    if min(int(is_b.sum()), int((~is_b).sum())) < 2:
+        raise ValueError("each arm needs at least two images")
+    y = np.where(is_b, df["confidence_b"].astype(float), df["confidence_a"].astype(float))
+    x = pd.to_numeric(df[covariate_col], errors="raise").astype(float).to_numpy()
+    if not (np.isfinite(y).all() and np.isfinite(x).all()):
+        raise ValueError("the served model's confidence and the covariate must be finite")
+    adjusted = apply_cuped(pd.DataFrame({"y": y, "x": x}), "y", "x")
+    z = float(norm.isf(alpha / 2))
+
+    def difference(values: np.ndarray) -> Tuple[float, float]:
+        b_side, a_side = values[is_b], values[~is_b]
+        se = math.sqrt(b_side.var(ddof=1) / b_side.size + a_side.var(ddof=1) / a_side.size)
+        return float(b_side.mean() - a_side.mean()), float(se)
+
+    raw, raw_se = difference(y)
+    cv, cv_se = difference(adjusted["y_cuped"].to_numpy())
+    return {
+        "applicable": True, "covariate": covariate_col,
+        "outcome": "confidence of the model the image was routed to",
+        "n_a": int((~is_b).sum()), "n_b": int(is_b.sum()),
+        "theta": float(adjusted.attrs["y_cuped_theta"]),
+        "difference": raw, "se": raw_se,
+        "ci_low": raw - z * raw_se, "ci_high": raw + z * raw_se,
+        "difference_cuped": cv, "se_cuped": cv_se,
+        "ci_low_cuped": cv - z * cv_se, "ci_high_cuped": cv + z * cv_se,
+        "variance_ratio": (cv_se / raw_se) ** 2 if raw_se > 0 else float("nan"),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -919,6 +1000,8 @@ def compute_all_metrics(
                          "none"}. Reads from cfg.ab_testing.multiple_testing_correction.
         srm_threshold:   p-value below which the SRM check flags a mismatch.
         expected_ratio:  Expected fraction of arm A in the SRM check. Default 0.5.
+        cuped_covariate: Pre-experiment covariate of the CUPED block, computed on a traffic
+                         split ('arm' column) only; None: no block.
         bootstrap_n:     Resamples of the paired bootstrap block; 0: no block.
         sequential:      "msprt" or "obrien_fleming": the sequential block, on the paired
                          differences confidence_b − confidence_a; None: no block.
@@ -944,7 +1027,9 @@ def compute_all_metrics(
                                  test rejects mean(conf_b − conf_a) = 0
             "bootstrap":         when requested: paired bootstrap CIs of the mean and of
                                  d_z of conf_b − conf_a (``bootstrap_ci``)
-            "cuped", "bayesian": when requested
+            "cuped":             with a covariate: ``cuped_difference`` on a traffic split;
+                                 on a paired evaluation, applicable False and the reason
+            "bayesian":          when requested
             "entropy", "margin": when their columns are present
             "segmentation":      IoU / Dice metrics (if task='segmentation')
             "per_class":         per-class agreement breakdown
@@ -978,23 +1063,17 @@ def compute_all_metrics(
     run("statistical", lambda: statistical_significance_test(df, alpha=alpha))
     run("power", lambda: power_analysis(df, alpha=alpha))
 
-    # CUPED variance reduction on confidence_delta when a pre-treatment covariate
-    # is supplied. Reports both vanilla and adjusted CIs so the gain is visible.
+    # CUPED adjusts a difference between arms: a traffic split only.
     def cuped() -> Dict:
-        df_cuped = apply_cuped(df, "confidence_delta", cuped_covariate)
-        v_ratio = df_cuped.attrs.get("confidence_delta_cuped_variance_ratio", 1.0)
-        cuped_vals = df_cuped["confidence_delta_cuped"].values
-        return {
-            "covariate":       cuped_covariate,
-            "theta":           float(df_cuped.attrs.get("confidence_delta_cuped_theta", 0.0)),
-            "rho":             float(df_cuped.attrs.get("confidence_delta_cuped_rho", 0.0)),
-            "variance_ratio":  float(v_ratio),
-            "mean":            float(np.mean(cuped_vals)),
-            "std":             float(np.std(cuped_vals, ddof=1)),
-            "var_reduction":   float(1.0 - v_ratio),
-        }
+        _refuse_model_output(cuped_covariate)
+        if "arm" not in df.columns:
+            return {"applicable": False, "covariate": cuped_covariate,
+                    "reason": "paired evaluation: each image is its own control, and the "
+                              "covariate adjustment, centred on its sample mean, leaves the "
+                              "mean paired difference unchanged"}
+        return cuped_difference(df, cuped_covariate, alpha=alpha)
 
-    if cuped_covariate and cuped_covariate in df.columns and "confidence_delta" in df.columns:
+    if cuped_covariate:
         run("cuped", cuped)
 
     # Paired bootstrap of the confidence differences B − A: by image, or by cluster.

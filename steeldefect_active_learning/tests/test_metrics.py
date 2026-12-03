@@ -13,6 +13,7 @@ from steeldefect_active_learning.ab_testing.metrics import (
     bootstrap_ci,
     compute_all_metrics,
     correct_pvalues,
+    cuped_difference,
     hedges_correction,
     mcnemar_test,
     per_class_mcnemar,
@@ -242,6 +243,57 @@ class TestCUPED:
             apply_cuped(df, "y", "missing")
         with pytest.raises(ValueError):
             apply_cuped(df, "missing", "y")
+
+    def test_a_single_mean_does_not_move(self, rng):
+        # Why the paired evaluation has no CUPED: the adjustment of one sample, centred
+        # on its own mean, sums to zero, however much it narrows the spread of the values.
+        x = rng.normal(size=500)
+        df = pd.DataFrame({"y": 0.8 * x + rng.normal(0.0, 0.3, 500), "x": x})
+        adj = apply_cuped(df, "y", "x")
+        assert adj["y_cuped"].mean() == pytest.approx(df["y"].mean(), abs=1e-12)
+        assert adj["y_cuped"].std() < 0.5 * df["y"].std()
+
+    @staticmethod
+    def _traffic_split(n=4_000, effect=0.02, seed=9):
+        # Each image is routed to one model at random. Its served confidence follows a
+        # difficulty that the incumbent's confidence in an earlier run also measures.
+        rng = np.random.default_rng(seed)
+        difficulty = rng.normal(0.0, 0.10, n)
+        arm = np.where(rng.random(n) < 0.5, "a", "b")
+        conf_a = 0.70 + difficulty + rng.normal(0.0, 0.05, n)
+        conf_b = 0.70 + effect + difficulty + rng.normal(0.0, 0.05, n)
+        prior = 0.70 + difficulty + rng.normal(0.0, 0.03, n)
+        return pd.DataFrame({"arm": arm, "confidence_a": conf_a, "confidence_b": conf_b,
+                             "prior_confidence": prior})
+
+    def test_cuped_narrows_the_difference_between_arms(self):
+        df = self._traffic_split()
+        out = cuped_difference(df, "prior_confidence")
+        served = np.where(df["arm"] == "b", df["confidence_b"], df["confidence_a"])
+        assert out["difference"] == pytest.approx(
+            served[df["arm"] == "b"].mean() - served[df["arm"] == "a"].mean(), rel=1e-12)
+        # rho^2 is about 0.01 / (0.01 + 0.0009) * 0.01 / (0.01 + 0.0025) = 0.73.
+        assert 0.2 < out["variance_ratio"] < 0.35 and out["se_cuped"] < out["se"]
+        assert out["ci_low_cuped"] < 0.02 < out["ci_high_cuped"]
+        assert out["ci_high_cuped"] - out["ci_low_cuped"] < 0.6 * (out["ci_high"] - out["ci_low"])
+        assert (out["n_a"] + out["n_b"], out["applicable"]) == (4_000, True)
+
+    @pytest.mark.parametrize("change, message", [
+        (lambda df: df, "output of a compared model"),
+        (lambda df: df.drop(columns="arm"), "no 'arm' column"),
+        (lambda df: df.assign(arm="a"), "at least two images"),
+        (lambda df: df.assign(arm=df["arm"].replace({"b": "B"})), "exactly 'a' or 'b'"),
+    ])
+    def test_cuped_difference_refuses(self, change, message):
+        df = self._traffic_split(n=100)
+        covariate = "entropy_a" if message.startswith("output") else "prior_confidence"
+        with pytest.raises(ValueError, match=message):
+            cuped_difference(change(df.assign(entropy_a=0.5)), covariate)
+
+    @pytest.mark.parametrize("alpha", [0.0, 1.0])
+    def test_cuped_difference_refuses_a_level_outside_0_1(self, alpha):
+        with pytest.raises(ValueError, match="alpha"):
+            cuped_difference(self._traffic_split(n=100), "prior_confidence", alpha=alpha)
 
 
 # ---------------------------------------------------------------------------
@@ -615,11 +667,27 @@ class TestComputeAllMetrics:
     def test_cuped_only_when_covariate(self, ab_df_classification):
         out = compute_all_metrics(ab_df_classification, cuped_covariate=None)
         assert "cuped" not in out
-        out2 = compute_all_metrics(
-            ab_df_classification, cuped_covariate="entropy_a",
-        )
-        assert "cuped" in out2
-        assert "variance_ratio" in out2["cuped"]
+
+    def test_cuped_does_not_apply_to_a_paired_evaluation(self, ab_df_classification):
+        # The block used to adjust |conf_a - conf_b| by entropy_a, an output of model A,
+        # and report 1 - rho^2 as a variance reduction that no estimator had.
+        df = ab_df_classification.assign(prior_confidence=0.5)
+        block = compute_all_metrics(df, cuped_covariate="prior_confidence")["cuped"]
+        assert block["applicable"] is False and "paired evaluation" in block["reason"]
+
+    def test_cuped_refuses_a_model_output(self, ab_df_classification):
+        out = compute_all_metrics(ab_df_classification, cuped_covariate="entropy_a")
+        assert "cuped" not in out
+        assert any(e["block"] == "cuped" and "output of a compared model" in e["error"]
+                   for e in out["diagnostic_errors"])
+
+    def test_cuped_on_a_traffic_split(self, ab_df_classification, rng):
+        n = len(ab_df_classification)
+        df = ab_df_classification.assign(arm=np.where(np.arange(n) % 2, "b", "a"),
+                                         prior_confidence=rng.uniform(0.4, 0.9, n))
+        block = compute_all_metrics(df, cuped_covariate="prior_confidence")["cuped"]
+        assert block["applicable"] is True and (block["n_a"], block["n_b"]) == (250, 250)
+        assert block == cuped_difference(df, "prior_confidence")
 
     def test_bootstrap_only_when_requested(self, ab_df_classification):
         out = compute_all_metrics(ab_df_classification, bootstrap_n=0)

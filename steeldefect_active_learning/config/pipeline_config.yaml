@@ -81,7 +81,7 @@ ab_testing:
   srm_threshold: 1.0e-3                  # diagnostic SRM, computed only with an 'arm' column (the paired gate refuses such frames)
   expected_arm_ratio: 0.5                # expected fraction of arm A for that diagnostic
   bootstrap_n: 1000                      # resamples of the paired bootstrap of conf_B - conf_A (BCa CIs); 0 = off
-  cuped_covariate: null                  # column name for CUPED variance reduction; null = off
+  cuped_covariate: null                  # pre-experiment covariate column for CUPED, traffic splits ('arm' column) only; null = off
   sequential: "msprt"                    # null | msprt | obrien_fleming, on the paired confidence differences (diagnostic; not read by the gate)
   bayesian_decision_threshold: 0.95      # diagnostic Bayesian blocks only; the gate thresholds no posterior
   calibrate_before_comparison: false     # not implemented: read by no code
