@@ -128,9 +128,11 @@ display(spark.sql("""
 
 # COMMAND ----------
 # MAGIC %md ### 4. MLflow A/B with measured accuracies (synthetic data)  → **screenshot the Experiment**
-# MAGIC Trains two segmenter heads on the seeded embeddings (A on half the labels,
-# MAGIC B on all) and logs the comparison. No model-registry write, so it works on
-# MAGIC Free Edition's Unity-Catalog registry without 3-level naming.
+# MAGIC Trains two segmenter heads on the seeded embeddings (A on half the training rows,
+# MAGIC B on all of them) and logs their accuracies on held-out coils: measurements, not a
+# MAGIC decision. The decision belongs to the paired promotion gate (the
+# MAGIC `steeldefect_ab_decision` job), which this cell does not run. No model-registry
+# MAGIC write, so it works on Free Edition's Unity-Catalog registry without 3-level naming.
 
 # COMMAND ----------
 try:
@@ -138,28 +140,33 @@ try:
     from sklearn.linear_model import LogisticRegression
 
     pdf = (spark.table("steeldefect.obt_segmentations")
-           .select("cnn_vector", "expert_group_id").toPandas())
+           .select("coil_id", "cnn_vector", "expert_group_id").toPandas())
     X = np.array(pdf["cnn_vector"].tolist(), dtype="float32")
     y = pdf["expert_group_id"].values
+    # Split by coil: rows of one coil share its conditions, so none may sit on both sides.
     rng = np.random.default_rng(0)
-    idx = rng.permutation(len(y)); tr, te = idx[:int(.7*len(y))], idx[int(.7*len(y)):]
-    half = tr[:len(tr)//2]
+    coils = np.array(sorted(pdf["coil_id"].unique()))
+    held_out = set(coils[rng.permutation(len(coils))[: len(coils) * 3 // 10]])
+    in_held_out = pdf["coil_id"].isin(held_out).values
+    tr, te = np.flatnonzero(~in_held_out), np.flatnonzero(in_held_out)
+    half = tr[rng.permutation(len(tr))[: len(tr) // 2]]
 
-    mlflow.set_experiment(f"{REPO.rsplit('/the plant',1)[0]}/steeldefect_ab_demo")
+    user = spark.sql("select current_user()").collect()[0][0]
+    mlflow.set_experiment(f"/Users/{user}/steeldefect_ab_demo")
     acc = {}
     for tag, sub in (("A", half), ("B", tr)):
         with mlflow.start_run(run_name=f"segmenter_{tag}"):
             clf = LogisticRegression(max_iter=200).fit(X[sub], y[sub])
-            a = float((clf.predict(X[te]) == y[te]).mean())
-            acc[tag] = a
-            mlflow.log_param("n_train", int(len(sub)))
-            mlflow.log_metric("val_accuracy", a)
-    with mlflow.start_run(run_name="ab_decision"):
-        delta = acc["B"] - acc["A"]
+            acc[tag] = float((clf.predict(X[te]) == y[te]).mean())
+            mlflow.log_param("n_train_rows", int(len(sub)))
+            mlflow.log_metric("heldout_coil_accuracy", acc[tag])
+    with mlflow.start_run(run_name="ab_measurements"):
         mlflow.log_metric("acc_A", acc["A"]); mlflow.log_metric("acc_B", acc["B"])
-        mlflow.log_metric("delta_acc", delta)
-        mlflow.set_tag("decision", "promote_B" if delta > 0.02 else "keep_A")
-    print("A/B logged:", acc)
+        mlflow.log_metric("delta_acc", acc["B"] - acc["A"])
+        mlflow.log_param("n_heldout_coils", len(held_out))
+        mlflow.set_tag("promotion_decision",
+                       "not made here: the steeldefect_ab_decision job runs the gate")
+    print("A/B measured, no decision:", acc)
 except Exception as exc:
     print("[demo] MLflow step skipped:", exc)
 

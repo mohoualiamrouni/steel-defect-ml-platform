@@ -49,8 +49,7 @@ import textwrap
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-import matplotlib
-matplotlib.use("Agg")
+# The backend is the caller's choice: PdfPages renders pages whatever it is.
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 import matplotlib.patches as mpatches

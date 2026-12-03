@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import textwrap
 
 import matplotlib
 matplotlib.use("Agg")
@@ -47,8 +48,23 @@ def _verdict_word(flag) -> str:
 # ===========================================================================
 # 1) Active Learning + A/B
 # ===========================================================================
-def al_ab_figures():
-    base = os.path.join(ROOT, "steeldefect_active_learning", "outputs")
+def _gate_footer(verdict: dict) -> str:
+    """The numbers the gate judged: the one-sided exact McNemar p of the slice and the
+    estimand with the lower bound its superiority clause compared, with n. The confidence
+    test and Cohen's d decide nothing, and stay off the decision card."""
+    est = verdict.get("estimates") or {}
+    n = verdict.get("n_images")
+    if est.get("estimand_delta") is None or est.get("estimand_lower") is None:
+        return f"no estimate: {verdict.get('conclusion')}" + ("" if n is None else f", n = {n}")
+    p = est.get("mcnemar_p_one_sided")
+    return (f"exact McNemar p (one-sided) = {'n/a' if p is None else format(p, '.3g')}   "
+            f"{est.get('estimand')}: delta = {est['estimand_delta']:+.4f}, "
+            f"lower bound = {est['estimand_lower']:+.4f}   n = {n}")
+
+
+def al_ab_figures(base: str | None = None, data_label: str = "synthetic demo predictions"):
+    """AL and A/B figures from the artifacts in ``base`` (default: P1's outputs)."""
+    base = base or os.path.join(ROOT, "steeldefect_active_learning", "outputs")
     plots = os.path.join(base, "plots")
     os.makedirs(plots, exist_ok=True)
     print("[AL + A/B]")
@@ -66,34 +82,31 @@ def al_ab_figures():
 
     # --- ab_promotion_gate : the decision card -----------------------------
     dec_p = os.path.join(base, "ab_decision.json")
-    met_p = os.path.join(base, "ab_metrics.json")
-    if os.path.exists(dec_p) and os.path.exists(met_p):
+    if os.path.exists(dec_p):
         dec = json.load(open(dec_p))
-        met = json.load(open(met_p))
-        st = met.get("statistical", {})
-        mc = met.get("mcnemar", {})
         reasons = dec.get("reasons", [])
         fig, ax = plt.subplots(figsize=(8.2, 4.6))
         ax.axis("off")
         verdict = dec.get("decision", "?")
         vcol = GREEN if verdict == "promote_B" else RED
-        ax.text(0.5, 0.96, f"A/B promotion gate (synthetic demo predictions): decision {verdict.upper()}",
+        ax.text(0.5, 0.96, f"A/B promotion gate ({data_label}): decision {verdict.upper()}",
                 ha="center", va="top", fontsize=13, fontweight="bold", color=vcol,
                 transform=ax.transAxes)
-        y = 0.84
+        y = 0.86
         for r in reasons:
             ok = r.get("passed")
             ax.text(0.04, y, "PASS" if ok else "FAIL", color=GREEN if ok else RED,
                     fontweight="bold", family="monospace", transform=ax.transAxes)
             ax.text(0.17, y, f"{r.get('criterion')}", fontweight="bold",
                     transform=ax.transAxes)
-            ax.text(0.17, y - 0.035, f"{r.get('detail')}", fontsize=7.5, color=GREY,
-                    transform=ax.transAxes)
-            y -= 0.105
-        foot = (f"test={st.get('test_used')}  p={st.get('p_value'):.2g}  "
-                f"Cohen d={st.get('cohens_d'):.2f} ({st.get('effect_magnitude')})  "
-                f"McNemar p={mc.get('p_value', float('nan')):.2g}")
-        ax.text(0.5, 0.02, foot, ha="center", fontsize=8, color="black",
+            # Two lines per reason fit the card; ab_decision.json keeps every detail (a
+            # per-class detail can run to hundreds of characters and widened the figure).
+            detail = textwrap.shorten(str(r.get("detail")), width=215,
+                                      placeholder=" ... (see ab_decision.json)")
+            ax.text(0.17, y - 0.03, textwrap.fill(detail, width=110), fontsize=7.5,
+                    color=GREY, va="top", transform=ax.transAxes)
+            y -= 0.14
+        ax.text(0.5, 0.02, _gate_footer(dec), ha="center", fontsize=8, color="black",
                 transform=ax.transAxes,
                 bbox=dict(boxstyle="round", fc="#f3f3f3"))
         _save(fig, os.path.join(plots, "ab_promotion_gate.png"))

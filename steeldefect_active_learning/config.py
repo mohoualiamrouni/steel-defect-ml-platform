@@ -142,8 +142,10 @@ class ABTestingConfig:
         sequential:                    "msprt" | "obrien_fleming" | None. Adds the
                                        sequential diagnostic block (Johari et al. 2017);
                                        the gate does not read it.
-        bayesian_decision_threshold:   Threshold of the diagnostic Bayesian blocks'
-                                       ``decision`` field; the gate thresholds no posterior.
+        bayesian_decision_threshold:   The level that the diagnostic Bayesian blocks
+                                       compare P(B > A) with, in their
+                                       ``p_b_gt_a_reaches_threshold`` field; the gate
+                                       thresholds no posterior.
         calibrate_before_comparison:   Not implemented: read by no code.
         promotion:                     Thresholds of the promotion gate (nested section).
     """

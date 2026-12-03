@@ -25,8 +25,9 @@ Every block reports:
     - posterior probability P(B > A)
     - expected loss E[max(0, μ_A − μ_B)] (regret if you ship B and B is worse)
     - credible interval at the requested level
-    - a ``decision`` field (ship B iff P(B > A) ≥ threshold): a diagnostic label,
-      since the promotion gate thresholds no posterior
+    - ``p_b_gt_a_reaches_threshold``: whether P(B > A) reaches ``decision_threshold``.
+      It decides nothing: the promotion decision is the gate's
+      (``promotion.decide_promotion``), which thresholds no posterior
 
 References:
     Carpenter (2008) "Bayesian A/B testing".
@@ -61,7 +62,7 @@ def beta_binomial_decision(
     decision_threshold: float = 0.95,
     seed: Optional[int] = 0,
 ) -> Dict:
-    """Posterior decision rule for two binomial arms (Beta priors).
+    """Posterior comparison of two binomial arms (Beta priors), a diagnostic.
 
     Args:
         successes_a, trials_a: arm A counts
@@ -70,13 +71,14 @@ def beta_binomial_decision(
             (1, 1) is uniform = Bayes-Laplace.
         n_samples: Monte-Carlo samples from each posterior.
         cred_level: credible-interval level for p_B − p_A.
-        decision_threshold: P(B > A) cutoff for ship/no-ship.
+        decision_threshold: the level that P(B > A) is compared with in
+            ``p_b_gt_a_reaches_threshold``.
         seed: RNG seed.
 
     Returns:
         Dict with: p_b_gt_a, expected_loss_ship_b, expected_loss_keep_a,
-        cred_interval_diff, posterior_mean_a, posterior_mean_b, decision,
-        n_samples.
+        cred_interval_diff, posterior_mean_a, posterior_mean_b,
+        p_b_gt_a_reaches_threshold, decision_threshold, n_samples.
     """
     rng = np.random.default_rng(seed)
     a_post_a = prior_alpha + successes_a
@@ -95,7 +97,6 @@ def beta_binomial_decision(
     loss_keep_a = float(np.mean(np.maximum(0.0, pb - pa)))
 
     lo, hi = _credible_interval(diff, cred_level)
-    decision = "ship_b" if p_b_gt_a >= decision_threshold else "keep_a"
 
     return {
         "model":                    "beta_binomial",
@@ -106,7 +107,7 @@ def beta_binomial_decision(
         "cred_level":               float(cred_level),
         "posterior_mean_a":         float(a_post_a / (a_post_a + b_post_a)),
         "posterior_mean_b":         float(a_post_b / (a_post_b + b_post_b)),
-        "decision":                 decision,
+        "p_b_gt_a_reaches_threshold": bool(p_b_gt_a >= decision_threshold),
         "decision_threshold":       float(decision_threshold),
         "n_samples":                int(n_samples),
     }
@@ -124,7 +125,7 @@ def normal_decision(
     decision_threshold: float = 0.95,
     seed: Optional[int] = 0,
 ) -> Dict:
-    """Posterior decision rule for two Gaussian arms (vague prior).
+    """Posterior comparison of two Gaussian arms (vague prior), a diagnostic.
 
     Each arm's mean has posterior N(μ̂, σ̂² / n). For confidence-style metrics
     (n ≳ 100) the t-correction is negligible. Uses Monte-Carlo on the
@@ -134,7 +135,8 @@ def normal_decision(
         a, b: 1-D arrays of observations from arm A and arm B.
         n_samples: Monte-Carlo samples.
         cred_level: credible-interval level for the difference.
-        decision_threshold: P(B > A) cutoff for ship/no-ship.
+        decision_threshold: the level that P(B > A) is compared with in
+            ``p_b_gt_a_reaches_threshold``.
         seed: RNG seed.
 
     Returns:
@@ -159,7 +161,6 @@ def normal_decision(
     loss_keep_a = float(np.mean(np.maximum(0.0, post_b - post_a)))
 
     lo, hi = _credible_interval(diff, cred_level)
-    decision = "ship_b" if p_b_gt_a >= decision_threshold else "keep_a"
 
     return {
         "model":                "normal",
@@ -175,7 +176,7 @@ def normal_decision(
         "sigma_b":              float(np.std(b, ddof=1)),
         "n_a":                  n_a,
         "n_b":                  n_b,
-        "decision":             decision,
+        "p_b_gt_a_reaches_threshold": bool(p_b_gt_a >= decision_threshold),
         "decision_threshold":   float(decision_threshold),
         "n_samples":            int(n_samples),
     }
@@ -206,7 +207,7 @@ def paired_accuracy_posterior(
     Returns:
         Dict with: model, prior, p_b_gt_a, posterior_mean_a, posterior_mean_b,
         cred_interval_diff, expected_loss_ship_b, expected_loss_keep_a, cred_level,
-        n_samples, n_discordant, decision (a diagnostic label), decision_threshold.
+        n_samples, n_discordant, p_b_gt_a_reaches_threshold, decision_threshold.
     """
     n11, n10 = counts["both_correct"], counts["only_a_correct"]
     n01, n00 = counts["only_b_correct"], counts["both_wrong"]
@@ -228,7 +229,7 @@ def paired_accuracy_posterior(
         "cred_level":           float(cred_level),
         "n_samples":            int(n_samples),
         "n_discordant":         int(n10 + n01),
-        "decision":             "ship_b" if p_b_gt_a >= decision_threshold else "keep_a",
+        "p_b_gt_a_reaches_threshold": bool(p_b_gt_a >= decision_threshold),
         "decision_threshold":   float(decision_threshold),
     }
 
@@ -254,15 +255,16 @@ def bayesian_summary(
         the confidence difference (interpreted as B − A).
 
     Returns a dict with up to three sub-dicts: 'agreement', 'accuracy',
-    'confidence'. Their ``decision`` fields are diagnostic labels: the promotion
-    gate thresholds no posterior.
+    'confidence'. Each one's ``p_b_gt_a_reaches_threshold`` compares a posterior with
+    ``decision_threshold`` and decides nothing: the promotion gate thresholds no
+    posterior.
     """
     out: Dict = {}
 
     if "agrees" in df.columns:
-        # Symmetric formulation: B "wins" each pair where it matches the
-        # majority/oracle. Use simple agreement rate as a proxy decision metric;
-        # the question is whether disagreement rate is significantly different.
+        # Arm "A" is the agreement rate and arm "B" the disagreement rate on the same
+        # images, so p_b_gt_a = P(disagreement rate > agreement rate). It says how
+        # often the models differ, not which one is right.
         s = int(df["agrees"].sum())
         n = int(len(df))
         out["agreement"] = beta_binomial_decision(

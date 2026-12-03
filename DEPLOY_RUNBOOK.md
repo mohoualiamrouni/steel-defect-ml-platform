@@ -57,8 +57,11 @@ the infra-as-code is well-formed.
 ## 4. Seed the OBT with synthetic data (so MLflow/Delta have something to show)
 The repo ships a ready-made seeder, `steeldefect_platform/seed_obt.py`. It creates the
 tables and writes structured synthetic data across several Delta operations
-(`WRITE → WRITE → MERGE → OPTIMIZE`), so the history screenshot is rich, and
-(optionally) logs an MLflow A/B with two registered model versions.
+(`WRITE → WRITE → MERGE → OPTIMIZE`), so the history screenshot is rich. With
+`with_mlflow=True` it also trains two models on the training coils, logs the promotion
+gate's verdict on one defect per held-out coil, and registers both models as versions
+of a demo model of its own, `steeldefect_segmenter_seed_demo`. On 40 coils the gate keeps
+A: 12 held-out images are far below the size it plans for.
 
 **Easiest — run the bundle's seed job** (after step 5's deploy). It runs
 `seed_notebook.py`, a self-contained version of this seeder without the MLflow step:

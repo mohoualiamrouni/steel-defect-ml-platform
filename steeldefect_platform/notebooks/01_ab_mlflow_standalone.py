@@ -2,9 +2,11 @@
 # MAGIC %md
 # MAGIC # SteelDefect A/B → MLflow (standalone, no Spark)
 # MAGIC
-# MAGIC Logs the segmenter A/B comparison to MLflow with **zero Spark** (so the
+# MAGIC Logs the accuracies of two segmenter heads to MLflow with **zero Spark** (so the
 # MAGIC mlflow install can't conflict with PySpark's protobuf). Run all, then open
 # MAGIC **Experiments → steeldefect_ab_demo**. Synthetic embeddings, same structure as the OBT.
+# MAGIC The runs hold measurements, not a decision: the paired promotion gate decides, in
+# MAGIC the `steeldefect_ab_decision` job.
 
 # COMMAND ----------
 # MAGIC %pip install -q mlflow-skinny scikit-learn
@@ -24,6 +26,7 @@ cent = rng.normal(0, 1.0, (N_G, CNN))
 y = rng.integers(0, N_G, N)
 X = np.stack([cent[g] + rng.normal(0, 0.35, CNN) for g in y])
 
+# The points are drawn independently (no coils here), so a random split holds out fresh ones.
 r = rng.permutation(N)
 tr, te = r[: int(0.7 * N)], r[int(0.7 * N):]
 
@@ -45,13 +48,13 @@ for tag, sub in (("A", tr[: len(tr) // 2]), ("B", tr)):
         a = float((clf.predict(X[te]) == y[te]).mean())
         acc[tag] = a
         mlflow.log_param("n_train", int(len(sub)))
-        mlflow.log_metric("val_accuracy", a)
+        mlflow.log_metric("heldout_accuracy", a)
 
-with mlflow.start_run(run_name="ab_decision"):
-    delta = acc["B"] - acc["A"]
+with mlflow.start_run(run_name="ab_measurements"):
     mlflow.log_metric("acc_A", acc["A"])
     mlflow.log_metric("acc_B", acc["B"])
-    mlflow.log_metric("delta_acc", delta)
-    mlflow.set_tag("decision", "promote_B" if delta > 0.02 else "keep_A")
+    mlflow.log_metric("delta_acc", acc["B"] - acc["A"])
+    mlflow.set_tag("promotion_decision",
+                   "not made here: the steeldefect_ab_decision job runs the gate")
 
-print("A/B logged:", acc, "-> open Experiments -> steeldefect_ab_demo")
+print("A/B measured, no decision:", acc, "-> open Experiments -> steeldefect_ab_demo")
