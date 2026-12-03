@@ -17,6 +17,7 @@ from steeldefect_active_learning.ab_testing.metrics import (
     hedges_correction,
     mcnemar_test,
     per_class_mcnemar,
+    per_class_significance_test,
     power_analysis,
     srm_check,
     statistical_significance_test,
@@ -67,6 +68,38 @@ class TestCorrectPvalues:
         out = correct_pvalues([0.03, 0.5, 0.6], method="benjamini-hochberg", alpha=0.05)
         np.testing.assert_allclose(out["p_corrected"], [0.09, 0.6, 0.6])
         assert not out["reject"].any()
+
+    @pytest.mark.parametrize("method, sm_method", [
+        ("bonferroni", "bonferroni"), ("holm", "holm"), ("benjamini-hochberg", "fdr_bh"),
+    ])
+    def test_the_built_in_correction_is_statsmodels(self, monkeypatch, method, sm_method):
+        # It runs only without statsmodels, which CI always has: it was never tested, and
+        # it rejected on adjusted p < alpha where statsmodels rejects on p <= its threshold.
+        import sys
+        from statsmodels.stats.multitest import multipletests
+        rng = np.random.default_rng(0)
+        cases = [rng.uniform(0.0, 1.0, k) for k in (1, 2, 5, 11, 40)] + [
+            rng.uniform(0.0, 0.1, 11), np.full(6, 0.01), np.array([0.05]),
+            np.array([0.025, 0.05]),                           # Holm's thresholds, met exactly
+            np.array([0.01, 0.0125, 0.0167, 0.025, 0.05]),     # BH's last threshold, met
+            np.array([0.05 / 11] * 3 + [0.5] * 8), np.array([0.0, 1.0, 0.3, 0.3, 0.3]),
+        ]
+        expected = [multipletests(p, alpha=0.05, method=sm_method)[:2] for p in cases]
+        monkeypatch.setitem(sys.modules, "statsmodels.stats.multitest", None)
+        for p, (reject, p_corrected) in zip(cases, expected):
+            out = correct_pvalues(p, method=method, alpha=0.05)
+            np.testing.assert_array_equal(out["reject"], reject)
+            np.testing.assert_array_equal(out["p_corrected"], p_corrected)
+        assert correct_pvalues([0.05], method=method, alpha=0.05)["reject"].tolist() == [True]
+
+    def test_none_rejects_at_alpha(self):
+        assert correct_pvalues([0.05, 0.0500001], method="none")["reject"].tolist() == [True, False]
+
+    def test_the_per_class_figure_uses_the_same_correction(self, ab_df_classification):
+        table = per_class_significance_test(ab_df_classification, correction="holm")
+        expected = correct_pvalues(table["p_value_raw"].to_numpy(), method="holm")
+        np.testing.assert_array_equal(table["p_value_adjusted"], expected["p_corrected"])
+        np.testing.assert_array_equal(table["significant"], expected["reject"])
 
 
 # ---------------------------------------------------------------------------

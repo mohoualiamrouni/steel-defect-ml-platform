@@ -497,15 +497,16 @@ def correct_pvalues(
         alpha:  Significance level for the corrected reject decision.
 
     Returns:
-        Dict with three np.ndarray of shape (k,):
-            "p_corrected" — adjusted p-values.
-            "reject"      — boolean mask of corrected rejections at level alpha.
+        Dict with:
+            "p_corrected" — adjusted p-values, an array of shape (k,).
+            "reject"      — boolean array of the rejections at level alpha.
             "method"      — canonical name of the method used.
 
     Notes:
-        Uses statsmodels.stats.multitest.multipletests when available (preferred),
-        and falls back to a hand-rolled implementation if statsmodels is missing.
-        Hand-rolled BH and Holm are exact; hand-rolled Bonferroni is trivial.
+        Uses statsmodels.stats.multitest.multipletests when it is installed, and
+        otherwise :func:`_corrected_sorted`, which makes the same comparisons:
+        a hypothesis is rejected when its p-value is at most its threshold (p <= alpha
+        for "none" too).
     """
     if method not in _VALID_CORRECTIONS:
         raise ValueError(
@@ -522,10 +523,13 @@ def correct_pvalues(
         canonical = "none"
 
     if canonical == "none":
-        return {"p_corrected": raw.copy(), "reject": raw < alpha, "method": "none"}
+        return {"p_corrected": raw.copy(), "reject": raw <= alpha, "method": "none"}
 
     try:
         from statsmodels.stats.multitest import multipletests
+    except ImportError:
+        logger.debug("statsmodels not available; using the built-in %s correction.", canonical)
+    else:
         sm_method = {
             "bonferroni":         "bonferroni",
             "holm":               "holm",
@@ -533,37 +537,35 @@ def correct_pvalues(
         }[canonical]
         reject, p_corr, _, _ = multipletests(raw, alpha=alpha, method=sm_method)
         return {"p_corrected": p_corr, "reject": reject, "method": canonical}
-    except ImportError:
-        logger.debug("statsmodels not available; using hand-rolled %s correction.", canonical)
 
-    # Fallback implementations
-    if canonical == "bonferroni":
-        p_corr = np.minimum(raw * k, 1.0)
-        reject = p_corr < alpha
-    elif canonical == "holm":
-        order = np.argsort(raw)
-        ranked = raw[order]
-        p_sorted_adj = np.empty(k)
-        prev = 0.0
-        for i in range(k):
-            prev = max(prev, (k - i) * ranked[i])
-            p_sorted_adj[i] = min(prev, 1.0)
-        p_corr = np.empty(k)
-        p_corr[order] = p_sorted_adj
-        reject = p_corr < alpha
-    else:  # benjamini-hochberg
-        order = np.argsort(raw)
-        ranked = raw[order]
-        ranks = np.arange(1, k + 1)
-        bh = ranked * k / ranks
-        # enforce monotonicity from the right
-        bh = np.minimum.accumulate(bh[::-1])[::-1]
-        bh = np.minimum(bh, 1.0)
-        p_corr = np.empty(k)
-        p_corr[order] = bh
-        reject = p_corr < alpha
-
+    order = np.argsort(raw)
+    reject_sorted, p_sorted = _corrected_sorted(raw[order], canonical, alpha)
+    p_corr = np.empty(k)
+    p_corr[order] = np.where(p_sorted > 1.0, 1.0, p_sorted)
+    reject = np.empty(k, dtype=bool)
+    reject[order] = reject_sorted
     return {"p_corrected": p_corr, "reject": reject, "method": canonical}
+
+
+def _corrected_sorted(p: np.ndarray, method: str, alpha: float) -> Tuple[np.ndarray, np.ndarray]:
+    """(reject, adjusted p) for ascending p-values, comparison by comparison as
+    statsmodels' multipletests (0.14 and 0.15) does; adjusted values above 1 are clipped
+    later."""
+    k = len(p)
+    if method == "bonferroni":
+        return p <= alpha / float(k), p * float(k)
+    if method == "holm":
+        # Step-down: stop at the first p above alpha / (k - i).
+        accept = p > alpha / np.arange(k, 0, -1)
+        first = np.flatnonzero(accept)
+        accept[(first[0] if first.size else k):] = True
+        return ~accept, np.maximum.accumulate(p * np.arange(k, 0, -1))
+    # Benjamini-Hochberg step-up: reject up to the last p at most alpha * i / k.
+    rank_share = np.arange(1, k + 1) / float(k)
+    reject = p <= rank_share * alpha
+    if reject.any():
+        reject[: np.flatnonzero(reject)[-1]] = True
+    return reject, np.minimum.accumulate((p / rank_share)[::-1])[::-1]
 
 
 # ---------------------------------------------------------------------------
@@ -2189,6 +2191,7 @@ def per_class_significance_test(
         2. McNemar's test on the 2x2 contingency (A-correct/B-correct)
         3. Collect all raw p-values
         4. Apply correction to control family-wise or FDR error rate
+           (:func:`correct_pvalues`; significant is its reject, adjusted p <= alpha)
 
     Corrections:
         bonferroni:          p_adj = p * n_tests.  Controls FWER.  Conservative.
@@ -2254,37 +2257,10 @@ def per_class_significance_test(
         return pd.DataFrame()
 
     result = pd.DataFrame(rows)
-    m = len(result)
-    raw_p = result["p_value_raw"].values.copy()
-
-    if correction == "bonferroni":
-        adj_p = np.minimum(raw_p * m, 1.0)
-
-    elif correction == "holm":
-        order = np.argsort(raw_p)
-        adj_p = np.zeros(m)
-        for rank_idx, orig_idx in enumerate(order):
-            adj_p[orig_idx] = raw_p[orig_idx] * (m - rank_idx)
-        # Enforce monotonicity (step-down)
-        running_max = 0.0
-        for orig_idx in order:
-            running_max = max(running_max, adj_p[orig_idx])
-            adj_p[orig_idx] = min(running_max, 1.0)
-
-    else:  # benjamini-hochberg (default)
-        order = np.argsort(raw_p)
-        adj_p = np.zeros(m)
-        for rank_idx, orig_idx in enumerate(order):
-            adj_p[orig_idx] = raw_p[orig_idx] * m / (rank_idx + 1)
-        # Enforce monotonicity (step-up): walk backwards
-        for i in range(m - 2, -1, -1):
-            orig_idx = order[i]
-            next_idx = order[i + 1]
-            adj_p[orig_idx] = min(adj_p[orig_idx], adj_p[next_idx])
-        adj_p = np.minimum(adj_p, 1.0)
-
-    result["p_value_adjusted"] = adj_p
-    result["significant"] = adj_p < alpha
+    corrected = correct_pvalues(result["p_value_raw"].to_numpy(), method=correction,
+                                alpha=alpha)
+    result["p_value_adjusted"] = corrected["p_corrected"]
+    result["significant"] = corrected["reject"]
     return result.sort_values("delta", ascending=True)
 
 
