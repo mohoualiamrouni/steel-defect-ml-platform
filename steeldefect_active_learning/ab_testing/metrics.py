@@ -7,7 +7,8 @@ A/B testing metrics, statistical tests and visualisation.
 not read: Shapiro-Wilk then Welch t or Mann-Whitney U on the confidences, the two-sided
 McNemar test overall and per class with a Bonferroni, Holm or Benjamini-Hochberg
 correction across the 11 P1 classes, Cohen's d with Hedges' correction, SRM (frames with
-an 'arm' column only), power, bootstrap, Bayesian, sequential and CUPED blocks.
+an 'arm' column only), power, a paired bootstrap and the sequential tests of the confidence
+differences, Bayesian blocks, and CUPED (frames with an 'arm' column only).
 
 Classic metrics:
     derive_summary_columns    — agrees and confidence_delta, recomputed from the columns
@@ -29,6 +30,9 @@ Statistical testing (diagnostics):
     per_class_mcnemar             — per-class McNemar suite with multiple-testing correction
     srm_check                     — sample-ratio-mismatch χ² check (traffic splits only)
     correct_pvalues               — Bonferroni / Holm / Benjamini-Hochberg
+    bootstrap_ci                  — paired bootstrap CI (percentile or BCa) of B − A
+    apply_cuped, cuped_difference — CUPED adjustment, and the adjusted B − A of a traffic
+                                    split
     required_sample_size          — n needed for target power/effect
     power_analysis                — power at the observed effect
 
@@ -51,6 +55,11 @@ References:
     Hedges (1981) "Distribution theory for Glass's estimator of effect size".
     Benjamini & Hochberg (1995) "Controlling the false discovery rate", JRSS-B.
     Holm (1979) "A simple sequentially rejective multiple test procedure".
+    Efron (1987) "Better bootstrap confidence intervals", JASA 82(397).
+    Lakens (2013) "Calculating and reporting effect sizes to facilitate cumulative
+        science: a practical primer for t-tests and ANOVAs", Front. Psychol. 4:863.
+    Deng, Xu, Kohavi & Walker (2013) "Improving the sensitivity of online controlled
+        experiments by utilizing pre-experiment data", WSDM.
 """
 
 from __future__ import annotations
@@ -198,33 +207,54 @@ def disagreement_by_entropy_quartile(df: pd.DataFrame) -> pd.DataFrame:
 # CUPED variance reduction (Deng et al. 2013)
 # ---------------------------------------------------------------------------
 
+#: Columns that the compared models produce on the evaluated images: in a traffic split a
+#: model's output exists after the assignment, so none of them is a CUPED covariate.
+MODEL_OUTPUT_COLUMNS = frozenset({
+    "pred_a", "pred_b", "pred_name_a", "pred_name_b", "confidence_a", "confidence_b",
+    "probs_a", "probs_b", "entropy_a", "entropy_b", "margin_a", "margin_b", "ece_a", "ece_b",
+    "mask_defect_fraction_a", "mask_defect_fraction_b", "correct_a", "correct_b", "agrees",
+    "confidence_delta", "iou", "dice",
+})
+
+
+def _refuse_model_output(covariate_col: str) -> None:
+    if covariate_col in MODEL_OUTPUT_COLUMNS:
+        raise ValueError(f"{covariate_col!r} is an output of a compared model, measured after "
+                         "the assignment: not a pre-experiment covariate")
+
+
 def apply_cuped(
     df: pd.DataFrame,
     metric_col: str,
     covariate_col: str,
 ) -> pd.DataFrame:
-    """Apply CUPED (Controlled-experiment Using Pre-Experiment Data) to a metric.
+    """Adjust a metric by a pre-experiment covariate (CUPED; Deng et al. 2013).
 
-    Replaces the metric Y with Y_cuped = Y − θ · (X − E[X]) where
-    θ = Cov(Y, X) / Var(X). Under the assumption that X is **pre-treatment**
-    (uncorrelated with the assignment), Y_cuped is unbiased for E[Y] and has
-    variance Var(Y) · (1 − ρ²) — typically ≥ 30% reduction at ρ ≈ 0.5, which
-    shrinks MDE by ~15% at the same sample size.
+    Adds ``{metric_col}_cuped`` = Y − θ · (X − mean(X)), with θ = Cov(Y, X) / Var(X) over
+    all the rows. Over a traffic split, the difference of the arms' means of the
+    adjusted metric estimates the same effect as the raw difference when X is unaffected
+    by the assignment, with a variance smaller by a factor close to 1 − ρ²: 25 % smaller
+    at ρ = 0.5, a minimum detectable effect 13 % smaller. :func:`cuped_difference`
+    computes both differences with their standard errors.
 
-    Critical assumption: covariate_col MUST be pre-treatment. In the plant's
-    context that means (a) the previous-batch confidence on the same image,
-    (b) a held-out reference confidence from the incumbent model, or (c) any
-    feature computed before the new model was trained. Using a post-treatment
-    covariate biases the estimate.
+    The reduction is for a difference between arms. A single mean, and the mean of paired
+    differences, are unchanged: centred on its own sample mean, the adjustment sums to
+    zero.
+
+    X must be measured before the experiment and unaffected by it (for example the
+    incumbent's confidence on the same image in an earlier run); a covariate that the
+    treatment changes biases the estimate.
 
     Args:
         df:             A/B comparison DataFrame.
-        metric_col:     Name of the response column (e.g., 'confidence_delta').
-        covariate_col:  Name of the pre-treatment covariate column.
+        metric_col:     Name of the response column.
+        covariate_col:  Name of the pre-experiment covariate column.
 
     Returns:
-        New DataFrame with an added column ``{metric_col}_cuped``. The original
-        column is preserved so vanilla and CUPED-adjusted CIs can be compared.
+        A copy of ``df`` with ``{metric_col}_cuped``. Its attrs hold θ
+        (``{metric_col}_cuped_theta``), ρ (``..._rho``) and 1 − ρ²
+        (``..._variance_ratio``): the variance ratio of the adjusted values, not of an
+        estimator.
 
     References:
         Deng, Xu, Kohavi, Walker (2013) "Improving the Sensitivity of Online
@@ -255,98 +285,195 @@ def apply_cuped(
     return out
 
 
+def cuped_difference(df: pd.DataFrame, covariate_col: str, alpha: float = 0.05) -> Dict:
+    """CUPED estimate of B − A on a traffic split (Deng et al. 2013).
+
+    Each row is an image that the 'arm' column ('a' or 'b') routed to one model, and its
+    outcome is that model's confidence (confidence_a or confidence_b). The raw estimate
+    is the difference of the arms' mean outcomes; CUPED subtracts θ · (mean X_b −
+    mean X_a), θ pooled over both arms (:func:`apply_cuped`). Both come with Welch
+    standard errors and normal (1 − alpha) intervals, and variance_ratio is the ratio of
+    the squared standard errors: the reduction measured on the data.
+
+    Raises:
+        ValueError: the covariate is an output of a compared model (MODEL_OUTPUT_COLUMNS),
+        missing, not numeric or not finite; there is no 'arm' column, an arm other than
+        'a' or 'b', or an arm with fewer than two images; alpha is outside (0, 1).
+    """
+    from scipy.stats import norm
+    if not 0.0 < float(alpha) < 1.0:
+        raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
+    _refuse_model_output(covariate_col)
+    if covariate_col not in df.columns:
+        raise ValueError(f"covariate column {covariate_col!r} not found in DataFrame")
+    if "arm" not in df.columns:
+        raise ValueError("CUPED compares two arms: the frame has no 'arm' column")
+    arm = df["arm"]
+    if arm.isna().any() or not set(arm.unique()) <= {"a", "b"}:
+        raise ValueError("'arm' values must be exactly 'a' or 'b', none missing")
+    is_b = arm.eq("b").to_numpy()
+    if min(int(is_b.sum()), int((~is_b).sum())) < 2:
+        raise ValueError("each arm needs at least two images")
+    y = np.where(is_b, df["confidence_b"].astype(float), df["confidence_a"].astype(float))
+    x = pd.to_numeric(df[covariate_col], errors="raise").astype(float).to_numpy()
+    if not (np.isfinite(y).all() and np.isfinite(x).all()):
+        raise ValueError("the served model's confidence and the covariate must be finite")
+    adjusted = apply_cuped(pd.DataFrame({"y": y, "x": x}), "y", "x")
+    z = float(norm.isf(alpha / 2))
+
+    def difference(values: np.ndarray) -> Tuple[float, float]:
+        b_side, a_side = values[is_b], values[~is_b]
+        se = math.sqrt(b_side.var(ddof=1) / b_side.size + a_side.var(ddof=1) / a_side.size)
+        return float(b_side.mean() - a_side.mean()), float(se)
+
+    raw, raw_se = difference(y)
+    cv, cv_se = difference(adjusted["y_cuped"].to_numpy())
+    return {
+        "applicable": True, "covariate": covariate_col,
+        "outcome": "confidence of the model the image was routed to",
+        "n_a": int((~is_b).sum()), "n_b": int(is_b.sum()),
+        "theta": float(adjusted.attrs["y_cuped_theta"]),
+        "difference": raw, "se": raw_se,
+        "ci_low": raw - z * raw_se, "ci_high": raw + z * raw_se,
+        "difference_cuped": cv, "se_cuped": cv_se,
+        "ci_low_cuped": cv - z * cv_se, "ci_high_cuped": cv + z * cv_se,
+        "variance_ratio": (cv_se / raw_se) ** 2 if raw_se > 0 else float("nan"),
+    }
+
+
 # ---------------------------------------------------------------------------
-# Bootstrap CIs (percentile + BCa) for Cohen's d and metric mean
+# Paired bootstrap CIs (percentile + BCa) of B − A
 # ---------------------------------------------------------------------------
+
+#: Statistics of the paired differences d = b − a that bootstrap_ci knows.
+BOOTSTRAP_STATISTICS = ("mean_diff", "d_z")
+#: Resampled indices drawn per block: bounds the memory of a bootstrap at about 16 MB.
+_BOOTSTRAP_BLOCK = 2_000_000
+
+
+def _paired_statistic(statistic: str, s, q, m):
+    """mean_diff or d_z of m differences from their sum s and sum of squares q."""
+    mean = s / m
+    if statistic == "mean_diff":
+        return mean
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return mean / np.sqrt(np.maximum(q - s * mean, 0.0) / (m - 1))
+
+
+def _jackknife(statistic: str, s, q, m) -> np.ndarray:
+    """The statistic with each resampling unit left out, from the units' sums s, q, m."""
+    return _paired_statistic(statistic, s.sum() - s, q.sum() - q, m.sum() - m)
+
 
 def bootstrap_ci(
     a: np.ndarray,
     b: np.ndarray,
-    statistic: str = "cohens_d",
+    statistic: str = "mean_diff",
     n_resamples: int = 10_000,
     alpha: float = 0.05,
     method: str = "bca",
     seed: Optional[int] = 0,
+    clusters: Optional[Sequence] = None,
 ) -> Dict:
-    """Bootstrap CI for two-sample Cohen's d or mean difference.
+    """Paired bootstrap confidence interval for a statistic of d = b − a (B − A).
+
+    ``a[i]`` and ``b[i]`` are the two models' measures of the same image, so an image is
+    resampled with both: the pairs, not two independent samples. With ``clusters`` (for
+    example the coil of each image), whole clusters are resampled, which keeps the
+    correlation of the images of one coil.
+
+    Statistics (Lakens 2013 for d_z):
+        "mean_diff": mean(d), the mean gain of B over A;
+        "d_z":       mean(d) / sd(d), the standardised effect of the paired t-test.
+    Methods (Efron 1987): "percentile", or "bca" (bias-corrected and accelerated). The
+    BCa bias correction counts half the resamples equal to the estimate, as SciPy does;
+    its acceleration is the jackknife over the resampling units, from running sums.
 
     Args:
-        a, b:        1-D float arrays (Model A and Model B observations).
-        statistic:   "cohens_d" or "mean_diff".
-        n_resamples: Number of bootstrap resamples (default 10_000).
-        alpha:       Significance level → CI level = 1 − alpha.
-        method:      "percentile" or "bca" (bias-corrected and accelerated).
-        seed:        RNG seed for reproducibility.
+        a, b:        measures of A and B, one pair per image, all finite.
+        statistic:   one of BOOTSTRAP_STATISTICS.
+        n_resamples: number of bootstrap resamples (default 10_000).
+        alpha:       the interval's level is 1 − alpha.
+        method:      "percentile" or "bca".
+        seed:        RNG seed.
+        clusters:    one cluster label per pair; None resamples the pairs.
 
     Returns:
-        Dict with: estimate, ci_low, ci_high, alpha, method, n_resamples.
+        Dict with: statistic, estimate, ci_low, ci_high, alpha, method, n_resamples,
+        unit ("image" or "cluster") and n_units. The bounds are NaN when the interval is
+        undefined: fewer than two units, a statistic undefined on the sample, or every
+        resample on one side of the estimate (BCa).
     """
     a = np.asarray(a, dtype=float)
     b = np.asarray(b, dtype=float)
-    n_a, n_b = len(a), len(b)
-    if n_a < 2 or n_b < 2:
-        return {
-            "estimate": float("nan"), "ci_low": float("nan"),
-            "ci_high": float("nan"), "alpha": alpha, "method": method,
-            "n_resamples": 0,
-        }
+    if a.ndim != 1 or a.shape != b.shape:
+        raise ValueError(f"a and b must be 1-D with one pair per image, got shapes "
+                         f"{a.shape} and {b.shape}")
+    if statistic not in BOOTSTRAP_STATISTICS:
+        raise ValueError(f"unknown statistic {statistic!r}: one of {BOOTSTRAP_STATISTICS}")
+    if method not in ("percentile", "bca"):
+        raise ValueError(f"method must be 'percentile' or 'bca', got {method!r}")
+    if not 0.0 < float(alpha) < 1.0:
+        raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
+    if isinstance(n_resamples, bool) or int(n_resamples) != n_resamples or n_resamples < 1:
+        raise ValueError(f"n_resamples must be a positive integer, got {n_resamples!r}")
+    if not (np.isfinite(a).all() and np.isfinite(b).all()):
+        raise ValueError("a and b must be finite: drop the incomplete pairs first")
+    d = b - a
+    if clusters is None:
+        unit, s, q, m = "image", d, d * d, np.ones_like(d)
+    else:
+        codes, _ = pd.factorize(pd.Series(list(clusters), dtype=object))
+        if len(codes) != len(d):
+            raise ValueError(f"{len(codes)} cluster labels for {len(d)} pairs")
+        if (codes < 0).any():
+            raise ValueError("a cluster label is missing")
+        unit = "cluster"
+        s = np.bincount(codes, weights=d)
+        q = np.bincount(codes, weights=d * d)
+        m = np.bincount(codes).astype(float)
+    n_units = len(s)
+    nan = float("nan")
+    out = {"statistic": statistic, "estimate": nan, "ci_low": nan, "ci_high": nan,
+           "alpha": float(alpha), "method": method, "n_resamples": 0, "unit": unit,
+           "n_units": int(n_units)}
+    if n_units < 2:
+        return out
+    estimate = float(_paired_statistic(statistic, s.sum(), q.sum(), m.sum()))
+    out["estimate"] = estimate
+    if not np.isfinite(estimate):
+        return out
 
-    def _stat(xa: np.ndarray, xb: np.ndarray) -> float:
-        if statistic == "cohens_d":
-            sp = math.sqrt((np.var(xa, ddof=1) + np.var(xb, ddof=1)) / 2.0 + 1e-12)
-            return float((np.mean(xa) - np.mean(xb)) / sp)
-        if statistic == "mean_diff":
-            return float(np.mean(xa) - np.mean(xb))
-        raise ValueError(f"unknown statistic {statistic!r}")
-
+    n_resamples = int(n_resamples)
     rng = np.random.default_rng(seed)
     boot = np.empty(n_resamples, dtype=float)
-    for i in range(n_resamples):
-        sa = a[rng.integers(0, n_a, size=n_a)]
-        sb = b[rng.integers(0, n_b, size=n_b)]
-        boot[i] = _stat(sa, sb)
+    block = max(1, _BOOTSTRAP_BLOCK // n_units)
+    for start in range(0, n_resamples, block):
+        idx = rng.integers(0, n_units, size=(min(block, n_resamples - start), n_units))
+        boot[start:start + len(idx)] = _paired_statistic(
+            statistic, s[idx].sum(axis=1), q[idx].sum(axis=1), m[idx].sum(axis=1))
+    out["n_resamples"] = n_resamples
+    if np.isnan(boot).any():
+        return out
 
-    estimate = _stat(a, b)
+    from scipy.stats import norm
     if method == "percentile":
-        ci_low  = float(np.quantile(boot, alpha / 2))
-        ci_high = float(np.quantile(boot, 1 - alpha / 2))
-    elif method == "bca":
-        from scipy.stats import norm
-        # Bias-correction
-        z0 = norm.ppf(np.mean(boot < estimate) + 1e-12)
-        # Acceleration via jackknife on the pooled sample
-        pooled = np.concatenate([a, b])
-        n = len(pooled)
-        jack = np.empty(n, dtype=float)
-        for i in range(n):
-            mask = np.arange(n) != i
-            ja = pooled[mask][: n_a - (i < n_a)]
-            jb = pooled[mask][n_a - (i < n_a):]
-            if len(ja) >= 2 and len(jb) >= 2:
-                jack[i] = _stat(ja, jb)
-            else:
-                jack[i] = estimate
-        jbar = jack.mean()
-        num = np.sum((jbar - jack) ** 3)
-        den = 6.0 * (np.sum((jbar - jack) ** 2)) ** 1.5 + 1e-12
-        accel = float(num / den)
-        z_lo = norm.ppf(alpha / 2)
-        z_hi = norm.ppf(1 - alpha / 2)
-        a_lo = norm.cdf(z0 + (z0 + z_lo) / max(1e-12, 1 - accel * (z0 + z_lo)))
-        a_hi = norm.cdf(z0 + (z0 + z_hi) / max(1e-12, 1 - accel * (z0 + z_hi)))
-        ci_low  = float(np.quantile(boot, a_lo))
-        ci_high = float(np.quantile(boot, a_hi))
+        levels = [alpha / 2, 1 - alpha / 2]
     else:
-        raise ValueError(f"method must be 'percentile' or 'bca', got {method!r}")
-
-    return {
-        "estimate":    float(estimate),
-        "ci_low":      ci_low,
-        "ci_high":     ci_high,
-        "alpha":       float(alpha),
-        "method":      method,
-        "n_resamples": int(n_resamples),
-    }
+        z0 = float(norm.ppf((np.count_nonzero(boot < estimate)
+                             + np.count_nonzero(boot <= estimate)) / (2.0 * n_resamples)))
+        jack = _jackknife(statistic, s, q, m)
+        dev = jack.mean() - jack
+        spread = float(np.sum(dev ** 2))       # NaN when a leave-one-out value is undefined
+        accel = 0.0 if spread == 0.0 else float(np.sum(dev ** 3) / (6.0 * spread ** 1.5))
+        levels = []
+        for z in (norm.ppf(alpha / 2), norm.ppf(1 - alpha / 2)):
+            denom = 1.0 - accel * (z0 + z)
+            levels.append(float(norm.cdf(z0 + (z0 + z) / denom)) if denom > 0 else nan)
+        if not (np.isfinite(z0) and np.isfinite(accel) and np.isfinite(levels).all()):
+            return out
+    out["ci_low"], out["ci_high"] = (float(v) for v in np.quantile(boot, levels))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -370,15 +497,16 @@ def correct_pvalues(
         alpha:  Significance level for the corrected reject decision.
 
     Returns:
-        Dict with three np.ndarray of shape (k,):
-            "p_corrected" — adjusted p-values.
-            "reject"      — boolean mask of corrected rejections at level alpha.
+        Dict with:
+            "p_corrected" — adjusted p-values, an array of shape (k,).
+            "reject"      — boolean array of the rejections at level alpha.
             "method"      — canonical name of the method used.
 
     Notes:
-        Uses statsmodels.stats.multitest.multipletests when available (preferred),
-        and falls back to a hand-rolled implementation if statsmodels is missing.
-        Hand-rolled BH and Holm are exact; hand-rolled Bonferroni is trivial.
+        Uses statsmodels.stats.multitest.multipletests when it is installed, and
+        otherwise :func:`_corrected_sorted`, which makes the same comparisons:
+        a hypothesis is rejected when its p-value is at most its threshold (p <= alpha
+        for "none" too).
     """
     if method not in _VALID_CORRECTIONS:
         raise ValueError(
@@ -395,10 +523,13 @@ def correct_pvalues(
         canonical = "none"
 
     if canonical == "none":
-        return {"p_corrected": raw.copy(), "reject": raw < alpha, "method": "none"}
+        return {"p_corrected": raw.copy(), "reject": raw <= alpha, "method": "none"}
 
     try:
         from statsmodels.stats.multitest import multipletests
+    except ImportError:
+        logger.debug("statsmodels not available; using the built-in %s correction.", canonical)
+    else:
         sm_method = {
             "bonferroni":         "bonferroni",
             "holm":               "holm",
@@ -406,37 +537,35 @@ def correct_pvalues(
         }[canonical]
         reject, p_corr, _, _ = multipletests(raw, alpha=alpha, method=sm_method)
         return {"p_corrected": p_corr, "reject": reject, "method": canonical}
-    except ImportError:
-        logger.debug("statsmodels not available; using hand-rolled %s correction.", canonical)
 
-    # Fallback implementations
-    if canonical == "bonferroni":
-        p_corr = np.minimum(raw * k, 1.0)
-        reject = p_corr < alpha
-    elif canonical == "holm":
-        order = np.argsort(raw)
-        ranked = raw[order]
-        p_sorted_adj = np.empty(k)
-        prev = 0.0
-        for i in range(k):
-            prev = max(prev, (k - i) * ranked[i])
-            p_sorted_adj[i] = min(prev, 1.0)
-        p_corr = np.empty(k)
-        p_corr[order] = p_sorted_adj
-        reject = p_corr < alpha
-    else:  # benjamini-hochberg
-        order = np.argsort(raw)
-        ranked = raw[order]
-        ranks = np.arange(1, k + 1)
-        bh = ranked * k / ranks
-        # enforce monotonicity from the right
-        bh = np.minimum.accumulate(bh[::-1])[::-1]
-        bh = np.minimum(bh, 1.0)
-        p_corr = np.empty(k)
-        p_corr[order] = bh
-        reject = p_corr < alpha
-
+    order = np.argsort(raw)
+    reject_sorted, p_sorted = _corrected_sorted(raw[order], canonical, alpha)
+    p_corr = np.empty(k)
+    p_corr[order] = np.where(p_sorted > 1.0, 1.0, p_sorted)
+    reject = np.empty(k, dtype=bool)
+    reject[order] = reject_sorted
     return {"p_corrected": p_corr, "reject": reject, "method": canonical}
+
+
+def _corrected_sorted(p: np.ndarray, method: str, alpha: float) -> Tuple[np.ndarray, np.ndarray]:
+    """(reject, adjusted p) for ascending p-values, comparison by comparison as
+    statsmodels' multipletests (0.14 and 0.15) does; adjusted values above 1 are clipped
+    later."""
+    k = len(p)
+    if method == "bonferroni":
+        return p <= alpha / float(k), p * float(k)
+    if method == "holm":
+        # Step-down: stop at the first p above alpha / (k - i).
+        accept = p > alpha / np.arange(k, 0, -1)
+        first = np.flatnonzero(accept)
+        accept[(first[0] if first.size else k):] = True
+        return ~accept, np.maximum.accumulate(p * np.arange(k, 0, -1))
+    # Benjamini-Hochberg step-up: reject up to the last p at most alpha * i / k.
+    rank_share = np.arange(1, k + 1) / float(k)
+    reject = p <= rank_share * alpha
+    if reject.any():
+        reject[: np.flatnonzero(reject)[-1]] = True
+    return reject, np.minimum.accumulate((p / rank_share)[::-1])[::-1]
 
 
 # ---------------------------------------------------------------------------
@@ -811,6 +940,31 @@ def power_analysis(df: pd.DataFrame, alpha: float = 0.05) -> Dict:
 
 
 # ---------------------------------------------------------------------------
+# Paired confidence differences
+# ---------------------------------------------------------------------------
+
+def _paired_confidences(df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The confidences of A and B on the images where both are finite, and that mask."""
+    a = df["confidence_a"].astype(float).to_numpy()
+    b = df["confidence_b"].astype(float).to_numpy()
+    keep = np.isfinite(a) & np.isfinite(b)
+    return a[keep], b[keep], keep
+
+
+def _paired_z(d: np.ndarray) -> float:
+    """Normal score of the paired t-test of mean(d) = 0 at the same one-sided tail
+    probability, signed by t; infinite when every difference equals a nonzero mean."""
+    from scipy import stats
+    if d.size < 2:
+        raise ValueError(f"a paired z needs at least two differences, got {d.size}")
+    mean, sd = float(d.mean()), float(d.std(ddof=1))
+    if sd == 0.0:
+        return 0.0 if mean == 0.0 else math.copysign(math.inf, mean)
+    t = mean / (sd / math.sqrt(d.size))
+    return math.copysign(float(stats.norm.isf(stats.t.sf(abs(t), d.size - 1))), t)
+
+
+# ---------------------------------------------------------------------------
 # Unified summary
 # ---------------------------------------------------------------------------
 
@@ -848,8 +1002,14 @@ def compute_all_metrics(
                          "none"}. Reads from cfg.ab_testing.multiple_testing_correction.
         srm_threshold:   p-value below which the SRM check flags a mismatch.
         expected_ratio:  Expected fraction of arm A in the SRM check. Default 0.5.
+        cuped_covariate: Pre-experiment covariate of the CUPED block, computed on a traffic
+                         split ('arm' column) only; None: no block.
+        bootstrap_n:     Resamples of the paired bootstrap block; 0: no block.
+        sequential:      "msprt" or "obrien_fleming": the sequential block, on the paired
+                         differences confidence_b − confidence_a; None: no block.
         class_col, id_col, cluster_col: columns of the paired-counts contract
-                         (``paired.paired_counts``).
+                         (``paired.paired_counts``); the bootstrap block resamples the
+                         clusters of ``cluster_col`` when it is given.
 
     Returns:
         Nested dict:
@@ -863,7 +1023,15 @@ def compute_all_metrics(
             "power":             achieved power + required n at 80%
             "mcnemar":           two-sided McNemar (when paired_counts is valid)
             "per_class_mcnemar": per-class McNemar with the correction (idem)
-            "cuped", "bootstrap", "bayesian", "sequential": when requested
+            "sequential":        when requested, on the paired confidence differences: the
+                                 mSPRT's always-valid p-value and confidence sequence, or
+                                 O'Brien-Fleming at one look; rejects_h0 says whether the
+                                 test rejects mean(conf_b − conf_a) = 0
+            "bootstrap":         when requested: paired bootstrap CIs of the mean and of
+                                 d_z of conf_b − conf_a (``bootstrap_ci``)
+            "cuped":             with a covariate: ``cuped_difference`` on a traffic split;
+                                 on a paired evaluation, applicable False and the reason
+            "bayesian":          when requested
             "entropy", "margin": when their columns are present
             "segmentation":      IoU / Dice metrics (if task='segmentation')
             "per_class":         per-class agreement breakdown
@@ -897,33 +1065,30 @@ def compute_all_metrics(
     run("statistical", lambda: statistical_significance_test(df, alpha=alpha))
     run("power", lambda: power_analysis(df, alpha=alpha))
 
-    # CUPED variance reduction on confidence_delta when a pre-treatment covariate
-    # is supplied. Reports both vanilla and adjusted CIs so the gain is visible.
+    # CUPED adjusts a difference between arms: a traffic split only.
     def cuped() -> Dict:
-        df_cuped = apply_cuped(df, "confidence_delta", cuped_covariate)
-        v_ratio = df_cuped.attrs.get("confidence_delta_cuped_variance_ratio", 1.0)
-        cuped_vals = df_cuped["confidence_delta_cuped"].values
-        return {
-            "covariate":       cuped_covariate,
-            "theta":           float(df_cuped.attrs.get("confidence_delta_cuped_theta", 0.0)),
-            "rho":             float(df_cuped.attrs.get("confidence_delta_cuped_rho", 0.0)),
-            "variance_ratio":  float(v_ratio),
-            "mean":            float(np.mean(cuped_vals)),
-            "std":             float(np.std(cuped_vals, ddof=1)),
-            "var_reduction":   float(1.0 - v_ratio),
-        }
+        _refuse_model_output(cuped_covariate)
+        if "arm" not in df.columns:
+            return {"applicable": False, "covariate": cuped_covariate,
+                    "reason": "paired evaluation: each image is its own control, and the "
+                              "covariate adjustment, centred on its sample mean, leaves the "
+                              "mean paired difference unchanged"}
+        return cuped_difference(df, cuped_covariate, alpha=alpha)
 
-    if cuped_covariate and cuped_covariate in df.columns and "confidence_delta" in df.columns:
+    if cuped_covariate:
         run("cuped", cuped)
 
-    # Bootstrap CI for Cohen's d on the confidence distributions, if requested.
+    # Paired bootstrap of the confidence differences B − A: by image, or by cluster.
     def bootstrap() -> Dict:
-        a = df["confidence_a"].dropna().values.astype(float)
-        b = df["confidence_b"].dropna().values.astype(float)
-        return {
-            "cohens_d":  bootstrap_ci(a, b, "cohens_d",  n_resamples=bootstrap_n, alpha=alpha),
-            "mean_diff": bootstrap_ci(a, b, "mean_diff", n_resamples=bootstrap_n, alpha=alpha),
-        }
+        a, b, keep = _paired_confidences(df)
+        clusters = None if cluster_col is None else df[cluster_col].to_numpy()[keep]
+        block = {"difference": "confidence_b - confidence_a",
+                 "resampling_unit": "image" if cluster_col is None else cluster_col,
+                 "n_dropped": int((~keep).sum())}
+        for statistic in BOOTSTRAP_STATISTICS:
+            block[statistic] = bootstrap_ci(a, b, statistic, n_resamples=bootstrap_n,
+                                            alpha=alpha, clusters=clusters)
+        return block
 
     if bootstrap_n > 0 and "confidence_a" in df.columns and "confidence_b" in df.columns:
         run("bootstrap", bootstrap)
@@ -938,29 +1103,24 @@ def compute_all_metrics(
     if bayesian:
         run("bayesian", bayesian_block)
 
-    # Sequential / always-valid testing (mSPRT or O'Brien-Fleming).
+    # Sequential tests on the paired differences d = conf_b - conf_a, one per image.
     def sequential_block() -> Dict:
-        from .sequential import MSPRTState, confidence_sequence, obrien_fleming_decide
+        from .sequential import MSPRT, obrien_fleming_decide
+        a, b, keep = _paired_confidences(df)
+        d = b - a
+        head = {"method": sequential, "difference": "confidence_b - confidence_a",
+                "n": int(d.size), "n_dropped": int((~keep).sum()),
+                "mean_diff": float(d.mean()) if d.size else float("nan")}
         if sequential == "msprt":
-            a = df["confidence_a"].dropna().values.astype(float)
-            b = df["confidence_b"].dropna().values.astype(float)
-            state = MSPRTState()
-            state.update_batch(a, b)
-            cs_lo, cs_hi = confidence_sequence(state, alpha=alpha)
-            return {
-                "method":     "msprt",
-                "p_av":       state.always_valid_p(),
-                "delta":      state.mean_diff(),
-                "cs_low":     cs_lo,
-                "cs_high":    cs_hi,
-                "decision":   "stop_reject_h0" if state.always_valid_p() < alpha else "continue",
-            }
-        # O'Brien-Fleming: treat the current run as the final (and only) look — a sane
-        # default; users with multi-look plans can call the helper directly.
-        block = obrien_fleming_decide(z_observed=out["statistical"]["z"],
-                                      look=1, n_looks=1, alpha=alpha)
-        block["method"] = "obrien_fleming"
-        return block
+            test = MSPRT(alpha=alpha)
+            look = test.update_batch(d)
+            return {**head, "variance": "unknown (t mixture)", "mixing_var": test.mixing_var,
+                    "p_av": look["p_value"], "cs_low": look["ci_low"],
+                    "cs_high": look["ci_high"], "rejects_h0": look["rejects_h0"]}
+        # O'Brien-Fleming at the single look of this run, whose boundary is the
+        # fixed-sample z_{alpha/2}; a plan of K looks calls obrien_fleming_decide itself.
+        return {**head, **obrien_fleming_decide(_paired_z(d), look=1, n_looks=1,
+                                                alpha=alpha)}
 
     if sequential in ("msprt", "obrien_fleming") \
             and "confidence_a" in df.columns and "confidence_b" in df.columns:
@@ -2031,6 +2191,7 @@ def per_class_significance_test(
         2. McNemar's test on the 2x2 contingency (A-correct/B-correct)
         3. Collect all raw p-values
         4. Apply correction to control family-wise or FDR error rate
+           (:func:`correct_pvalues`; significant is its reject, adjusted p <= alpha)
 
     Corrections:
         bonferroni:          p_adj = p * n_tests.  Controls FWER.  Conservative.
@@ -2096,37 +2257,10 @@ def per_class_significance_test(
         return pd.DataFrame()
 
     result = pd.DataFrame(rows)
-    m = len(result)
-    raw_p = result["p_value_raw"].values.copy()
-
-    if correction == "bonferroni":
-        adj_p = np.minimum(raw_p * m, 1.0)
-
-    elif correction == "holm":
-        order = np.argsort(raw_p)
-        adj_p = np.zeros(m)
-        for rank_idx, orig_idx in enumerate(order):
-            adj_p[orig_idx] = raw_p[orig_idx] * (m - rank_idx)
-        # Enforce monotonicity (step-down)
-        running_max = 0.0
-        for orig_idx in order:
-            running_max = max(running_max, adj_p[orig_idx])
-            adj_p[orig_idx] = min(running_max, 1.0)
-
-    else:  # benjamini-hochberg (default)
-        order = np.argsort(raw_p)
-        adj_p = np.zeros(m)
-        for rank_idx, orig_idx in enumerate(order):
-            adj_p[orig_idx] = raw_p[orig_idx] * m / (rank_idx + 1)
-        # Enforce monotonicity (step-up): walk backwards
-        for i in range(m - 2, -1, -1):
-            orig_idx = order[i]
-            next_idx = order[i + 1]
-            adj_p[orig_idx] = min(adj_p[orig_idx], adj_p[next_idx])
-        adj_p = np.minimum(adj_p, 1.0)
-
-    result["p_value_adjusted"] = adj_p
-    result["significant"] = adj_p < alpha
+    corrected = correct_pvalues(result["p_value_raw"].to_numpy(), method=correction,
+                                alpha=alpha)
+    result["p_value_adjusted"] = corrected["p_corrected"]
+    result["significant"] = corrected["reject"]
     return result.sort_values("delta", ascending=True)
 
 

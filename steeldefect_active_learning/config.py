@@ -134,14 +134,24 @@ class ABTestingConfig:
                                        'arm' column, which the paired gate refuses.
                                        Nothing refuses results on it.
         expected_arm_ratio:            Expected fraction in arm A (default 0.5).
-        bootstrap_n:                   Number of bootstrap resamples for percentile/
-                                       BCa CIs on Cohen's d and confidence-delta mean.
-        cuped_covariate:               Column name to use as the CUPED covariate. None
-                                       disables variance reduction. The covariate must
-                                       be pre-treatment (e.g., previous-batch confidence).
+        bootstrap_n:                   Resamples of the diagnostic paired bootstrap:
+                                       BCa CIs of the mean and of d_z of the confidence
+                                       differences B − A, each image resampled with both
+                                       of its confidences (each coil, given a cluster
+                                       column); 0 disables it.
+        cuped_covariate:               Pre-experiment covariate column of the diagnostic
+                                       CUPED block (e.g. the incumbent's confidence on
+                                       the same image in an earlier run); None disables
+                                       it. CUPED adjusts a difference between arms, so it
+                                       runs on a traffic split ('arm' column) only; on a
+                                       paired evaluation the block says it does not apply.
+                                       A column that a compared model outputs is refused.
         sequential:                    "msprt" | "obrien_fleming" | None. Adds the
-                                       sequential diagnostic block (Johari et al. 2017);
-                                       the gate does not read it.
+                                       sequential diagnostic block on the paired
+                                       confidence differences: the mSPRT's always-valid
+                                       p-value and confidence sequence (Lai 1976; Johari
+                                       et al. 2017), or O'Brien-Fleming at the run's single
+                                       look. The gate does not read it.
         bayesian_decision_threshold:   The level that the diagnostic Bayesian blocks
                                        compare P(B > A) with, in their
                                        ``p_b_gt_a_reaches_threshold`` field; the gate

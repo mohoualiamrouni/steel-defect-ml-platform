@@ -782,8 +782,8 @@ def _run_ab_testing(cfg: PipelineConfig, model_a, loader, device: str) -> Dict[s
 
     ``ab_metrics.json`` keeps the diagnostic blocks as compute_all_metrics returns them.
     None names a decision of its own (the Bayesian blocks say whether a posterior reaches
-    a threshold, the entropy and margin blocks which model is the more certain), except
-    the sequential block's stopping rule: the decision is the one in
+    a threshold, the entropy and margin blocks which model is the more certain, the
+    sequential block whether its test rejects H0): the decision is the one in
     ``ab_decision.json``.
 
     The gate needs labels. The demo predictions carry them; with model checkpoints,
