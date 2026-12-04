@@ -93,7 +93,8 @@ class ContinualConfig:
 class EvalConfig:
     knn_k: int = 10
     raw_pca_dim: int = 64
-    bootstrap_n: int = 100
+    bootstrap_n: int = 1000               # refitted bootstrap resamples of the clustering NMI gains
+    n_seeds: int = 20                     # k-means seeds the clustering uplift is averaged over
     known_k: int = 10                     # #known classes used for the clustering-uplift KMeans
 
 
@@ -224,6 +225,8 @@ def _validate(cfg: SSLPipelineConfig) -> None:
         raise ValueError("openset.scorer must be mahalanobis|knn|cos_proto|energy")
     if cfg.discovery.k_select not in ("gap", "deep_dpm", "fixed"):
         raise ValueError("discovery.k_select must be gap|deep_dpm|fixed")
+    if cfg.eval.n_seeds < 1 or cfg.eval.bootstrap_n < 0:
+        raise ValueError("eval.n_seeds >= 1 and eval.bootstrap_n >= 0 required")
     lo, hi = cfg.discovery.k_range
     if not (1 < lo < hi):
         raise ValueError("discovery.k_range must satisfy 1 < lo < hi")
@@ -236,7 +239,8 @@ def apply_fast_mode(cfg: SSLPipelineConfig) -> SSLPipelineConfig:
     cfg.data.n_total_unlabeled = min(cfg.data.n_total_unlabeled, 1500)
     cfg.data.stream_n = min(cfg.data.stream_n, 600)
     cfg.data.n_labeled_per_class = min(cfg.data.n_labeled_per_class, 25)
-    cfg.eval.bootstrap_n = min(cfg.eval.bootstrap_n, 20)
+    cfg.eval.bootstrap_n = min(cfg.eval.bootstrap_n, 200)
+    cfg.eval.n_seeds = min(cfg.eval.n_seeds, 5)
     cfg.discovery.k_range = (6, 12)
     cfg.openset.run_patchcore_baseline = False    # the costliest optional piece
     return cfg

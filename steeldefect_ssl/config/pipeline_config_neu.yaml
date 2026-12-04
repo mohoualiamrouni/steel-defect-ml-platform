@@ -69,7 +69,8 @@ continual:
 eval:
   knn_k: 10
   raw_pca_dim: 64
-  bootstrap_n: 100
+  bootstrap_n: 1000             # refitted bootstrap resamples of the NMI gains
+  n_seeds: 20                   # k-means seeds of the clustering uplift
   known_k: 4                    # 4 known classes (clustering-uplift KMeans)
 
 runtime:

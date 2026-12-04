@@ -47,8 +47,11 @@ def test_the_nine_figures_render_without_placeholders(tmp_path, figures):
             {"ssl": {"linear_probe_acc": 0.8, "knn_acc": 0.75},
              "random_init": {"linear_probe_acc": 0.4, "knn_acc": 0.35}}, p),
         "clustering_uplift": lambda p: plots.plot_clustering_uplift(
-            [{"repr": "ssl", "nmi": 0.6, "nmi_ci_low": 0.55, "nmi_ci_high": 0.65, "ari": 0.5},
-             {"repr": "raw_pixel_pca", "nmi": 0.4, "nmi_ci_low": 0.35, "nmi_ci_high": 0.45, "ari": 0.3}], p),
+            [{"repr": "ssl", "nmi": 0.6, "nmi_seed_min": 0.58, "nmi_seed_max": 0.63, "ari": 0.5,
+              "delta_nmi_vs_pca": 0.2, "delta_ci_low": 0.15, "delta_ci_high": 0.26, "n_seeds": 20},
+             {"repr": "raw_pixel_pca", "nmi": 0.4, "nmi_seed_min": 0.39, "nmi_seed_max": 0.42,
+              "ari": 0.3, "delta_nmi_vs_pca": 0.0, "delta_ci_low": None, "delta_ci_high": None,
+              "n_seeds": 20}], p),
         "openset_hist": lambda p: plots.plot_openset_hist(scores, is_novel, p),
         "openset_roc_pr": lambda p: plots.plot_openset_roc_pr(
             {"energy": {"scores": scores, "is_novel": is_novel, "auroc": 0.8}}, p),

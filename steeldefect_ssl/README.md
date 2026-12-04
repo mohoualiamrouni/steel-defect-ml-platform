@@ -29,8 +29,9 @@ NEU-DET images (`source_version='neu-det-v1'`).
    negatives) can run as a shorter comparison (`ssl.compare: true`, off by default).
    Compact `SSLResNet` (1-ch 64×64 → 256-D, ~1.3M params).
 2. **Embedding eval / refresh (H4-A)** — linear & kNN probes vs random-init and
-   raw-pixel-PCA baselines; clustering uplift (NMI/ARI + bootstrap CIs, reusing
-   P2's `compute_group_metrics`).
+   raw-pixel-PCA baselines; clustering uplift (NMI/ARI averaged over 20 k-means seeds,
+   and the NMI gain over raw-pixel PCA with a bootstrap interval that resamples the
+   images and fits the clusterings again, P2's `compare_representations`).
 3. **Open-set / OOD (H4-B)** — Mahalanobis (DDU) / kNN / cosine-prototype / energy
    scorers on the SSL features; AUROC / AUPR / FPR95 on known-vs-novel. The configured
    scorer (energy by default) is also run on random-init features as a baseline. A
@@ -65,8 +66,9 @@ Use the **`python`** interpreter (Python 3.12 with a CPU build of torch), not `p
   to PCA (`_embed2d` in `eval/plots.py` says why).
 
 ## H4 acceptance bar (numbers flow from the JSON, never hand-edited)
-* **H4-A**: `ssl.nmi_ci_low > pca.nmi` and `ssl.nmi − pca.nmi ≥ 0.05`; SSL linear
-  probe > random-init & raw-pixel-PCA.
+* **H4-A**: the NMI gain of `ssl` over raw-pixel PCA (`delta_nmi_vs_pca`, means over
+  the seeds) is ≥ 0.05 and the lower bound of its 95% bootstrap interval
+  (`delta_ci_low`) is > 0; SSL linear probe > random-init & raw-pixel-PCA.
 * **H4-B**: with the configured scorer (energy by default), AUROC ≥ 0.85 and
   FPR95 ≤ 0.30; it must also beat the same scorer on random-init features, and the
   PatchCore baseline when that baseline is enabled.

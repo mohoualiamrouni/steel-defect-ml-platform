@@ -92,17 +92,31 @@ def plot_probe_bar(probe_results: Dict[str, Dict[str, float]], path: str) -> Non
 
 
 def plot_clustering_uplift(rows: List[Dict], path: str) -> None:
+    """NMI of each representation, its mean over the k-means seeds, with whiskers over
+    the range of the seeds. Each bar with a gain interval carries its gain over raw-pixel
+    PCA and the 95% bootstrap interval of that gain (images resampled, clusterings
+    fitted again)."""
     if not rows:
         return _na(path, "Clustering uplift")
     reps = [r["repr"] for r in rows]
-    nmi = [r["nmi"] for r in rows]
-    lo = [r["nmi"] - r.get("nmi_ci_low", r["nmi"]) for r in rows]
-    hi = [r.get("nmi_ci_high", r["nmi"]) - r["nmi"] for r in rows]
-    fig, ax = plt.subplots(figsize=(6, 4))
-    ax.bar(reps, nmi, yerr=[np.abs(lo), np.abs(hi)], capsize=5, color="#4C72B0")
+    nmi = np.array([r["nmi"] for r in rows], dtype=float)
+    low = np.array([r.get("nmi_seed_min", r["nmi"]) for r in rows], dtype=float)
+    high = np.array([r.get("nmi_seed_max", r["nmi"]) for r in rows], dtype=float)
+    fig, ax = plt.subplots(figsize=(6, 4.4))
+    ax.bar(reps, nmi, yerr=[nmi - low, high - nmi], capsize=5, color="#4C72B0")
     for i, r in enumerate(rows):
-        ax.text(i, nmi[i] + 0.01, f"ARI={r.get('ari', float('nan')):.2f}", ha="center", fontsize=8)
-    ax.set_ylabel("NMI (95% CI)"); ax.set_title("Clustering uplift vs ground truth")
+        text = f"ARI={r.get('ari', float('nan')):.2f}"
+        ci_low = r.get("delta_ci_low")
+        if ci_low is not None and np.isfinite(ci_low):
+            text += (f"\nvs PCA {r['delta_nmi_vs_pca']:+.3f}"
+                     f"\n[{ci_low:+.3f}, {r['delta_ci_high']:+.3f}]")
+        ax.text(i, high[i] + 0.01, text, ha="center", va="bottom", fontsize=8)
+    ax.set_ylim(0, float(high.max()) + 0.3)
+    n_seeds = rows[0].get("n_seeds")
+    ax.set_ylabel("NMI, mean over the k-means seeds")
+    ax.set_title("Clustering uplift vs ground truth" + (
+        f"\nwhiskers: range over {n_seeds} seeds; gain: 95% bootstrap CI, refitted"
+        if n_seeds else ""), fontsize=10)
     _save(fig, path)
 
 
