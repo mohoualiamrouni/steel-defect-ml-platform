@@ -3,9 +3,13 @@ Datamining & Cutting Plan -- Pipeline
 ======================================
 
 Orchestrates the full datamining workflow:
-    1. Generate synthetic coil data (if not present)
+    1. Generate synthetic coil data (unless data generated with the same
+       parameters exists)
     2. Load defects DataFrame
-    3. Train XGBoost severity model + SHAP
+    3. Hold out test coils; on the training coils, select features (Boruta),
+       tune (Optuna) and train the XGBoost severity model, then score it and its
+       conformal intervals on the test coils; predict each defect's severity
+       with a model that never saw its coil; SHAP
     4. For each coil:
         a. Build 2D quality heatmap from predicted severities
         b. Detect change points along length and width
@@ -23,6 +27,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 from typing import Optional
@@ -71,6 +76,47 @@ def summarize_h3(results_df: pd.DataFrame, n_boot: int = 100,
     }
 
 
+def ensure_synthetic_data(config) -> bool:
+    """Generate the synthetic coils unless data generated with the same parameters exists.
+
+    The parameters are kept in ``generation_params.json`` next to the CSV files. The
+    data used to be reused whenever ``defects.csv`` existed, whatever ``n_coils`` asked
+    for. Returns True when the data was (re)generated.
+    """
+    defects_csv = os.path.join(config.synthetic_output_dir, "defects.csv")
+    generation = {
+        "n_coils": config.n_coils,
+        "coil_length_range": list(config.coil_length_range),
+        "coil_width_range": list(config.coil_width_range),
+        "defects_per_coil_range": list(config.defects_per_coil_range),
+        "mask_size": config.mask_size,
+        "random_state": config.random_state,
+    }
+    manifest = os.path.join(config.synthetic_output_dir, "generation_params.json")
+    if os.path.isfile(defects_csv) and os.path.isfile(manifest):
+        with open(manifest) as f:
+            if json.load(f) == generation:
+                print("[pipeline] Synthetic data generated with these parameters exists, "
+                      "reusing it.")
+                return False
+
+    print("[pipeline] Generating synthetic coil data ...")
+    from datamining.data.generate_synthetic_coils import generate_synthetic_coils
+
+    generate_synthetic_coils(
+        output_dir=config.synthetic_output_dir,
+        n_coils=config.n_coils,
+        coil_length_range=config.coil_length_range,
+        coil_width_range=config.coil_width_range,
+        defects_per_coil_range=config.defects_per_coil_range,
+        mask_size=config.mask_size,
+        random_state=config.random_state,
+    )
+    with open(manifest, "w") as f:
+        json.dump(generation, f, indent=2)
+    return True
+
+
 def run_pipeline(
     config: Optional["DataminingConfig"] = None,
     **overrides,
@@ -87,7 +133,8 @@ def run_pipeline(
     Returns
     -------
     dict
-        Summary metrics: mean yield, model R², per-grade counts, etc.
+        Summary metrics: mean yield, the model's R², RMSE and MAE on the held-out
+        test coils, the intervals' coverage on those coils, per-grade counts, etc.
     """
     from datamining.config import DataminingConfig
 
@@ -96,6 +143,10 @@ def run_pipeline(
     for key, val in overrides.items():
         if hasattr(config, key):
             setattr(config, key, val)
+    if config.grade_by not in ("mean", "upper"):
+        raise ValueError(f"grade_by must be 'mean' or 'upper', got {config.grade_by!r}")
+    if not 0.0 < config.test_coil_fraction < 1.0:
+        raise ValueError(f"test_coil_fraction must be in (0, 1), got {config.test_coil_fraction!r}")
 
     # Seed top-level RNGs so sklearn internals not reached by per-estimator
     # random_state are still reproducible across runs.
@@ -114,22 +165,7 @@ def run_pipeline(
     # ------------------------------------------------------------------
     defects_csv = os.path.join(config.synthetic_output_dir, "defects.csv")
     coils_csv = os.path.join(config.synthetic_output_dir, "coils_metadata.csv")
-
-    if not os.path.isfile(defects_csv):
-        print("[pipeline] Generating synthetic coil data ...")
-        from datamining.data.generate_synthetic_coils import generate_synthetic_coils
-
-        generate_synthetic_coils(
-            output_dir=config.synthetic_output_dir,
-            n_coils=config.n_coils,
-            coil_length_range=config.coil_length_range,
-            coil_width_range=config.coil_width_range,
-            defects_per_coil_range=config.defects_per_coil_range,
-            mask_size=config.mask_size,
-            random_state=config.random_state,
-        )
-    else:
-        print("[pipeline] Synthetic data already exists, skipping generation.")
+    ensure_synthetic_data(config)
 
     # ------------------------------------------------------------------
     # Step 2: Load data
@@ -145,11 +181,12 @@ def run_pipeline(
     from datamining.features.severity_model import (
         boruta_select,
         compute_shap_explanations,
+        evaluate_severity_model,
+        fit_severity_model,
         optuna_tune,
         plot_optuna_history,
         predict_severity,
         save_severity_model,
-        train_severity_model,
     )
 
     # Identify feature columns (24 segmentation features)
@@ -180,7 +217,25 @@ def run_pipeline(
     # coils uses the same group → one-hot mapping.
     joblib.dump(group_enc, str(out / "group_encoder.joblib"))
 
-    # --- Boruta feature selection (Kursa & Rudnicki 2010) ---
+    # --- Coil-disjoint split ---
+    # The defects of one coil are correlated, so a model scored on defects whose coil
+    # it trained on is scored too kindly. A share of the coils is held out before
+    # feature selection, tuning, training and conformal calibration, and every score
+    # below is measured on those coils. (Boruta and Optuna used to see every row, the
+    # R² came from a random row split, and the cutting plan's predictions from a row
+    # KFold.)
+    from sklearn.model_selection import GroupKFold, GroupShuffleSplit
+
+    coil_of = defects_df["coil_id"].to_numpy()
+    outer = GroupShuffleSplit(n_splits=1, test_size=config.test_coil_fraction,
+                              random_state=config.random_state)
+    train_idx, test_idx = next(outer.split(features, targets, coil_of))
+    n_train_coils = len(np.unique(coil_of[train_idx]))
+    n_test_coils = len(np.unique(coil_of[test_idx]))
+    print(f"[pipeline] Coil-disjoint split: {n_train_coils} training coils "
+          f"({len(train_idx)} defects), {n_test_coils} test coils ({len(test_idx)} defects)")
+
+    # --- Boruta feature selection (Kursa & Rudnicki 2010), training coils only ---
     boruta_result = None
     if config.use_boruta:
         print("[pipeline] Running Boruta feature selection (morphology block only) ...")
@@ -191,7 +246,7 @@ def run_pipeline(
         # predictor would artificially cap R². (This is the fix for the earlier
         # Boruta tell where the group encoding was being dropped.)
         boruta_result = boruta_select(
-            features[:, :n_morpho], targets, feat_cols[:n_morpho],
+            features[train_idx][:, :n_morpho], targets[train_idx], feat_cols[:n_morpho],
             random_state=config.random_state,
         )
         selected = boruta_result["selected_mask"]
@@ -211,7 +266,7 @@ def run_pipeline(
                 str(plots_dir / "boruta_selection.png"), dpi=150, bbox_inches="tight",
             )
 
-    # --- Optuna hyperparameter tuning (Akiba et al. 2019) ---
+    # --- Optuna hyperparameter tuning (Akiba et al. 2019), training coils only ---
     optuna_study = None
     optuna_fig = None
     xgb_params = dict(
@@ -223,9 +278,10 @@ def run_pipeline(
     if config.use_optuna:
         print("[pipeline] Running Optuna hyperparameter tuning ...")
         best_params, optuna_study = optuna_tune(
-            features, targets,
+            features[train_idx], targets[train_idx],
             n_trials=config.optuna_n_trials,
             random_state=config.random_state,
+            groups=coil_of[train_idx],
         )
         if optuna_study is not None:
             xgb_params = best_params
@@ -234,29 +290,28 @@ def run_pipeline(
                 str(plots_dir / "optuna_history.png"), dpi=150, bbox_inches="tight",
             )
 
-    # --- Train severity model ---
+    # --- Train on the training coils, score on the test coils ---
     print("[pipeline] Training XGBoost severity model ...")
-    model, metrics = train_severity_model(
-        features, targets,
+    model, _ = fit_severity_model(
+        features[train_idx], targets[train_idx],
         **xgb_params,
         random_state=config.random_state,
     )
-    print(f"  R² = {metrics['r2']:.4f}, RMSE = {metrics['rmse']:.4f}")
+    metrics = evaluate_severity_model(model, features[test_idx], targets[test_idx])
+    print(f"  On the {n_test_coils} test coils: R² = {metrics['r2']:.4f}, "
+          f"RMSE = {metrics['rmse']:.4f}")
 
     save_severity_model(model, str(out / "severity_model.joblib"))
 
-    # Predict severity for all defects using K-fold out-of-fold predictions.
-    # Using in-sample predictions (predict_severity on the training matrix) would
-    # leak the model's fit into the downstream cutting optimisation, biasing
-    # the estimated yield upwards.  OOF removes that leakage at the cost of
-    # training K extra models.
-    from sklearn.model_selection import KFold
-
-    _KFOLD = max(3, min(5, len(features) // 200))
-    kf = KFold(n_splits=_KFOLD, shuffle=True, random_state=config.random_state)
+    # Severity of every defect for the cutting plan, from a model that never saw its
+    # coil: out-of-fold predictions, with folds that keep each coil whole. In-sample
+    # predictions would leak the model's fit into the cutting optimisation and bias
+    # the estimated yield upwards.
+    n_coils = len(np.unique(coil_of))
     oof = np.empty(len(features), dtype=np.float32)
-    for tr_idx, val_idx in kf.split(features):
-        fold_model, _ = train_severity_model(
+    for tr_idx, val_idx in GroupKFold(n_splits=max(2, min(5, n_coils))).split(
+            features, targets, coil_of):
+        fold_model, _ = fit_severity_model(
             features[tr_idx], targets[tr_idx],
             **xgb_params,
             random_state=config.random_state,
@@ -267,38 +322,40 @@ def run_pipeline(
     # ------------------------------------------------------------------
     # Optional: Conformalised Quantile Regression (Romano et al. 2019)
     # Attaches severity_lo / severity_hi prediction intervals with
-    # finite-sample valid coverage at level (1 - cqr_alpha).  Off by
-    # default; enabling does not change the existing severity column.
+    # coverage 1 - cqr_alpha.  On by default; enabling does not change the
+    # severity column unless grade_by = "upper".
     # ------------------------------------------------------------------
+    intervals = None
     if getattr(config, "use_cqr", False):
         from datamining.features.severity_intervals import ConformalSeverity
-        from sklearn.model_selection import GroupShuffleSplit
 
         print(f"[pipeline] Fitting CQR (alpha={config.cqr_alpha}, "
               f"target coverage={1 - config.cqr_alpha:.2f}) ...")
-        # Split into train / calibration (60% / 40%) for the conformal step,
-        # DISJOINT BY coil_id.  A plain random split would put defects from the
-        # same coil in both train and calibration, leaking spatial correlation
-        # and inflating the reported coverage.  GroupShuffleSplit on coil_id
-        # keeps calibration coils strictly separate from training coils, so the
-        # empirical coverage is an honest estimate (consistent with the
-        # report's "séparation stricte par coil_id" protocol).
-        groups = defects_df["coil_id"].to_numpy()
-        _gss = GroupShuffleSplit(
-            n_splits=1, test_size=0.4, random_state=config.random_state
-        )
-        _tr_idx, _cal_idx = next(_gss.split(features, targets, groups))
-        X_tr, X_cal = features[_tr_idx], features[_cal_idx]
-        y_tr, y_cal = targets[_tr_idx], targets[_cal_idx]
+        # The quantile heads are fitted on 60 % of the training coils and calibrated
+        # on the other 40 %; the coverage is measured on the held-out test coils.
+        # Measured on the calibration coils, as it was, the coverage is 1 - alpha by
+        # construction and checks nothing.
+        inner = GroupShuffleSplit(n_splits=1, test_size=0.4,
+                                  random_state=config.random_state)
+        fit_pos, cal_pos = next(inner.split(features[train_idx], targets[train_idx],
+                                            coil_of[train_idx]))
+        fit_idx, cal_idx = train_idx[fit_pos], train_idx[cal_pos]
         cqr = ConformalSeverity(
             alpha=float(config.cqr_alpha),
             random_state=config.random_state,
-        ).fit(X_tr, y_tr, X_cal, y_cal)
-        cov = cqr.empirical_coverage(X_cal, y_cal)
-        width = cqr.empirical_width(X_cal)
-        print(f"  CQR empirical coverage on calibration split: {cov:.3f} "
-              f"(target {1 - config.cqr_alpha:.2f})")
-        print(f"  CQR mean interval width: {width:.4f}")
+        ).fit(features[fit_idx], targets[fit_idx], features[cal_idx], targets[cal_idx])
+        cov = cqr.empirical_coverage(features[test_idx], targets[test_idx])
+        width = cqr.empirical_width(features[test_idx])
+        intervals = {
+            "alpha": float(config.cqr_alpha),
+            "test_coverage": cov,
+            "test_mean_width": width,
+            "n_fit_coils": int(len(np.unique(coil_of[fit_idx]))),
+            "n_calibration_coils": int(len(np.unique(coil_of[cal_idx]))),
+            "n_test_coils": n_test_coils,
+        }
+        print(f"  CQR coverage on the {n_test_coils} test coils: {cov:.3f} "
+              f"(target {1 - config.cqr_alpha:.2f}), mean width {width:.4f}")
         lo, hi = cqr.predict_interval(features)
         defects_df["severity_lo"] = lo.astype(np.float32)
         defects_df["severity_hi"] = hi.astype(np.float32)
@@ -306,8 +363,9 @@ def run_pipeline(
 
         # Optional: grade by the upper bound rather than the point estimate.
         # This is risk-averse: pieces are graded as if every defect were
-        # at its 95th-percentile predicted severity.
-        if getattr(config, "grade_by", "mean") == "upper":
+        # at its 95th-percentile predicted severity. The bounds of the defects of
+        # the fit coils come from heads that trained on them.
+        if config.grade_by == "upper":
             print("[pipeline] grade_by='upper' — using severity_hi for grading")
             defects_df["severity"] = defects_df["severity_hi"]
 
@@ -318,6 +376,7 @@ def run_pipeline(
             model, features, feat_cols,
             n_background=min(config.shap_n_samples, len(features)),
             output_dir=str(plots_dir),
+            random_state=config.random_state,
         )
 
     # ------------------------------------------------------------------
@@ -456,9 +515,14 @@ def run_pipeline(
     summary = {
         "n_coils": len(coils_df),
         "n_defects_total": len(defects_df),
+        # On the held-out test coils.
         "severity_model_r2": float(metrics["r2"]),
         "severity_model_rmse": float(metrics["rmse"]),
-        "severity_model_mae": float(metrics.get("mae", 0.0)),
+        "severity_model_mae": float(metrics["mae"]),
+        "evaluation": {"split": "coil-disjoint", "n_train_coils": n_train_coils,
+                       "n_test_coils": n_test_coils,
+                       "test_coil_fraction": float(config.test_coil_fraction)},
+        "severity_intervals": intervals,
         "mean_yield_pct": float(results_df["yield_pct"].mean()),
         "std_yield_pct": float(results_df["yield_pct"].std()),
         "min_yield_pct": float(results_df["yield_pct"].min()),
@@ -471,14 +535,13 @@ def run_pipeline(
         "h3": summarize_h3(results_df, random_state=config.random_state),
     }
 
-    import json
     metrics_path = str(out / "model_metrics.json")
     with open(metrics_path, "w") as f:
         json.dump(summary, f, indent=2)
     print(f"  Metrics saved: {metrics_path}")
 
     print("[pipeline] Done.")
-    print(f"  Model R² = {summary['severity_model_r2']:.4f}")
+    print(f"  Model R² on the test coils = {summary['severity_model_r2']:.4f}")
     print(f"  Mean yield = {summary['mean_yield_pct']:.1f}% "
           f"± {summary['std_yield_pct']:.1f}%")
 

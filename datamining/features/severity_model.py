@@ -7,8 +7,10 @@ with interaction values (Lundberg et al. 2020).
 
 from __future__ import annotations
 
+import inspect
 import warnings
 from pathlib import Path
+from typing import Optional
 
 import joblib
 import matplotlib.pyplot as plt
@@ -16,7 +18,9 @@ import numpy as np
 import shap
 import xgboost as xgb
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.model_selection import (
+    GroupKFold, GroupShuffleSplit, cross_val_score, train_test_split,
+)
 
 
 def _apply_smote(
@@ -45,11 +49,11 @@ def _apply_smote(
 
     severity_classes = np.digitize(targets, bins)
 
-    # SMOTE needs at least k_neighbors+1 samples per class
+    # SMOTE draws each synthetic point towards one of k neighbours of the same class, so
+    # k must stay below the smallest class size. The old guard raised k back to 1 for a
+    # class of one sample, and SMOTE then failed.
     unique, counts = np.unique(severity_classes, return_counts=True)
-    min_count = counts.min()
-    if min_count <= k_neighbors:
-        k_neighbors = max(1, min_count - 1)
+    k_neighbors = min(k_neighbors, int(counts.min()) - 1)
     if k_neighbors < 1 or len(unique) < 2:
         return features, targets
 
@@ -174,13 +178,20 @@ def optuna_tune(
     targets: np.ndarray,
     n_trials: int = 50,
     random_state: int = 42,
+    groups: Optional[np.ndarray] = None,
 ) -> tuple[dict, "optuna.Study | None"]:
     """Tune XGBoost hyperparameters with Optuna (Akiba et al., KDD 2019).
 
     Uses TPE (Tree-structured Parzen Estimator) sampler with 3-fold CV
-    to minimize RMSE.  Returns (best_params dict, study object).
+    to minimize RMSE.  With ``groups`` (the coil of each defect), the folds
+    keep each coil whole (GroupKFold), so no fold scores defects whose coil
+    it trained on.  Returns (best_params dict, study object).
     Falls back to default params if optuna is not installed.
     """
+    if groups is not None:
+        cv = GroupKFold(n_splits=min(3, len(np.unique(groups))))
+    else:
+        cv = 3
     defaults = dict(
         n_estimators=200, max_depth=6, learning_rate=0.1,
         subsample=0.8, colsample_bytree=1.0,
@@ -211,7 +222,7 @@ def optuna_tune(
             **params, random_state=random_state, objective="reg:squarederror",
         )
         scores = cross_val_score(
-            model, features, targets, cv=3,
+            model, features, targets, cv=cv, groups=groups,
             scoring="neg_root_mean_squared_error",
         )
         return -scores.mean()  # minimize RMSE
@@ -311,6 +322,66 @@ def plot_optuna_history(study: "optuna.Study") -> plt.Figure:
     return fig
 
 
+def fit_severity_model(
+    features: np.ndarray,
+    severity_targets: np.ndarray,
+    n_estimators: int = 200,
+    max_depth: int = 6,
+    learning_rate: float = 0.1,
+    subsample: float = 0.8,
+    random_state: int = 42,
+    use_smote: bool = True,
+    **xgb_kwargs,
+) -> tuple[xgb.XGBRegressor, int]:
+    """Fit the XGBoost severity regressor on every row given.
+
+    When *use_smote* is ``True``, high-severity defects (>0.6) are
+    oversampled using SMOTE (Chawla et al. 2002) so the model learns
+    the critical tail of the severity distribution; pass training rows only.
+
+    Returns (fitted model, number of rows it was fitted on, after SMOTE).
+    """
+    # XGBoost silently coerces object-dtype arrays; enforce numeric input so
+    # any future categorical feature must be encoded explicitly upstream.
+    if not np.issubdtype(features.dtype, np.number):
+        raise TypeError(
+            f"the severity model expects a numeric feature matrix, "
+            f"got dtype={features.dtype!r}. Add an OrdinalEncoder / "
+            f"OneHotEncoder in the feature pipeline before calling."
+        )
+    if use_smote:
+        features, severity_targets = _apply_smote(
+            features, severity_targets, random_state=random_state,
+        )
+    model = xgb.XGBRegressor(
+        n_estimators=n_estimators,
+        max_depth=max_depth,
+        learning_rate=learning_rate,
+        subsample=subsample,
+        random_state=random_state,
+        objective="reg:squarederror",
+        **xgb_kwargs,
+    )
+    model.fit(features, severity_targets)
+    return model, len(severity_targets)
+
+
+def evaluate_severity_model(
+    model: xgb.XGBRegressor,
+    features: np.ndarray,
+    severity_targets: np.ndarray,
+) -> dict:
+    """MSE, RMSE, R² and MAE of the model on held-out rows."""
+    y_pred = model.predict(features)
+    mse = float(mean_squared_error(severity_targets, y_pred))
+    return {
+        "mse": mse,
+        "rmse": float(np.sqrt(mse)),
+        "r2": float(r2_score(severity_targets, y_pred)),
+        "mae": float(mean_absolute_error(severity_targets, y_pred)),
+    }
+
+
 def train_severity_model(
     features: np.ndarray,
     severity_targets: np.ndarray,
@@ -321,71 +392,39 @@ def train_severity_model(
     random_state: int = 42,
     test_size: float = 0.2,
     use_smote: bool = True,
+    groups: Optional[np.ndarray] = None,
     **xgb_kwargs,
 ) -> tuple[xgb.XGBRegressor, dict]:
-    """Train XGBoost regressor on segmentation features -> severity.
+    """Split, fit on the training part (:func:`fit_severity_model`), score the rest.
 
-    When *use_smote* is ``True``, high-severity defects (>0.6) are
-    oversampled using SMOTE (Chawla et al. 2002) so the model learns
-    the critical tail of the severity distribution.
+    With ``groups`` (the coil of each defect), the split keeps each coil whole
+    (GroupShuffleSplit): defects of one coil are correlated, and a random row split
+    puts some of them on both sides, which inflates the held-out scores.
 
     Returns (fitted model, metrics dict).
     """
-    # XGBoost silently coerces object-dtype arrays; enforce numeric input so
-    # any future categorical feature must be encoded explicitly upstream.
-    if not np.issubdtype(features.dtype, np.number):
-        raise TypeError(
-            f"train_severity_model expects a numeric feature matrix, "
-            f"got dtype={features.dtype!r}. Add an OrdinalEncoder / "
-            f"OneHotEncoder in the feature pipeline before calling."
+    if groups is not None:
+        splitter = GroupShuffleSplit(n_splits=1, test_size=test_size,
+                                     random_state=random_state)
+        train_idx, test_idx = next(splitter.split(features, severity_targets, groups))
+        X_train, X_test = features[train_idx], features[test_idx]
+        y_train, y_test = severity_targets[train_idx], severity_targets[test_idx]
+    else:
+        X_train, X_test, y_train, y_test = train_test_split(
+            features, severity_targets, test_size=test_size, random_state=random_state,
         )
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        features,
-        severity_targets,
-        test_size=test_size,
-        random_state=random_state,
+    model, n_fit = fit_severity_model(
+        X_train, y_train, n_estimators=n_estimators, max_depth=max_depth,
+        learning_rate=learning_rate, subsample=subsample, random_state=random_state,
+        use_smote=use_smote, **xgb_kwargs,
     )
-
-    # Apply SMOTE on training set only (never on test set)
-    if use_smote:
-        X_train, y_train = _apply_smote(
-            X_train, y_train, random_state=random_state,
-        )
-
-    model = xgb.XGBRegressor(
-        n_estimators=n_estimators,
-        max_depth=max_depth,
-        learning_rate=learning_rate,
-        subsample=subsample,
-        random_state=random_state,
-        objective="reg:squarederror",
-        **xgb_kwargs,
+    metrics: dict = evaluate_severity_model(model, X_test, y_test)
+    metrics.update(
+        feature_importances={f"f{idx}": float(imp)
+                             for idx, imp in enumerate(model.feature_importances_)},
+        smote_applied=use_smote,
+        train_size_after_smote=n_fit,
     )
-    model.fit(X_train, y_train)
-
-    y_pred = model.predict(X_test)
-
-    mse = float(mean_squared_error(y_test, y_pred))
-    rmse = float(np.sqrt(mse))
-    r2 = float(r2_score(y_test, y_pred))
-    mae = float(mean_absolute_error(y_test, y_pred))
-
-    importance_map: dict[str, float] = {}
-    importances = model.feature_importances_
-    for idx, imp in enumerate(importances):
-        importance_map[f"f{idx}"] = float(imp)
-
-    metrics: dict = {
-        "mse": mse,
-        "rmse": rmse,
-        "r2": r2,
-        "mae": mae,
-        "feature_importances": importance_map,
-        "smote_applied": use_smote,
-        "train_size_after_smote": len(y_train),
-    }
-
     return model, metrics
 
 
@@ -404,6 +443,7 @@ def compute_shap_explanations(
     feature_names: list[str],
     n_background: int = 500,
     output_dir: str | None = None,
+    random_state: int = 42,
 ) -> tuple[np.ndarray, plt.Figure, plt.Figure, plt.Figure, plt.Figure | None]:
     """Compute SHAP values, dependence plots, and interaction values.
 
@@ -427,6 +467,10 @@ def compute_shap_explanations(
     else:
         background = features
 
+    # Recent shap versions take an explicit generator for the beeswarm's jitter; older
+    # ones read the global NumPy RNG, which recent versions warn about.
+    rng_kwargs = ({"rng": np.random.default_rng(random_state)}
+                  if "rng" in inspect.signature(shap.summary_plot).parameters else {})
     explainer = shap.TreeExplainer(model, data=background)
     shap_values = explainer.shap_values(features)
 
@@ -438,6 +482,7 @@ def compute_shap_explanations(
         features,
         feature_names=feature_names,
         show=False,
+        **rng_kwargs,
     )
     fig_beeswarm = plt.gcf()
     fig_beeswarm.tight_layout()
@@ -451,6 +496,7 @@ def compute_shap_explanations(
         feature_names=feature_names,
         plot_type="bar",
         show=False,
+        **rng_kwargs,
     )
     fig_bar = plt.gcf()
     fig_bar.tight_layout()

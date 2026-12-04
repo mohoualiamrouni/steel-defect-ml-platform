@@ -85,7 +85,7 @@ On a machine without a GPU, install the CPU build of PyTorch first, as CI does:
 
 ```bash
 pip install -r requirements.txt pytest   # core ML deps (pyspark/delta come from the Databricks Runtime)
-pytest -q                                # unit tests for P1, P2, P4, the flatness pipeline and the platform (P3 has none yet)
+pytest -q                                # tests of every package; those marked e2e run whole pipelines (-m "not e2e" skips them)
 python -m steeldefect_platform.demo_industrialization
 ```
 

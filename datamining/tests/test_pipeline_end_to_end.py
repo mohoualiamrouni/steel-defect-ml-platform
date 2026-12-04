@@ -1,0 +1,51 @@
+"""The datamining pipeline: its synthetic-data cache, and a run end to end on held-out coils."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+
+import pandas as pd
+import pytest
+
+from datamining.config import DataminingConfig
+from datamining.pipeline.run_pipeline import ensure_synthetic_data, run_pipeline
+
+
+def test_the_synthetic_data_is_regenerated_when_its_parameters_change(tmp_path):
+    # The cache was reused whenever defects.csv existed, whatever n_coils asked for.
+    config = DataminingConfig(synthetic_output_dir=str(tmp_path), n_coils=3,
+                              defects_per_coil_range=(2, 4))
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert ensure_synthetic_data(config) is True
+        assert ensure_synthetic_data(config) is False
+        config.n_coils = 4
+        assert ensure_synthetic_data(config) is True
+    assert pd.read_csv(tmp_path / "coils_metadata.csv")["coil_id"].nunique() == 4
+    assert json.loads((tmp_path / "generation_params.json").read_text())["n_coils"] == 4
+
+
+@pytest.mark.parametrize("grade_by, fraction", [("interval", 0.2), ("mean", 1.0)])
+def test_unsupported_settings_are_refused(tmp_path, grade_by, fraction):
+    with pytest.raises(ValueError):
+        run_pipeline(grade_by=grade_by, test_coil_fraction=fraction,
+                     synthetic_output_dir=str(tmp_path), output_dir=str(tmp_path))
+
+
+@pytest.mark.e2e
+def test_the_pipeline_scores_its_model_on_coils_it_never_saw(tmp_path):
+    with contextlib.redirect_stdout(io.StringIO()):
+        summary = run_pipeline(n_coils=12, defects_per_coil_range=(10, 40), optuna_n_trials=3,
+                               shap_n_samples=100, synthetic_output_dir=str(tmp_path / "data"),
+                               output_dir=str(tmp_path / "out"))
+    evaluation = summary["evaluation"]
+    assert evaluation["split"] == "coil-disjoint"
+    assert evaluation["n_train_coils"] + evaluation["n_test_coils"] == 12
+    intervals = summary["severity_intervals"]
+    assert intervals["n_test_coils"] == evaluation["n_test_coils"]
+    assert intervals["n_fit_coils"] + intervals["n_calibration_coils"] == evaluation["n_train_coils"]
+    assert 0.0 <= intervals["test_coverage"] <= 1.0 and intervals["test_mean_width"] > 0.0
+    assert json.loads((tmp_path / "out" / "model_metrics.json").read_text()) == json.loads(
+        json.dumps(summary))
+    assert len(pd.read_csv(tmp_path / "out" / "cutting_results.csv")) == 12
+    assert (tmp_path / "out" / "reports" / "cutting_report.pdf").stat().st_size > 0
