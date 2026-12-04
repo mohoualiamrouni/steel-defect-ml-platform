@@ -471,8 +471,8 @@ def compare_algorithms(
         Rows are sorted by (method, k).
     """
     from sklearn.cluster import KMeans, AgglomerativeClustering, MiniBatchKMeans
-    from sklearn.mixture import GaussianMixture
     from sklearn.preprocessing import StandardScaler
+    from flatness_clustering.clustering.coil_clusterer import gaussian_mixture
 
     X = StandardScaler().fit_transform(features.astype(np.float64))
     k_min, k_max = k_range
@@ -480,7 +480,7 @@ def compare_algorithms(
 
     methods = {
         "kmeans": lambda k: KMeans(n_clusters=k, random_state=random_state, n_init=10).fit_predict(X),
-        "gmm": lambda k: GaussianMixture(n_components=k, random_state=random_state, n_init=3).fit(X).predict(X),
+        "gmm": lambda k: gaussian_mixture(k, random_state, n_init=3).fit(X).predict(X),
         "agglomerative": lambda k: AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(X),
         "minibatch_kmeans": lambda k: MiniBatchKMeans(
             n_clusters=k, random_state=random_state, batch_size=min(1024, len(X)), n_init=3
@@ -870,11 +870,12 @@ def consensus_clustering(
         - co_association_matrix: shape (N, N) float in [0, 1]
     """
     from sklearn.cluster import KMeans, AgglomerativeClustering
-    from sklearn.mixture import GaussianMixture
+    from flatness_clustering.clustering.coil_clusterer import gaussian_mixture
 
     if algorithms is None:
         algorithms = ["kmeans", "agglomerative", "gmm"]
 
+    features = np.asarray(features, dtype=np.float64)
     N = features.shape[0]
     co_assoc = np.zeros((N, N), dtype=np.float64)
     total_runs = 0
@@ -893,10 +894,7 @@ def consensus_clustering(
                                                 linkage="ward")
                 labels = model.fit_predict(features)
             elif algo_name == "gmm":
-                model = GaussianMixture(n_components=n_clusters,
-                                        covariance_type="full",
-                                        max_iter=150, n_init=1,
-                                        random_state=seed)
+                model = gaussian_mixture(n_clusters, seed, max_iter=150, n_init=1)
                 labels = model.fit_predict(features)
             else:
                 continue
