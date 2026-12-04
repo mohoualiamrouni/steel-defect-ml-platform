@@ -13,7 +13,7 @@ Orchestrates the full defect group re-clustering workflow:
     7. Fit chosen clustering method at optimal k
        - NEW: DeepDPM / DPGMM for automatic K discovery (Ronen et al. 2022)
     7b. Per-cluster outlier detection (Isolation Forest + LOF, DECOR-style)
-    8. Quality metrics: silhouette + bootstrap CI, DB, CH
+    8. Quality metrics: silhouette + 95% CI (delete-d jackknife), DB, CH
     9. Consensus clustering comparison
     10. External comparison: NMI, ARI, Purity vs expert grouping
     11. Group analysis: splits, merges, reclassification candidates
@@ -524,21 +524,21 @@ def run_training(
     db_score = compute_davies_bouldin(features_scaled, labels)
     ch_score = compute_calinski_harabasz(features_scaled, labels)
 
-    # Bootstrap CI for silhouette (McInnes 2018 style)
+    # 95% CI of the silhouette: delete-d jackknife over random 80% subsets
     _n_boot = 30 if config.fast_mode else 100
     sil_bootstrap = bootstrap_silhouette(
         features_scaled, labels,
         n_bootstrap=_n_boot, sample_frac=0.8,
         random_state=config.random_state,
-        n_jobs=config.n_jobs,
+        n_jobs=config.n_jobs, estimate=sil_score,
     )
 
     print(f"\n[train] Cluster Quality Metrics (Saas et al. 2017):")
     print(f"  {'Metric':<28}  {'Value':>10}  {'Direction'}")
     print(f"  {'-' * 52}")
     print(f"  {'Silhouette Score':<28}  {sil_score:>10.4f}  higher is better")
-    print(f"  {'  Bootstrap 95% CI':<28}  [{sil_bootstrap['ci_low']:.4f}, "
-          f"{sil_bootstrap['ci_high']:.4f}]  (n={_n_boot} resamples)")
+    print(f"  {'  95% CI (jackknife)':<28}  [{sil_bootstrap['ci_low']:.4f}, "
+          f"{sil_bootstrap['ci_high']:.4f}]  ({sil_bootstrap['n_subsets']} subsets of 80%)")
     print(f"  {'Davies-Bouldin Index':<28}  {db_score:>10.4f}  lower is better")
     print(f"  {'Calinski-Harabasz Score':<28}  {ch_score:>10.1f}  higher is better")
 
