@@ -192,13 +192,24 @@ def _paa_downsample(
 
     Returns:
         float32 array of shape (target_h, target_w).
+
+    Raises:
+        ValueError: the profile is smaller than the grid; some blocks would be empty and
+            their mean NaN.
     """
     H, W = profile.shape
-    result = np.zeros((target_h, target_w), dtype=np.float32)
-    row_splits = np.array_split(np.arange(H), target_h)
-    col_splits = np.array_split(np.arange(W), target_w)
-    for r, row_idx in enumerate(row_splits):
-        for c, col_idx in enumerate(col_splits):
-            block = profile[np.ix_(row_idx, col_idx)]
-            result[r, c] = block.mean()
-    return result
+    if H < target_h or W < target_w:
+        raise ValueError(f"a profile of shape {profile.shape} is smaller than the "
+                         f"{target_h} x {target_w} PAA grid")
+    # The blocks of np.array_split: the first (H mod target_h) rows of blocks are one
+    # row taller. Block sums by reduceat on each axis, in float64, then the means.
+    row_sizes = _split_sizes(H, target_h)
+    col_sizes = _split_sizes(W, target_w)
+    sums = np.add.reduceat(profile.astype(np.float64), np.cumsum(row_sizes) - row_sizes, axis=0)
+    sums = np.add.reduceat(sums, np.cumsum(col_sizes) - col_sizes, axis=1)
+    return (sums / np.outer(row_sizes, col_sizes)).astype(np.float32)
+
+
+def _split_sizes(n: int, parts: int) -> np.ndarray:
+    """Sizes of the parts of np.array_split(range(n), parts)."""
+    return np.array([n // parts + (1 if i < n % parts else 0) for i in range(parts)])

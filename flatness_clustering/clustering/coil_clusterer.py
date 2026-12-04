@@ -74,6 +74,20 @@ OutlierMethod = Literal["percentile", "mahalanobis"]
 DistanceMetric = Literal["euclidean", "cosine"]
 
 
+def gaussian_mixture(n_components: int, random_state: Optional[int], **kwargs):
+    """A Gaussian mixture with diagonal covariances, for the flatness features.
+
+    A full covariance has d (d + 1) / 2 parameters per component. With the 1,105 flatness
+    features and about 50 coils per cluster, each estimate has rank below 50: the fit
+    rests on the 1e-6 regularisation, and on the pipeline's float32 features the Cholesky
+    factorisation failed, so the consensus comparison was skipped on every run. A diagonal
+    covariance has d parameters per component, which 50 coils can estimate.
+    """
+    from sklearn.mixture import GaussianMixture
+    return GaussianMixture(n_components=n_components, covariance_type="diag",
+                           random_state=random_state, **kwargs)
+
+
 class CoilClusterer:
     """Cluster steel coil flatness profiles using KMeans or HDBSCAN.
 
@@ -222,21 +236,10 @@ class CoilClusterer:
         return model
 
     def _fit_gmm(self, X: np.ndarray):
-        """Gaussian Mixture Model — soft probabilistic cluster assignments.
-
-        From Ren et al. 2021 (DeepAL Survey): GMM provides density-aware
-        clustering with per-cluster covariance, useful when clusters have
-        varying shape and scale.
-        """
-        from sklearn.mixture import GaussianMixture
-        model = GaussianMixture(
-            n_components=self.n_clusters,
-            covariance_type="full",
-            random_state=self.random_state,
-            max_iter=200,
-            n_init=3,
-        )
-        model.fit(X)
+        """Gaussian Mixture Model — soft probabilistic cluster assignments, with the
+        diagonal covariances of :func:`gaussian_mixture`."""
+        model = gaussian_mixture(self.n_clusters, self.random_state, max_iter=200, n_init=3)
+        model.fit(np.asarray(X, dtype=np.float64))
         return model
 
     def _fit_spectral(self, X: np.ndarray):

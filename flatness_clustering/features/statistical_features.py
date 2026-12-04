@@ -511,16 +511,27 @@ def _paa(x: np.ndarray, n_segments: int) -> np.ndarray:
 
 
 def _simple_dtw(a: np.ndarray, b: np.ndarray) -> float:
-    """DTW distance (DP), normalized by path length."""
+    """DTW distance (absolute cost; steps down, right and diagonal), divided by n + m.
+
+    The dynamic programme fills one anti-diagonal i + j = d at a time: cell (i, j) reads
+    (i - 1, j) and (i, j - 1) on the previous diagonal and (i - 1, j - 1) on the one
+    before, so each diagonal is a single vectorised step instead of a Python loop over
+    its cells. The table is float32 and so is each addition, as in the double loop this
+    replaces under NumPy 2 (a Python float added to a float32 scalar stays float32), so
+    the distances are the same to the last bit.
+    """
+    a = np.asarray(a, dtype=np.float32)
+    b = np.asarray(b, dtype=np.float32)
     n, m = len(a), len(b)
     if n == 0 or m == 0:
         return 0.0
     dtw = np.full((n + 1, m + 1), np.inf, dtype=np.float32)
     dtw[0, 0] = 0.0
-    for i in range(1, n + 1):
-        for j in range(1, m + 1):
-            cost = abs(float(a[i - 1]) - float(b[j - 1]))
-            dtw[i, j] = cost + min(dtw[i - 1, j], dtw[i, j - 1], dtw[i - 1, j - 1])
+    for d in range(2, n + m + 1):
+        i = np.arange(max(1, d - m), min(n, d - 1) + 1)
+        j = d - i
+        steps = np.minimum(np.minimum(dtw[i - 1, j], dtw[i, j - 1]), dtw[i - 1, j - 1])
+        dtw[i, j] = np.abs(a[i - 1] - b[j - 1]) + steps
     return float(dtw[n, m]) / (n + m)
 
 
