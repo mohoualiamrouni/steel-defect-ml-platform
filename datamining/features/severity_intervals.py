@@ -12,7 +12,12 @@ level $1-\alpha$ -- i.e. for any new $(x,y)$ from the same distribution::
     P(\hat{q}_\text{lo}(x) \le y \le \hat{q}_\text{hi}(x)) \ge 1 - \alpha.
 
 Validity holds for any base regressor and any data distribution, with
-no assumption beyond exchangeability of calibration and test points.
+no assumption beyond exchangeability of calibration and test points. The
+defects of one coil are correlated, so a test defect must not share its coil
+with calibration defects: :mod:`pipeline.run_pipeline` fits, calibrates and
+measures the coverage on three disjoint sets of coils. With several defects
+per coil, the scores are not independent and the guarantee holds only
+approximately.
 
 Public API
 ----------
@@ -29,10 +34,29 @@ config flag is on, which it is by default.
 """
 from __future__ import annotations
 
+import math
 from typing import Optional, Tuple
 
 import numpy as np
 import xgboost as xgb
+
+
+def conformal_quantile(scores: np.ndarray, alpha: float) -> float:
+    """The conformal inflation: the k-th smallest of n calibration scores, k = ceil((n + 1)(1 - alpha)).
+
+    Romano et al. (2019), Theorem 1: with this order statistic, a new exchangeable point
+    is covered with probability at least 1 - alpha. np.quantile at level k / n, which
+    this module took, interpolates between the k-th and the (k + 1)-th smallest scores,
+    a little wider than needed. When k exceeds n (fewer than 1 / alpha - 1 scores), no
+    score gives the guarantee and the interval is unbounded (infinity); np.quantile
+    returned the largest score.
+    """
+    s = np.sort(np.asarray(scores, dtype=float))
+    n = s.size
+    if n == 0:
+        raise ValueError("conformal_quantile needs calibration scores")
+    k = math.ceil((n + 1) * (1.0 - alpha) - 1e-9)   # (n + 1)(1 - alpha) can land a hair above an integer
+    return float(s[k - 1]) if k <= n else math.inf
 
 
 class ConformalSeverity:
@@ -91,9 +115,9 @@ class ConformalSeverity:
 
         Calibration step computes the conformity score
             E_i = max( q_lo(x_i) - y_i, y_i - q_hi(x_i) )
-        and sets the empirical $(1-\\alpha)$-quantile (with finite-sample
-        correction $\\lceil (n_{cal}+1)(1-\\alpha) \\rceil / n_{cal}$) as
-        the inflation $\\hat{Q}$ added to both bounds at predict time.
+        and sets the inflation $\\hat{Q}$ added to both bounds at predict time
+        to the $\\lceil (n_{cal}+1)(1-\\alpha) \\rceil$-th smallest score
+        (:func:`conformal_quantile`).
         """
         a_lo = self.alpha / 2.0
         a_hi = 1.0 - self.alpha / 2.0
@@ -111,10 +135,7 @@ class ConformalSeverity:
         lo_cal = self.q_lo.predict(X_cal)
         hi_cal = self.q_hi.predict(X_cal)
         E = np.maximum(lo_cal - y_cal, y_cal - hi_cal)
-        n_cal = len(E)
-        # Finite-sample-corrected quantile level (Romano 2019 §3.1).
-        level = np.minimum(1.0, np.ceil((n_cal + 1) * (1 - self.alpha)) / n_cal)
-        self._conformity_quantile = float(np.quantile(E, level))
+        self._conformity_quantile = conformal_quantile(E, self.alpha)
         return self
 
     # ------------------------------------------------------------------
