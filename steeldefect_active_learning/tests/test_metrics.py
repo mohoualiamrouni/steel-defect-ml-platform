@@ -376,8 +376,9 @@ class TestBootstrap:
         accel = np.sum(dev ** 3) / (6 * np.sum(dev ** 2) ** 1.5)
         levels = [stats.norm.cdf(z0 + (z0 + z) / (1 - accel * (z0 + z)))
                   for z in stats.norm.ppf([0.025, 0.975])]
-        np.testing.assert_allclose([out["ci_low"], out["ci_high"]], np.quantile(boot, levels),
-                                   rtol=1e-10)
+        # The (B + 1) p-th resampled values: the default interpolation sits one inside.
+        np.testing.assert_allclose([out["ci_low"], out["ci_high"]],
+                                   np.quantile(boot, levels, method="weibull"), rtol=1e-10)
 
     def test_blocks_of_resamples_change_nothing(self, monkeypatch):
         from steeldefect_active_learning.ab_testing import metrics

@@ -37,14 +37,16 @@ import numpy as np
 import pandas as pd
 
 
-def summarize_h3(results_df: pd.DataFrame, n_boot: int = 100,
+def summarize_h3(results_df: pd.DataFrame, n_boot: int = 2000,
                  random_state: int = 42) -> dict:
     """Test hypothesis H3 from the per-coil cutting results (area-weighted).
 
     H3a: mean grade-A area fraction ≥ 0.25.  H3b: mean scrap area fraction ≤ 0.05.
     Returns the means, 95% bootstrap CIs (resampling coils), per-coil
     satisfaction counts, and pass/fail — so the report tests H3 instead of
-    asserting it.
+    asserting it. The CI bounds are the (B + 1) p-th of the B resampled means
+    (Davison & Hinkley 1997, ch. 5); with np.percentile's default and the 100
+    resamples it used, each tail held 3.4% instead of 2.5%.
     """
     a = results_df.get("area_frac_A")
     s = results_df.get("area_frac_scrap")
@@ -58,8 +60,8 @@ def summarize_h3(results_df: pd.DataFrame, n_boot: int = 100,
     def _ci(x):
         if n < 2:
             return [float(x.mean()), float(x.mean())]
-        boot = [float(x[rng.integers(0, n, n)].mean()) for _ in range(n_boot)]
-        return [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))]
+        boot = x[rng.integers(0, n, size=(n_boot, n))].mean(axis=1)
+        return [float(v) for v in np.quantile(boot, [0.025, 0.975], method="weibull")]
 
     mean_a, mean_s = float(a.mean()), float(s.mean())
     return {
