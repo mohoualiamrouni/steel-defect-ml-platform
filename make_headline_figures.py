@@ -151,7 +151,7 @@ def defect_figures(base: str | None = None, data_label: str = "calibrated-synthe
     os.makedirs(plots, exist_ok=True)
     print("[Defect clustering]")
 
-    # --- h2_ablation : NMI per feature set with bootstrap CI ---------------
+    # --- h2_ablation : NMI per feature set, and the fusion's gain with its CI --
     abl_p = os.path.join(base, "ablation_results.csv")
     raw = pd.read_csv(abl_p) if os.path.exists(abl_p) else None
     verdict = None
@@ -166,10 +166,11 @@ def defect_figures(base: str | None = None, data_label: str = "calibrated-synthe
                              "fusion_block_pca", "weighted_08_02"] if r in a.index]
         a = a.loc[order]
         nmi = a["nmi"].values
-        lo = a["nmi_ci_low"].values
-        hi = a["nmi_ci_high"].values
-        # Without a CI (n_bootstrap=0) the rule fails closed, but no test was run.
-        flag = verdict["passed"] if np.isfinite(verdict["fusion_nmi_ci"][0]) else None
+        lo = a["nmi_seed_min"].values
+        hi = a["nmi_seed_max"].values
+        ci_low, ci_high = verdict["delta_ci"]
+        # Without an interval (n_bootstrap=0) the rule fails closed, but no test was run.
+        flag = verdict["passed"] if np.isfinite(ci_low) else None
         vcol = GREY if flag is None else (GREEN if flag else RED)
         bar_color = {"cnn_only": GREY, "seg_only": GREY, "concat_naive": "#d4a017",
                      "fusion_block_pca": vcol, "weighted_08_02": BLUE}
@@ -183,27 +184,29 @@ def defect_figures(base: str | None = None, data_label: str = "calibrated-synthe
         fig, ax = plt.subplots(figsize=(7.8, 4.6))
         x = np.arange(len(order))
         ax.bar(x, nmi, color=cols)
-        # Draw each CI as computed: a percentile CI need not contain the point estimate.
-        ax.errorbar(x, (lo + hi) / 2, yerr=(hi - lo) / 2, fmt="none", ecolor="black", capsize=4)
+        # Each bar is the mean NMI over the k-means seeds; the whiskers span the seeds.
+        ax.errorbar(x, nmi, yerr=[nmi - lo, hi - nmi], fmt="none", ecolor="black", capsize=4)
         ax.set_xticks(x)
         ax.set_xticklabels([labels.get(o, o) for o in order], fontsize=8.5)
         ax.set_ylabel("NMI against the reference labels")
         base_nmi = verdict["cnn_nmi"]
         ax.set_ylim(0, 1.0)
         fi = order.index("fusion_block_pca")
-        rule = (f"fusion CI low {verdict['fusion_nmi_ci'][0]:.4f} vs CNN-only {base_nmi:.4f}; "
-                f"gain {verdict['delta_nmi']:+.4f} vs {verdict['min_gain']:.2f}")
+        gain = (f"gain {verdict['delta_nmi']:+.4f}, 95% CI {ci_low:+.4f} to {ci_high:+.4f}"
+                if flag is not None else f"gain {verdict['delta_nmi']:+.4f}, no CI")
         ax.annotate(f"{verdict['delta_nmi']:+.4f} NMI\nH2 {_verdict_word(flag)}",
                     xy=(fi, verdict["fusion_nmi"]), xytext=(fi - 1.85, 0.53),
                     fontsize=9.5, color=vcol, fontweight="bold", ha="center",
                     arrowprops=dict(arrowstyle="->", color="black", lw=1.2),
                     bbox=dict(boxstyle="round", fc="white", ec=vcol, alpha=0.9))
         ax.axhline(base_nmi, ls="--", color=GREY, lw=0.9)
+        n_seeds = int(a.loc["fusion_block_pca", "n_seeds"])
         ax.set_title(f"H2: do morphology descriptors add NMI? ({data_label})\n"
-                     "95% percentile bootstrap CI of each NMI, clustering fixed")
-        ax.text(0.5, -0.27, "H2 rule: fusion CI lower bound > CNN-only NMI and gain >= "
-                f"{verdict['min_gain']:.2f}. Here: {rule}.\n"
-                "One clustering seed: variation across seeds is not part of the CI.",
+                     f"Mean NMI over {n_seeds} k-means seeds; the whiskers span the seeds")
+        ax.text(0.5, -0.27, "H2 rule: gain of the fusion over CNN-only >= "
+                f"{verdict['min_gain']:.2f} and lower bound of its 95% bootstrap CI > 0. "
+                f"Here: {gain}.\n"
+                "The CI resamples the images and fits both clusterings again on each resample.",
                 transform=ax.transAxes, ha="center", fontsize=7, color="black")
         ax.grid(axis="y", alpha=0.3)
         _save(fig, os.path.join(plots, "h2_ablation.png"))

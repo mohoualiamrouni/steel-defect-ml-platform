@@ -129,7 +129,8 @@ class DefectClusteringConfig:
 
     # -- H2 ablation + re-grouping proposal (Subject 2 deliverable) ----------
     fusion_pca_variance: float = 0.95   # block-scale + PCA variance for the H2 fusion row
-    ablation_n_bootstrap: int = 100     # bootstrap resamples for the NMI CIs
+    ablation_n_bootstrap: int = 1000    # refitted bootstrap resamples of the fusion's NMI gain (0 = none)
+    ablation_n_seeds: int = 20          # k-means seeds each ablation row is averaged over
     merge_affinity_thresh: float = 0.35 # min co-clustering affinity to propose a merge
 
     # -- Azure Databricks / OBT platform integration ------------------------

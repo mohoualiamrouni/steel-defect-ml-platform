@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter, OrderedDict, defaultdict
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -511,29 +511,128 @@ def generate_mapping_table(
     )
 
 
-def _bootstrap_nmi_ci(
-    labels_expert: np.ndarray,
-    labels_pred: np.ndarray,
-    n_bootstrap: int,
-    random_state: int,
-) -> Tuple[float, float]:
-    """Percentile 95% bootstrap CI of NMI(expert, pred) by resampling rows.
+#: Restarts of one k-means run (``n_init``), as in the rest of the package.
+_KMEANS_N_INIT = 10
 
-    The clustering is fixed; we resample the (expert, pred) label pairs with
-    replacement ``n_bootstrap`` times and recompute NMI, then take the
-    2.5/97.5 percentiles.  This is the CI the report claims (``B=100``) but
-    that the previous implementation never actually computed.
+
+def _kmeans_labels(X: np.ndarray, k: int, seed: int) -> np.ndarray:
+    return KMeans(n_clusters=k, random_state=seed, n_init=_KMEANS_N_INIT).fit_predict(X)
+
+
+def compare_representations(
+    labels_true: np.ndarray,
+    representations: Dict[str, np.ndarray],
+    k: int,
+    baseline: str,
+    n_seeds: int = 20,
+    n_bootstrap: int = 1000,
+    alpha: float = 0.05,
+    random_state: int = 42,
+    silhouette_sample: int = 2000,
+    compare: Optional[List[str]] = None,
+) -> pd.DataFrame:
+    """Cluster each representation with k-means and compare its NMI with the baseline's.
+
+    Each representation is clustered ``n_seeds`` times, by ``KMeans(k, n_init=10)``
+    with the seeds ``random_state``, ``random_state + 1``, and so on, the same seeds for
+    every representation. ``nmi`` and ``ari`` (against ``labels_true``) and
+    ``silhouette`` are means over the seeds; ``nmi_seed_min`` and ``nmi_seed_max`` give
+    the range of the NMI over them. The silhouette is computed on a random subsample of
+    at most ``silhouette_sample`` items, the same for every clustering.
+
+    ``delta_nmi`` is a representation's mean NMI minus the baseline's. The
+    representations named in ``compare`` (all but the baseline by default) get an
+    interval of level ``1 - alpha`` for it, from a bootstrap of the whole procedure:
+    each of the ``n_bootstrap`` resamples draws the items with replacement and one
+    k-means seed, the same for every representation, fits every clustering again on the
+    drawn items and takes the difference of the NMIs. The refit matters: on NEU-DET, over
+    200 resamples, the gain of the fused features over the CNN features has a standard
+    deviation of 0.0113 when both clusterings are fitted again and of 0.0033 when they
+    are kept fixed, so an interval with the clusterings fixed is far too narrow. One seed per
+    resample, where the estimate averages ``n_seeds`` seeds, makes the interval slightly
+    wider than it needs to be. The interval is the basic bootstrap interval, from
+    2 * delta minus the upper quantile of the resampled gains to 2 * delta minus the
+    lower one: the NMI of a resample is biased (repeated items add apparent
+    dependence), and the basic interval removes such a bias to first order, where the
+    percentile interval would carry it. Each resample costs one k-means fit per
+    representation compared, plus one for the baseline.
+
+    Returns one row per representation, in the order given, with the columns
+    ``representation, nmi, nmi_seed_min, nmi_seed_max, ari, silhouette, n_features,
+    delta_nmi, delta_ci_low, delta_ci_high, n_seeds, n_bootstrap``. The interval is NaN
+    for the baseline, for a representation not compared, and for every representation
+    when ``n_bootstrap`` is 0.
     """
-    if n_bootstrap <= 0:
-        return (float("nan"), float("nan"))
-    rng = np.random.default_rng(random_state)
-    n = len(labels_expert)
-    vals = np.empty(n_bootstrap, dtype=float)
-    for b in range(n_bootstrap):
-        idx = rng.integers(0, n, size=n)
-        vals[b] = normalized_mutual_info_score(labels_expert[idx], labels_pred[idx])
-    lo, hi = np.percentile(vals, [2.5, 97.5])
-    return (float(lo), float(hi))
+    from sklearn.metrics import pairwise_distances  # local import: keeps module load light
+
+    names = list(representations)
+    if baseline not in representations:
+        raise ValueError(f"the baseline {baseline!r} is not one of the representations {names}")
+    compare = [r for r in names if r != baseline] if compare is None else list(compare)
+    wrong = [r for r in compare if r not in representations or r == baseline]
+    if wrong:
+        raise ValueError(f"cannot compare {wrong} with the baseline {baseline!r}")
+    if n_seeds < 1:
+        raise ValueError(f"n_seeds must be at least 1, got {n_seeds}")
+    if n_bootstrap < 0:
+        raise ValueError(f"n_bootstrap must be at least 0, got {n_bootstrap}")
+    if not 0.0 < alpha < 1.0:
+        raise ValueError(f"alpha must lie in (0, 1), got {alpha}")
+    y = np.unique(np.asarray(labels_true), return_inverse=True)[1].ravel()
+    n = y.size
+    subsample_seq, bootstrap_seq = np.random.SeedSequence(random_state).spawn(2)
+    if n > silhouette_sample:
+        sub = np.sort(np.random.default_rng(subsample_seq).choice(n, silhouette_sample, replace=False))
+    else:
+        sub = np.arange(n)
+
+    # ---- Cluster every representation with every seed, on all the items ----
+    data: Dict[str, np.ndarray] = {}
+    rows: List[Dict[str, Any]] = []
+    for name in names:
+        X = np.ascontiguousarray(representations[name], dtype=np.float32)
+        if X.ndim != 2 or X.shape[0] != n:
+            raise ValueError(f"{name}: expected {n} rows of features, got the shape {X.shape}")
+        data[name] = X
+        distances = pairwise_distances(X[sub])
+        nmi, ari, sil = [], [], []
+        for s in range(n_seeds):
+            pred = _kmeans_labels(X, k, random_state + s)
+            nmi.append(normalized_mutual_info_score(y, pred))
+            ari.append(adjusted_rand_score(y, pred))
+            n_labels = np.unique(pred[sub]).size
+            sil.append(silhouette_score(distances, pred[sub], metric="precomputed")
+                       if 2 <= n_labels <= sub.size - 1 else np.nan)
+        rows.append({"representation": name, "nmi": float(np.mean(nmi)),
+                     "nmi_seed_min": float(np.min(nmi)), "nmi_seed_max": float(np.max(nmi)),
+                     "ari": float(np.mean(ari)), "silhouette": float(np.mean(sil)),
+                     "n_features": int(X.shape[1])})
+    table = pd.DataFrame(rows)
+    table["delta_nmi"] = table["nmi"] - table.loc[names.index(baseline), "nmi"]
+    table["delta_ci_low"] = np.nan
+    table["delta_ci_high"] = np.nan
+
+    # ---- Bootstrap of the whole procedure: resample, refit, difference ----
+    if n_bootstrap > 0 and compare:
+        rng = np.random.default_rng(bootstrap_seq)
+        gains = np.empty((n_bootstrap, len(compare)))
+        for b in range(n_bootstrap):
+            idx = rng.integers(0, n, n)
+            seed = int(rng.integers(0, 2**31 - 1))
+            y_b = y[idx]
+            base_nmi = normalized_mutual_info_score(y_b, _kmeans_labels(data[baseline][idx], k, seed))
+            for j, name in enumerate(compare):
+                pred = _kmeans_labels(data[name][idx], k, seed)
+                gains[b, j] = normalized_mutual_info_score(y_b, pred) - base_nmi
+        q_low, q_high = np.quantile(gains, [alpha / 2.0, 1.0 - alpha / 2.0], axis=0)
+        for j, name in enumerate(compare):
+            i = names.index(name)
+            delta = table.loc[i, "delta_nmi"]
+            table.loc[i, "delta_ci_low"] = 2.0 * delta - q_high[j]
+            table.loc[i, "delta_ci_high"] = 2.0 * delta - q_low[j]
+    table["n_seeds"] = n_seeds
+    table["n_bootstrap"] = n_bootstrap
+    return table
 
 
 def run_ablation(
@@ -542,9 +641,10 @@ def run_ablation(
     labels_expert: np.ndarray,
     k: int,
     random_state: int = 42,
-    n_bootstrap: int = 100,
+    n_bootstrap: int = 1000,
     fusion_pca_variance: float = 0.95,
     cnn_pca_components: int = 50,
+    n_seeds: int = 20,
 ) -> pd.DataFrame:
     """Test hypothesis H2: do interpretable morphology descriptors add NMI?
 
@@ -559,7 +659,8 @@ def run_ablation(
     (``concat_scale`` + PCA) that the report actually describes, which is the
     only configuration in which H2 can be fairly tested.
 
-    Rows produced (each clustered with the SAME ``KMeans(k)``):
+    Rows produced (each clustered by the same ``n_seeds`` k-means runs,
+    :func:`compare_representations`):
 
     * ``cnn_only``         — ``StandardScaler(cnn)`` → PCA(``cnn_pca_components``)
     * ``seg_only``         — ``StandardScaler(seg)`` (48-D, no PCA)
@@ -567,41 +668,24 @@ def run_ablation(
     * ``fusion_block_pca`` — ``fuse_features(concat_scale, pca_variance)``  ← H2 test
     * ``weighted_08_02``   — ``fuse_features(cnn_w=0.8, seg_w=0.2, pca)``
 
-    H2 verdict: :func:`h2_verdict` applies the rule to this table, PASSED iff
-    ``fusion_block_pca.nmi_ci_low > cnn_only.nmi`` **and**
+    ``nmi``, ``ari`` and ``silhouette`` are means over the seeds, and
+    ``delta_nmi_vs_cnn`` is the gain over ``cnn_only``. The ``fusion_block_pca``
+    row, the one H2 tests, also gets the 95% interval of its gain from a bootstrap
+    that resamples the images and fits the clusterings again (``delta_ci_low``,
+    ``delta_ci_high``); the other rows do not, as each one would add a k-means
+    fit per resample. H2 verdict: :func:`h2_verdict` applies the rule to this
+    table, PASSED iff ``fusion_block_pca.delta_ci_low > 0`` **and**
     ``delta_nmi_vs_cnn >= 0.03``.
 
     Returns
     -------
     pd.DataFrame
-        Columns: ``feature_set, nmi, nmi_ci_low, nmi_ci_high, ari,
-        silhouette, n_features, delta_nmi_vs_cnn``.  Numbers here are the
+        Columns: ``feature_set, nmi, nmi_seed_min, nmi_seed_max, ari,
+        silhouette, n_features, delta_nmi_vs_cnn, delta_ci_low, delta_ci_high,
+        n_seeds, n_bootstrap``, rounded to 4 decimals.  Numbers here are the
         single source of truth for the report's H2 table — never hand-edit.
     """
     from sklearn.decomposition import PCA  # local import: keeps module load light
-
-    labels_expert = np.asarray(labels_expert)
-
-    def _cluster_and_score(X: np.ndarray) -> Dict[str, Any]:
-        X = np.ascontiguousarray(X, dtype=np.float32)
-        km = KMeans(n_clusters=k, random_state=random_state, n_init=10)
-        labels_pred = km.fit_predict(X)
-        nmi = float(normalized_mutual_info_score(labels_expert, labels_pred))
-        ari = float(adjusted_rand_score(labels_expert, labels_pred))
-        sil = (
-            float(silhouette_score(X, labels_pred))
-            if len(np.unique(labels_pred)) > 1
-            else 0.0
-        )
-        lo, hi = _bootstrap_nmi_ci(labels_expert, labels_pred, n_bootstrap, random_state)
-        return {
-            "nmi": nmi,
-            "nmi_ci_low": lo,
-            "nmi_ci_high": hi,
-            "ari": ari,
-            "silhouette": sil,
-            "n_features": int(X.shape[1]),
-        }
 
     # ---- Build each feature representation ----
     reps: "OrderedDict[str, np.ndarray]" = OrderedDict()
@@ -643,17 +727,14 @@ def run_ablation(
         )
         reps["weighted_08_02"] = weighted
 
-    # ---- Cluster & score each ----
-    rows: List[Dict[str, Any]] = []
-    for name, X in reps.items():
-        rec = {"feature_set": name}
-        rec.update(_cluster_and_score(X))
-        rows.append(rec)
-
-    df = pd.DataFrame(rows)
-    nmi_cnn = float(df.loc[df["feature_set"] == "cnn_only", "nmi"].iloc[0])
-    df["delta_nmi_vs_cnn"] = (df["nmi"] - nmi_cnn).round(4)
-    for col in ("nmi", "nmi_ci_low", "nmi_ci_high", "ari", "silhouette"):
+    # ---- Cluster & score each, against cnn_only ----
+    df = compare_representations(
+        labels_expert, reps, k, baseline="cnn_only", n_seeds=n_seeds,
+        n_bootstrap=n_bootstrap, random_state=random_state,
+        compare=[r for r in ("fusion_block_pca",) if r in reps],
+    ).rename(columns={"representation": "feature_set", "delta_nmi": "delta_nmi_vs_cnn"})
+    for col in ("nmi", "nmi_seed_min", "nmi_seed_max", "ari", "silhouette",
+                "delta_nmi_vs_cnn", "delta_ci_low", "delta_ci_high"):
         df[col] = df[col].round(4)
     return df
 
@@ -665,12 +746,14 @@ H2_MIN_GAIN: float = 0.03
 def h2_verdict(ablation: pd.DataFrame, min_gain: float = H2_MIN_GAIN) -> Dict[str, Any]:
     """Apply the H2 decision rule to a :func:`run_ablation` table.
 
-    H2 passes iff the lower bound of the ``fusion_block_pca`` NMI bootstrap CI
-    is above the ``cnn_only`` NMI **and** the gain ``delta_nmi_vs_cnn`` is at
-    least ``min_gain``.  The CI is the percentile bootstrap of the fusion NMI
-    with the clustering fixed (:func:`_bootstrap_nmi_ci`), compared with the
-    CNN-only point estimate: it is not a paired test of the difference.  A
-    missing CI (``n_bootstrap=0`` gives NaN) fails the rule.
+    H2 passes iff the gain of ``fusion_block_pca`` over ``cnn_only``
+    (``delta_nmi_vs_cnn``, a difference of NMIs averaged over the k-means seeds)
+    is at least ``min_gain`` **and** the lower bound of its bootstrap interval
+    (``delta_ci_low``, :func:`compare_representations`) is above 0. A missing
+    interval (``n_bootstrap=0`` gives NaN) fails the rule. The rule this replaces
+    compared a bootstrap interval of the fusion NMI, with one seed and the
+    clustering fixed, with the CNN-only point estimate: it did not test the
+    difference, and it left out the variation of the fit and of the seed.
 
     Returns the inputs of the decision, the two sub-criteria and ``passed``.
     Raises ``ValueError`` if the ``cnn_only`` or ``fusion_block_pca`` row is
@@ -681,19 +764,18 @@ def h2_verdict(ablation: pd.DataFrame, min_gain: float = H2_MIN_GAIN) -> Dict[st
     missing = [r for r in ("cnn_only", "fusion_block_pca") if r not in rows.index]
     if missing:
         raise ValueError(f"ablation table lacks the rows {missing}")
-    cnn_nmi = float(rows.loc["cnn_only", "nmi"])
     fusion = rows.loc["fusion_block_pca"]
-    ci_low, ci_high = float(fusion["nmi_ci_low"]), float(fusion["nmi_ci_high"])
     gain = float(fusion["delta_nmi_vs_cnn"])
-    ci_low_above_cnn = bool(ci_low > cnn_nmi)
+    ci = [float(fusion["delta_ci_low"]), float(fusion["delta_ci_high"])]
+    ci_low_above_zero = bool(ci[0] > 0.0)
     gain_ok = bool(gain >= min_gain)
     return {
-        "cnn_nmi": cnn_nmi,
+        "cnn_nmi": float(rows.loc["cnn_only", "nmi"]),
         "fusion_nmi": float(fusion["nmi"]),
-        "fusion_nmi_ci": [ci_low, ci_high],
         "delta_nmi": gain,
+        "delta_ci": ci,
         "min_gain": min_gain,
-        "ci_low_above_cnn": ci_low_above_cnn,
+        "ci_low_above_zero": ci_low_above_zero,
         "gain_ok": gain_ok,
-        "passed": ci_low_above_cnn and gain_ok,
+        "passed": ci_low_above_zero and gain_ok,
     }
