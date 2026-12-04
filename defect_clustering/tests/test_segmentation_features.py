@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from defect_clustering.features.segmentation_features import (
+    BASE_FEATURE_NAMES,
     N_BASE_FEATURES,
     extract_batch,
     extract_region_features,
@@ -88,6 +89,22 @@ def test_each_batch_task_carries_only_its_own_mask(monkeypatch):
     masks = [_two_blobs(255) for _ in range(30)]
     extract_batch(masks, intensity_images=masks, n_jobs=1)
     assert len(sizes) == 30 and max(sizes) < 4 * 2 * masks[0].nbytes
+
+
+def _rectangle(height, width):
+    mask = np.zeros((120, 120), dtype=np.uint8)
+    mask[10:10 + height, 10:10 + width] = 255
+    return mask
+
+
+def test_hu_moments_do_not_grow_with_the_region():
+    # One 1:2 rectangle at two scales, 4 times apart. From the normalised central
+    # moments, the first two Hu moments agree up to the pixel grid; from the raw central
+    # moments, as they were computed, their logs differed by 2.4 and 4.8 decades.
+    first = BASE_FEATURE_NAMES.index("hu_moment_0")
+    small = extract_region_features(_rectangle(10, 20))[0, first:first + 2]
+    large = extract_region_features(_rectangle(40, 80))[0, first:first + 2]
+    np.testing.assert_allclose(small, large, atol=0.01)
 
 
 def test_no_deprecated_regionprops_property_is_read():
