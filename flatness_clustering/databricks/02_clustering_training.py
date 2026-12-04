@@ -22,13 +22,11 @@ Usage in Databricks:
 
 from __future__ import annotations
 
-import io
 import sys
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 try:
     import mlflow
@@ -78,7 +76,6 @@ def run_clustering_training(
         Summary dict.
     """
     # Databricks: spark is injected
-    global spark  # noqa: F821
 
     import os
     repo_root = os.environ.get("STEELDEFECT_WORKSPACE_ROOT", "/Workspace/Repos/steel-defect-ml-platform")
@@ -196,7 +193,7 @@ def _local_test() -> None:
     from flatness_clustering.clustering.coil_clusterer import CoilClusterer
     from flatness_clustering.clustering.metrics import compute_silhouette
     from flatness_clustering.data.generate_flatness_data import (
-        CLASS_NAMES, GENERATORS,
+        GENERATORS,
     )
     from flatness_clustering.features.statistical_features import extract_batch
 

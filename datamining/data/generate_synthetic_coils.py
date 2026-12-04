@@ -25,7 +25,6 @@ Or from Python::
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +33,6 @@ import pandas as pd
 
 from defect_clustering.data.generate_synthetic_data import (
     EXPERT_GROUPS,
-    _GROUP_SHAPE_FAMILY,
     _generate_mask,
 )
 from defect_clustering.features.segmentation_features import (

@@ -27,7 +27,7 @@ local-fallback idiom used in ``flatness_clustering/databricks/``.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 # ---------------------------------------------------------------------------
 # Constants — bound to the real code, not invented

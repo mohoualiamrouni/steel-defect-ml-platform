@@ -62,9 +62,6 @@ def main(spark, run_id: str, target_k: int = 28, random_state: int = 42) -> dict
     from defect_clustering.analysis.regrouping_proposal import (
         propose_regrouping, write_proposal,
     )
-    from defect_clustering.clustering.outlier_detection import (
-        detect_outliers_per_cluster,
-    )
     from defect_clustering.features.feature_fusion import fuse_features
 
     read = _load_sibling("01_feature_read.py")
@@ -86,7 +83,6 @@ def main(spark, run_id: str, target_k: int = 28, random_state: int = 42) -> dict
         mlflow.log_metric("nmi_before", proposal["nmi_before"])
         mlflow.log_metric("nmi_after", proposal["nmi_after"])
         mlflow.log_metric("n_merges", proposal["n_merges"])
-        from sklearn.base import BaseEstimator
         model = KMeans(n_clusters=target_k, n_init=10,
                        random_state=random_state).fit(fused)
         model_uri = mlflow_registry.register(run, model, mlflow_registry.DEFECT_CLUSTERER)

@@ -20,7 +20,6 @@ _DEFAULT_CFG = os.path.join(_REPO, "steeldefect_ssl", "config", "pipeline_config
 
 
 def main(spark=None, run_id: str = "ssl-dev", config: str = _DEFAULT_CFG, **kw) -> dict:
-    import numpy as np
     from sklearn.cluster import KMeans
 
     from steeldefect_ssl.config import load_config

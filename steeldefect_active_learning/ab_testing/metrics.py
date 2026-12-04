@@ -1593,10 +1593,10 @@ def _plot_per_class_accuracy_delta(df, output_dir, prefix, name_a, name_b):
             ci_errors_low.append(0)
             ci_errors_high.append(0)
 
-    bars = ax.barh(range(len(classes)), deltas, color=bar_colors,
-                   edgecolor="white", height=0.6,
-                   xerr=[ci_errors_low, ci_errors_high],
-                   error_kw=dict(capsize=3, capthick=1, ecolor="#555555", lw=1))
+    ax.barh(range(len(classes)), deltas, color=bar_colors,
+            edgecolor="white", height=0.6,
+            xerr=[ci_errors_low, ci_errors_high],
+            error_kw=dict(capsize=3, capthick=1, ecolor="#555555", lw=1))
     ax.axvline(0, color="#212121", lw=1.2)
 
     # Annotate with actual accuracies + significance stars
@@ -1746,7 +1746,6 @@ def _plot_violin_per_class(df, output_dir, prefix, name_a, name_b):
     width = 0.35
     offsets = {"a": -width / 2, "b": width / 2}
     colors  = {"a": "#2196F3", "b": "#FF9800"}
-    labels  = {"a": name_a,    "b": name_b}
 
     for side, col in [("a", "confidence_a"), ("b", "confidence_b")]:
         data = [df.loc[df["pred_a"] == c, col].values for c in classes]
@@ -1832,7 +1831,7 @@ def _plot_mcnemar_test(df, output_dir, prefix, name_a, name_b):
     # Left panel: 2×2 heatmap (rows: A right / wrong; columns: B right / wrong)
     table = np.array([[n11, n10], [n01, n00]])
     ax = axes[0]
-    im = ax.imshow(table, cmap="RdYlGn", vmin=0, vmax=max(n_total // 2, 1))
+    ax.imshow(table, cmap="RdYlGn", vmin=0, vmax=max(n_total // 2, 1))
     ax.set_xticks([0, 1])
     ax.set_xticklabels([f"{name_b}\ncorrect", f"{name_b}\nwrong"], fontsize=9)
     ax.set_yticks([0, 1])
@@ -2087,7 +2086,6 @@ def calibration_under_shift(
             acc = float("nan")
 
         # ECE on this group using confidence column
-        probs_1d = conf_q
         if pred_q is not None:
             ece_q = float(
                 np.sum(

@@ -32,7 +32,6 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 
 def run_training(
@@ -264,7 +263,7 @@ def run_training(
             print(f"[train] Consensus clustering skipped: {_e}")
             traceback.print_exc()
 
-    print(f"\n[train] Cluster Quality Metrics (Saas et al. 2017):")
+    print("\n[train] Cluster Quality Metrics (Saas et al. 2017):")
     print(f"  {'Metric':<28}  {'Value':>10}  {'Direction'}")
     print(f"  {'-'*52}")
     print(f"  {'Silhouette Score':<28}  {sil_score:>10.4f}  higher is better")
@@ -274,7 +273,7 @@ def run_training(
     print(f"  {'Calinski-Harabász Score':<28}  {ch_score:>10.1f}  higher is better")
 
     # ── Quality Assessment ──────────────────────────────────────────────
-    print(f"\n[train] === Quality Assessment ===")
+    print("\n[train] === Quality Assessment ===")
     # Silhouette interpretation
     if sil_score < 0.20:
         print(f"  [WARN] Silhouette = {sil_score:.3f} (poor, < 0.20): "
@@ -322,7 +321,7 @@ def run_training(
         gt_labels = metadata["class_id"].values
         nmi_score = float(normalized_mutual_info_score(gt_labels, labels))
         ari_score = float(adjusted_rand_score(gt_labels, labels))
-        print(f"[train] Ground truth comparison:")
+        print("[train] Ground truth comparison:")
         print(f"  NMI  = {nmi_score:.4f}  "
               f"({'good' if nmi_score >= 0.8 else 'moderate' if nmi_score >= 0.6 else 'poor'})")
         print(f"  ARI  = {ari_score:.4f}  "
@@ -520,7 +519,7 @@ def run_training(
     # ------------------------------------------------------------------
     # Final summary
     # ------------------------------------------------------------------
-    print(f"\n[train] === Training Complete ===")
+    print("\n[train] === Training Complete ===")
     print(f"  Coils               : {N}")
     print(f"  Features            : {features.shape[1]}  (ROCKET Group E — 500 kernels)")
     print(f"  Clusters            : {n_clusters}")

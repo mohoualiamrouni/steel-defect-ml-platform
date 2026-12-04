@@ -96,7 +96,7 @@ def run_pipeline(cfg: SSLPipelineConfig) -> Dict:
         build_pools, known_classes, load_real_pools, real_known_classes,
     )
     from steeldefect_ssl.models.encoder import build_encoder
-    from steeldefect_ssl.ssl.trainer import EncoderBundle, train_encoder
+    from steeldefect_ssl.ssl.trainer import train_encoder
 
     _banner(f"steeldefect_ssl (P4) v{__version__}  ·  mode={'FAST/smoke' if cfg.runtime.fast_mode else 'FULL'}  ·  method={cfg.ssl.method}")
     _real = cfg.data.source == "real"

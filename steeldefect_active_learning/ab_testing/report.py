@@ -68,8 +68,6 @@ from steeldefect_active_learning.ab_testing.metrics import (
     confidence_delta_summary,
     derive_summary_columns,
     disagreement_rate,
-    expected_calibration_error,
-    maximum_calibration_error,
     per_class_agreement,
     power_analysis,
     statistical_significance_test,
@@ -281,7 +279,7 @@ def _page_cover(pdf, df, stat, pwr, dr, name_a, name_b, task, alpha, verdict, is
         (f"Detectable shift ({pwr['power']:.0%})", f"{pwr['detectable_shift']:.4f}", _GREY),
     ]
 
-    cols, rows = 3, 3
+    cols = 3
     box_w, box_h = 0.24, 0.085
     x_starts = [0.08, 0.37, 0.66]
     y_starts  = [0.61, 0.50, 0.39]
@@ -551,7 +549,7 @@ def _page_mcnemar(pdf, pc, name_a, name_b, alpha=0.05):
     # 2×2 heatmap
     ax_hm = fig.add_axes([0.15, 0.48, 0.35, 0.30])
     table = np.array([[n11, n10], [n01, n00]])      # rows: A right / wrong; columns: B
-    im = ax_hm.imshow(table, cmap="RdYlGn", vmin=0, vmax=max(n_total // 2, 1))
+    ax_hm.imshow(table, cmap="RdYlGn", vmin=0, vmax=max(n_total // 2, 1))
     ax_hm.set_xticks([0, 1])
     ax_hm.set_xticklabels([f"{name_b}\ncorrect", f"{name_b}\nwrong"], fontsize=9)
     ax_hm.set_yticks([0, 1])
@@ -904,7 +902,6 @@ def _page_summary_table(pdf, df, stat, pwr, delta, dr, name_a, name_b, alpha, ve
         ["",               "Max",                    f"{delta['max']:.4f}",    ""],
     ]
 
-    col_widths = [0.18, 0.38, 0.24, 0.20]
     col_x      = [0.0,  0.18, 0.56, 0.80]
     headers    = ["Section", "Metric", "Value", "Note"]
 
@@ -919,13 +916,8 @@ def _page_summary_table(pdf, df, stat, pwr, delta, dr, name_a, name_b, alpha, ve
                           boxstyle="square,pad=0.15"))
     y -= row_h * 1.3
 
-    last_section = ""
     for row in rows:
         section, key, val, interp = row
-        bg = "#F5F5F5" if section != last_section and section != "" else "white"
-        if section != "":
-            last_section = section
-
         ax.text(col_x[0], y, section, fontsize=8, color=_BLUE,
                 fontweight="bold" if section else "normal",
                 transform=ax.transAxes)

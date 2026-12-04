@@ -18,7 +18,8 @@ Orchestrates the full defect group re-clustering workflow:
     10. External comparison: NMI, ARI, Purity vs expert grouping
     11. Group analysis: splits, merges, reclassification candidates
     12. Ablation: CNN-only vs seg-only vs combined
-    13. All visualizations (UMAP, dendrogram, confusion, outliers, etc.)
+    13. Figures: gap statistic, elbow, algorithm comparison, cluster confusion,
+        silhouette distribution, alluvial diagram
     14. Save all artifacts
 
 References:
@@ -45,10 +46,12 @@ import os
 import shutil
 import traceback
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
-import pandas as pd
+
+if TYPE_CHECKING:
+    from defect_clustering.config import DefectClusteringConfig
 
 import multiprocessing
 multiprocessing.freeze_support()   # Windows loky/spawn safety
@@ -103,28 +106,19 @@ def run_training(
         consensus_clustering,
         plot_algorithm_comparison,
         plot_elbow,
-        plot_umap,
-        plot_dendrogram,
-        plot_defect_masks_grid,
     )
     from defect_clustering.clustering.advanced_viz import (
-        plot_feature_discriminability,
         plot_confusion_matrix as plot_cluster_confusion,
-        plot_parallel_coordinates,
         plot_silhouette_distribution,
-        plot_temporal_evolution,
-        plot_cluster_distance_matrix,
         plot_gap_statistic,
         plot_alluvial_diagram,
     )
     from defect_clustering.clustering.outlier_detection import (
         detect_outliers_per_cluster,
-        plot_outlier_summary,
     )
     from defect_clustering.analysis.group_analysis import (
         compute_group_metrics,
         analyze_grouping,
-        generate_mapping_table,
         run_ablation,
     )
 
@@ -167,7 +161,7 @@ def run_training(
     
     # 1. Data Loading
     
-    print(f"\n[train] === Step 1: Data Loading ===")
+    print("\n[train] === Step 1: Data Loading ===")
     print(f"[train] CNN features pickle : {config.cnn_features_pickle}")
     print(f"[train] Masks directory     : {config.masks_dir}")
     print(f"[train] Metadata CSV        : {config.metadata_csv}")
@@ -241,14 +235,13 @@ def run_training(
             masks = [masks[i] for i in idx]
         N = cnn_features.shape[0]
         _subsample_applied = True
-        _subsample_idx = idx
         print(f"[train] Subsampled to {N} rows "
               f"(stratified on {strat_col or 'uniform'})")
 
 
     # 2. Feature Fusion
     
-    print(f"\n[train] === Step 2: Feature Fusion ===")
+    print("\n[train] === Step 2: Feature Fusion ===")
 
     if config.use_segmentation_features and seg_features is not None:
         fused_features, fusion_info = fuse_features(
@@ -327,7 +320,6 @@ def run_training(
                 random_state=config.random_state,
                 low_memory=fused_features.shape[0] > 10_000,
             )
-            fused_features_full = fused_features.copy()  # keep original for viz
             fused_features = reducer.fit_transform(
                 fused_features.astype(np.float32, copy=False)
             ).astype(np.float32)
@@ -348,7 +340,7 @@ def run_training(
     )
     # 4. Gap Statistic (Tibshirani et al. 2001)
     
-    print(f"\n[train] === Step 4: Gap Statistic (Tibshirani 2001) ===")
+    print("\n[train] === Step 4: Gap Statistic (Tibshirani 2001) ===")
     from sklearn.preprocessing import StandardScaler as _TempScaler
     _features_pre = _TempScaler().fit_transform(
         fused_features.astype(np.float64)
@@ -398,6 +390,14 @@ def run_training(
         print(f"[train] Gap statistic plot saved: {plots_dir / 'gap_statistic.png'}")
     except Exception:
         print("[train] Gap statistic plot failed:")
+        traceback.print_exc()
+
+    # The inertia curve of step 3, with the k just chosen marked.
+    try:
+        plot_elbow(inertia_dict, output_path=str(plots_dir / "elbow.png"), highlight_k=k)
+        print(f"[train] Elbow plot saved: {plots_dir / 'elbow.png'}")
+    except Exception:
+        print("[train] Elbow plot failed:")
         traceback.print_exc()
 
     # Anchor-k silhouettes (independent of Gap optimum).
@@ -518,7 +518,7 @@ def run_training(
     
     # 7. Quality Metrics
     
-    print(f"\n[train] === Step 7: Quality Metrics (Saas et al. 2017) ===")
+    print("\n[train] === Step 7: Quality Metrics (Saas et al. 2017) ===")
 
     sil_score = compute_silhouette(features_scaled, labels)
     db_score = compute_davies_bouldin(features_scaled, labels)
@@ -533,7 +533,7 @@ def run_training(
         n_jobs=config.n_jobs, estimate=sil_score,
     )
 
-    print(f"\n[train] Cluster Quality Metrics (Saas et al. 2017):")
+    print("\n[train] Cluster Quality Metrics (Saas et al. 2017):")
     print(f"  {'Metric':<28}  {'Value':>10}  {'Direction'}")
     print(f"  {'-' * 52}")
     print(f"  {'Silhouette Score':<28}  {sil_score:>10.4f}  higher is better")
@@ -543,7 +543,7 @@ def run_training(
     print(f"  {'Calinski-Harabasz Score':<28}  {ch_score:>10.1f}  higher is better")
 
     # Quality assessment
-    print(f"\n[train] === Quality Assessment ===")
+    print("\n[train] === Quality Assessment ===")
     if sil_score < 0.20:
         print(f"  [WARN] Silhouette = {sil_score:.3f} (poor, < 0.20): "
               "clusters overlap significantly. Consider adjusting k.")
@@ -589,9 +589,9 @@ def run_training(
     outlier_mask = None
     outlier_info = None
     if getattr(config, "outlier_detection", True):
-        print(f"\n[train] === Step 7b: Per-Cluster Outlier Detection "
-              f"(DECOR-style) ===")
-        print(f"[train] Methods: Isolation Forest + Local Outlier Factor")
+        print("\n[train] === Step 7b: Per-Cluster Outlier Detection "
+              "(DECOR-style) ===")
+        print("[train] Methods: Isolation Forest + Local Outlier Factor")
         print(f"[train] Strategy: {getattr(config, 'outlier_strategy', 'union')} | "
               f"Contamination: {getattr(config, 'outlier_contamination', 0.05):.0%}")
         try:
@@ -630,7 +630,7 @@ def run_training(
 
     # 8. Consensus Clustering Comparison
     
-    print(f"\n[train] === Step 8: Consensus Clustering Comparison ===")
+    print("\n[train] === Step 8: Consensus Clustering Comparison ===")
     cons_sil = None
     if not getattr(config, "enable_consensus", False):
         print("[train] Consensus clustering disabled (use --enable-consensus to turn on).")
@@ -669,7 +669,7 @@ def run_training(
     defect_col = config.defect_type_col
     group_metrics = None
 
-    print(f"\n[train] === Step 9: External Comparison with Expert Grouping ===")
+    print("\n[train] === Step 9: External Comparison with Expert Grouping ===")
     if expert_col in metadata.columns:
         expert_labels = metadata[expert_col].values
         group_metrics = compute_group_metrics(labels, expert_labels)
@@ -715,7 +715,7 @@ def run_training(
     
     # 10. Group Analysis: splits, merges, reclassification candidates
     
-    print(f"\n[train] === Step 10: Group Analysis ===")
+    print("\n[train] === Step 10: Group Analysis ===")
     grouping_result = None
     mapping_table = None
     ablation_df = None
@@ -772,7 +772,7 @@ def run_training(
             # Print recommendation summary
             if "recommendation" in mapping_table.columns:
                 rec_counts = mapping_table["recommendation"].value_counts()
-                print(f"\n[train] Recommendation summary:")
+                print("\n[train] Recommendation summary:")
                 for rec, cnt in rec_counts.items():
                     print(f"  {rec:<15s}: {cnt:>4d} defect types")
 
@@ -781,7 +781,7 @@ def run_training(
             traceback.print_exc()
 
         # Ablation: CNN-only vs seg-only vs combined
-        print(f"\n[train] Running ablation study (CNN-only vs seg-only vs combined)...")
+        print("\n[train] Running ablation study (CNN-only vs seg-only vs combined)...")
         try:
             expert_labels_arr = metadata[expert_col].values
             ablation_df = run_ablation(
@@ -794,7 +794,7 @@ def run_training(
                 fusion_pca_variance=getattr(config, "fusion_pca_variance", 0.95),
                 n_seeds=getattr(config, "ablation_n_seeds", 20),
             )
-            print(f"\n[train] Ablation Results:")
+            print("\n[train] Ablation Results:")
             print(ablation_df.to_string(index=False))
             ablation_df.to_csv(out / "ablation_results.csv", index=False)
             print(f"[train] Ablation results saved: {out / 'ablation_results.csv'}")
@@ -943,7 +943,7 @@ def run_training(
     
     # 11. Visualizations
     
-    print(f"\n[train] === Step 11: Visualizations ===")
+    print("\n[train] === Step 11: Visualizations ===")
 
     # 11e. Confusion matrix (cluster vs expert group)
     try:
@@ -986,7 +986,7 @@ def run_training(
     
     # 12. Final Summary
     
-    print(f"\n[train] === Training Complete ===")
+    print("\n[train] === Training Complete ===")
     print(f"  Samples             : {N}")
     print(f"  CNN features        : {D_cnn}")
     print(f"  Seg features        : {D_seg}")

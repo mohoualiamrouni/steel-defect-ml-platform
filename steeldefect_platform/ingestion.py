@@ -185,7 +185,6 @@ def upsert_severity(spark, severity_df, obt_table: str = OBT_TABLE) -> int:
     *severity_df* is a Spark DataFrame with columns
     ``segmentation_id, severity[, severity_lo, severity_hi]``.
     """
-    from delta.tables import DeltaTable
 
     severity_df.createOrReplaceTempView("_sev_updates")
     cols = set(severity_df.columns)

@@ -25,7 +25,6 @@ Usage:
 from __future__ import annotations
 
 import os
-from typing import List, Optional
 
 import matplotlib
 import matplotlib.pyplot as plt

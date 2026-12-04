@@ -364,8 +364,7 @@ def plot_cluster_heatmaps(
                 # Show a downsampled version for speed (max 100 x 200 display)
                 display = profile[::max(1, profile.shape[0]//100),
                                   ::max(1, profile.shape[1]//200)]
-                im = ax.imshow(display, aspect="auto", cmap="RdBu_r",
-                               vmin=vmin, vmax=vmax)
+                ax.imshow(display, aspect="auto", cmap="RdBu_r", vmin=vmin, vmax=vmax)
                 ax.set_xticks([])
                 ax.set_yticks([])
                 if col == 0:

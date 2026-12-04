@@ -30,11 +30,14 @@ import argparse
 import json
 import os
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import joblib
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:
+    from datamining.config import DataminingConfig
 
 
 def summarize_h3(results_df: pd.DataFrame, n_boot: int = 2000,
@@ -387,7 +390,6 @@ def run_pipeline(
     print("[pipeline] Running cutting optimisation per coil ...")
     from datamining.quality.quality_profile import (
         build_quality_heatmap,
-        assign_quality_grades,
     )
     from datamining.quality.change_points import detect_length_change_points
     from datamining.cutting.constraints import CuttingConstraints

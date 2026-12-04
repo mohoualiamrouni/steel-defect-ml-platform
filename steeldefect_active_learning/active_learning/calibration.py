@@ -41,9 +41,12 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, Union
 
 import numpy as np
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -491,7 +494,7 @@ class OnlineCalibrationTracker:
     def latest_scaler(self) -> Optional[TemperatureScaler]:
         return self._scalers[-1] if self._scalers else None
 
-    def to_dataframe(self) -> "pd.DataFrame":  # noqa: F821
+    def to_dataframe(self) -> "pd.DataFrame":
         """Return the cycle history as a pandas DataFrame for plotting."""
         import pandas as pd
         return pd.DataFrame(self.history_)

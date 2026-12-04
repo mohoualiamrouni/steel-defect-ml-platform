@@ -31,7 +31,8 @@ jobs:
           # several GB of CUDA libraries.
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
-          pip install pytest
+          # pyflakes: tests/test_static_checks.py runs it on every tracked module.
+          pip install pytest pyflakes
 
       - name: Record the resolved versions
         run: pip freeze

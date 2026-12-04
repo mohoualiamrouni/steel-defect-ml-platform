@@ -120,10 +120,10 @@ def run_online_assignment(
     if checkpoint_path is None:
         checkpoint_path = f"{_dbfs_root}/checkpoints/assignment"
 
-    global spark  # noqa: F821 — injected by Databricks
+    # spark is injected by the Databricks runtime
 
     from pyspark.sql.types import (
-        BooleanType, DoubleType, StringType, StructField, StructType, TimestampType,
+        BooleanType, DoubleType, StringType, StructField, StructType,
     )
 
     assignment_schema = StructType([
