@@ -44,7 +44,7 @@ def annotations(monkeypatch):
 
 
 def test_not_met_comes_from_the_table(tmp_path, annotations):
-    _write_ablation(tmp_path, 0.8756, 0.8821, (-0.0141, 0.0187))
+    _write_ablation(tmp_path, 0.8756, 0.8821, (-0.0141, 0.0188))
     figures.defect_figures(base=str(tmp_path), data_label="NEU-DET")
     assert (tmp_path / "plots" / "h2_ablation.png").exists()
     assert any(t.endswith("H2 not met") for t in annotations)

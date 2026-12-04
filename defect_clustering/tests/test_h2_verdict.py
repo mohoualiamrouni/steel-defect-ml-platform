@@ -37,7 +37,7 @@ def test_passes_when_the_gain_is_large_and_its_ci_excludes_zero():
 
 def test_fails_on_the_neu_det_numbers():
     # 20 seeds, 1,000 refitted resamples: the gain is below 0.03 and its interval holds 0.
-    v = h2_verdict(_table(0.8756, 0.8821, -0.0141, 0.0187))
+    v = h2_verdict(_table(0.8756, 0.8821, -0.0141, 0.0188))
     assert not v["ci_low_above_zero"] and not v["gain_ok"] and not v["passed"]
 
 

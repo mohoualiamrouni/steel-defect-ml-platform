@@ -39,7 +39,8 @@ def test_each_score_is_a_mean_over_the_seeds():
 
 def test_the_interval_is_the_basic_interval_of_the_refitted_resamples():
     # The resamples recomputed by hand: the same draws of images and seeds, both
-    # clusterings fitted again on each, then 2 * gain minus the upper and lower quantiles.
+    # clusterings fitted again on each, then 2 * gain minus the upper and lower quantiles,
+    # taken at the (B + 1) p-th of the B gains.
     y, reps = _data(2, n=60)
     n_boot, seed = 40, 9
     table = compare_representations(y, reps, 3, baseline="a", n_seeds=2, n_bootstrap=n_boot,
@@ -53,7 +54,8 @@ def test_the_interval_is_the_basic_interval_of_the_refitted_resamples():
         gains.append(normalized_mutual_info_score(y[idx], _kmeans(reps["b"][idx], s))
                      - normalized_mutual_info_score(y[idx], _kmeans(reps["a"][idx], s)))
     gain = table.loc["b", "delta_nmi"]
-    q_low, q_high = np.quantile(gains, [0.025, 0.975])
+    # The (B + 1) p-th gains: the default interpolation would sit one gain inside.
+    q_low, q_high = np.quantile(gains, [0.025, 0.975], method="weibull")
     assert table.loc["b", "delta_ci_low"] == pytest.approx(2 * gain - q_high, abs=1e-12)
     assert table.loc["b", "delta_ci_high"] == pytest.approx(2 * gain - q_low, abs=1e-12)
 

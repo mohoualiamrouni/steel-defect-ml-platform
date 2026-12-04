@@ -624,7 +624,11 @@ def compare_representations(
             for j, name in enumerate(compare):
                 pred = _kmeans_labels(data[name][idx], k, seed)
                 gains[b, j] = normalized_mutual_info_score(y_b, pred) - base_nmi
-        q_low, q_high = np.quantile(gains, [alpha / 2.0, 1.0 - alpha / 2.0], axis=0)
+        # The quantiles at the (B + 1) p-th of the B gains ("weibull"), as Davison and
+        # Hinkley (1997, ch. 5) take them. np.quantile's default puts them about one gain
+        # inside: at B = 100, 3.4% instead of 2.5% in each tail, a 93% interval.
+        q_low, q_high = np.quantile(gains, [alpha / 2.0, 1.0 - alpha / 2.0], axis=0,
+                                    method="weibull")
         for j, name in enumerate(compare):
             i = names.index(name)
             delta = table.loc[i, "delta_nmi"]

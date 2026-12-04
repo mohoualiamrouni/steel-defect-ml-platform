@@ -20,7 +20,7 @@
     "delta_nmi": 0.0065,
     "delta_ci": [
       -0.0141,
-      0.0187
+      0.0188
     ],
     "fusion_ari": 0.8645,
     "H2_pass": false

@@ -51,7 +51,7 @@ results are reported as measured:
 
 - **P2, feature fusion**: averaged over 20 k-means seeds, fusing morphology features
   with the CNN embedding gives an NMI of 0.8821, against 0.8756 for the CNN embedding
-  alone: a gain of +0.0065, with a 95% bootstrap interval from -0.0141 to +0.0187
+  alone: a gain of +0.0065, with a 95% bootstrap interval from -0.0141 to +0.0188
   (1,000 resamples of the images, both clusterings fitted again on each). H2 requires
   the gain to reach 0.03 and the interval to lie above 0, so H2 is not met. The numbers
   given before (0.8836 against 0.8765) came from a single seed, the best of the 20 for
