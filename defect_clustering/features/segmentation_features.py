@@ -31,7 +31,7 @@ from typing import List, Optional
 
 import numpy as np
 from skimage.feature import graycomatrix, graycoprops
-from skimage.measure import label, moments_hu, regionprops
+from skimage.measure import label, regionprops
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -209,7 +209,10 @@ def _region_to_vector(
     )
 
     # -- Hu moments (7) -----------------------------------------------------
-    hu_raw = moments_hu(region.moments_central)
+    # From the normalised central moments, as Hu (1962) defines them: invariant to
+    # translation, scale and rotation. They were computed from the raw central
+    # moments, which grow with the region's size, so they repeated its area.
+    hu_raw = region.moments_hu
     hu_feats = _log_transform_hu(hu_raw)
 
     # -- GLCM texture (6) ---------------------------------------------------
@@ -278,7 +281,8 @@ def extract_region_features(
     Notes
     -----
     Shape features follow scikit-image ``regionprops`` conventions.  Hu
-    moments are computed from ``moments_central`` and log-transformed for
+    moments are computed from the normalised central moments (invariant to
+    translation, scale and rotation) and log-transformed for
     numerical stability [1]_.  GLCM features are averaged over four
     orientations at distance 1 following Haralick et al. [2]_.
     """

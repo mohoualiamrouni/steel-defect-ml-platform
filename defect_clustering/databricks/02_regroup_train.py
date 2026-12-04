@@ -75,8 +75,10 @@ def main(spark, run_id: str, target_k: int = 28, random_state: int = 42) -> dict
     labels = KMeans(n_clusters=target_k, n_init=10,
                     random_state=random_state).fit_predict(fused)
 
+    # The job stores the CNN-only and fusion NMIs, not the H2 verdict: no interval
+    # (each resample would fit two k-means models again), and 5 seeds to steady the NMIs.
     ablation = run_ablation(cnn, seg, meta["expert_group"].values, k=target_k,
-                            random_state=random_state)
+                            random_state=random_state, n_seeds=5, n_bootstrap=0)
     proposal = propose_regrouping(labels, meta, expert_group_col="expert_group")
     write_proposal(proposal, os.environ.get("STEELDEFECT_OUTPUT_DIR", "defect_clustering/outputs"))
 

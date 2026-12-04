@@ -145,6 +145,9 @@ def run_training(
             config.gap_n_references = 10
         if config.deep_dpm_epochs > 80:
             config.deep_dpm_epochs = 80
+        # Each bootstrap resample of the H2 ablation fits two k-means models again.
+        config.ablation_n_seeds = min(config.ablation_n_seeds, 5)
+        config.ablation_n_bootstrap = min(config.ablation_n_bootstrap, 100)
 
     # ── Output directories ────────────────────────────────────────────────
     out = Path(config.output_dir)
@@ -787,8 +790,9 @@ def run_training(
                 labels_expert=expert_labels_arr,
                 k=k,
                 random_state=config.random_state,
-                n_bootstrap=getattr(config, "ablation_n_bootstrap", 100),
+                n_bootstrap=getattr(config, "ablation_n_bootstrap", 1000),
                 fusion_pca_variance=getattr(config, "fusion_pca_variance", 0.95),
+                n_seeds=getattr(config, "ablation_n_seeds", 20),
             )
             print(f"\n[train] Ablation Results:")
             print(ablation_df.to_string(index=False))

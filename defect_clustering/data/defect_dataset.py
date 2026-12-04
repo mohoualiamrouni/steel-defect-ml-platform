@@ -155,11 +155,11 @@ def _extract_seg_features_from_mask(
         feats.append(4.0 * np.pi * region.area / (perimeter ** 2))  # circularity
         feats.append(float(region.solidity))                    # solidity
         feats.append(float(region.eccentricity))                # eccentricity
-        feats.append(float(region.major_axis_length) / max(h, w))  # major_axis_length
-        feats.append(float(region.minor_axis_length) / max(h, w))  # minor_axis_length
+        feats.append(float(region.axis_major_length) / max(h, w))  # major_axis_length
+        feats.append(float(region.axis_minor_length) / max(h, w))  # minor_axis_length
         feats.append(float(region.orientation))                 # orientation
         feats.append(float(region.extent))                      # extent
-        feats.append(float(region.equivalent_diameter) / max(h, w))  # equivalent_diameter
+        feats.append(float(region.equivalent_diameter_area) / max(h, w))  # equivalent_diameter
 
         # Intensity stats (mask-only — treat mask as intensity) ------------
         component_mask = (labelled == region.label).astype(np.float32)
@@ -168,8 +168,11 @@ def _extract_seg_features_from_mask(
         feats.append(float(component_mask.max()))               # max_intensity
         feats.append(float(component_mask.min()))               # min_intensity
 
-        # Hu moments -------------------------------------------------------
-        hu = measure.moments_hu(measure.moments_central(component_mask))
+        # Hu moments, from the normalised central moments: invariant to translation,
+        # scale and rotation. The raw central moments grow with the region's size, and
+        # float32 moments of the whole image left rounding noise where a symmetric
+        # shape has exact zeros, which the log below turned into values near 13 to 27.
+        hu = region.moments_hu
         # Log-transform for numerical stability.
         hu_log = -np.sign(hu) * np.log10(np.abs(hu) + 1e-30)
         for i in range(7):
@@ -195,13 +198,13 @@ def _extract_seg_features_from_mask(
         feats.append(float(largest_area) / total_pixels)        # largest_component_area_frac
 
         # Additional shape descriptors --------------------------------------
-        feats.append(float(region.area) / max(float(region.convex_area), 1))  # convex_area (ratio)
+        feats.append(float(region.area) / max(float(region.area_convex), 1))  # convex_area (ratio)
         convex_perim = perimeter  # approximate
         feats.append(float(convex_perim))                       # convex_perimeter
         feats.append(float(region.area) / max(bbox_h * bbox_w, 1))  # rectangularity
         feats.append(float(region.area) / (perimeter ** 2 + 1e-8))  # compactness
-        feats.append(float(region.major_axis_length) / max(region.minor_axis_length, 1e-8))  # elongation
-        feats.append(perimeter / max(float(region.equivalent_diameter) * np.pi, 1e-8))  # roughness
+        feats.append(float(region.axis_major_length) / max(region.axis_minor_length, 1e-8))  # elongation
+        feats.append(perimeter / max(float(region.equivalent_diameter_area) * np.pi, 1e-8))  # roughness
 
         # Skeleton features -------------------------------------------------
         try:
@@ -237,7 +240,7 @@ def _extract_seg_features_from_mask(
 
         # Filled area ratio: area / filled_area (convex-hull fill)
         feats.append(
-            float(region.area) / max(float(region.filled_area), 1.0)
+            float(region.area) / max(float(region.area_filled), 1.0)
         )
 
         component_features.append(np.array(feats, dtype=np.float32))

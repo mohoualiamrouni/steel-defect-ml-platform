@@ -30,25 +30,14 @@ from steeldefect_ssl import SOURCE_NEU, SOURCE_SYNTHETIC, __version__
 from steeldefect_ssl.config import SSLPipelineConfig, apply_fast_mode, load_config, to_dict
 
 
-# ─────────────────────────────────────────────────────────────── reused (defensive)
-try:
-    from defect_clustering.analysis.group_analysis import (
-        _bootstrap_nmi_ci, compute_group_metrics,
-    )
-except Exception:  # pragma: no cover
-    from sklearn.metrics import (adjusted_rand_score as _ari,
-                                 normalized_mutual_info_score as _nmi)
-
-    def compute_group_metrics(lp, le):
-        return {"nmi": float(_nmi(le, lp)), "ari": float(_ari(le, lp))}
-
-    def _bootstrap_nmi_ci(le, lp, n_bootstrap=100, random_state=42):
-        from sklearn.metrics import normalized_mutual_info_score as nmi
-        rng = np.random.default_rng(random_state)
-        le, lp = np.asarray(le), np.asarray(lp)
-        vals = [nmi(le[idx], lp[idx]) for idx in
-                (rng.integers(0, len(le), len(le)) for _ in range(n_bootstrap))]
-        return float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))
+# ─────────────────────────────────────────────────────────────── reused from P2
+# The clustering comparison is P2's, so that P2 and P4 test their NMI gains the same
+# way. A fallback used to stand in for it when the import failed, with a percentile
+# interval of one NMI, the clustering fixed, instead of an interval of the gain with the
+# clusterings fitted again: the import must work.
+from defect_clustering.analysis.group_analysis import (
+    compare_representations, compute_group_metrics,
+)
 
 
 def _detect_outliers(X, labels, contamination, random_state):
@@ -199,18 +188,26 @@ def run_pipeline(cfg: SSLPipelineConfig) -> Dict:
         os.path.join(out, "probe_results.csv"), index=False)
     metrics["probe_results"] = probe_results
 
-    # clustering uplift (KMeans on eval features -> NMI/ARI vs true classes)
-    from sklearn.cluster import KMeans
-    uplift_rows: List[Dict] = []
-    for rep, Xe in (("ssl", X_eval), ("raw_pixel_pca", Xp_eval), ("random_init", Xr_eval)):
-        lbl = KMeans(n_clusters=K, n_init=10, random_state=cfg.runtime.seed).fit_predict(Xe)
-        gm = compute_group_metrics(lbl, y_eval)
-        lo, hi = _bootstrap_nmi_ci(y_eval, lbl, n_bootstrap=cfg.eval.bootstrap_n,
-                                   random_state=cfg.runtime.seed)
-        uplift_rows.append({"repr": rep, "nmi": gm["nmi"], "nmi_ci_low": lo,
-                            "nmi_ci_high": hi, "ari": gm["ari"]})
-        _ok(f"cluster {rep:18s} NMI={gm['nmi']:.3f} [{lo:.3f},{hi:.3f}]  ARI={gm['ari']:.3f}")
-    pd.DataFrame(uplift_rows).to_csv(os.path.join(out, "clustering_uplift.csv"), index=False)
+    # clustering uplift: KMeans on the eval features, NMI/ARI against the true classes,
+    # and the gain of each representation over raw-pixel PCA with its bootstrap interval
+    # (P2's protocol: means over n_seeds k-means seeds; the interval resamples the
+    # images and fits every clustering again, with one seed per resample)
+    uplift = compare_representations(
+        y_eval, {"ssl": X_eval, "raw_pixel_pca": Xp_eval, "random_init": Xr_eval}, K,
+        baseline="raw_pixel_pca", n_seeds=cfg.eval.n_seeds, n_bootstrap=cfg.eval.bootstrap_n,
+        random_state=cfg.runtime.seed,
+    ).rename(columns={"representation": "repr", "delta_nmi": "delta_nmi_vs_pca"})
+    uplift.to_csv(os.path.join(out, "clustering_uplift.csv"), index=False)
+    # NaN (the baseline has no interval) -> None, so that the metrics file stays valid JSON
+    uplift_rows: List[Dict] = [
+        {key: (None if isinstance(val, float) and np.isnan(val) else val) for key, val in row.items()}
+        for row in uplift.to_dict(orient="records")]
+    for r in uplift_rows:
+        gain = ("" if r["delta_ci_low"] is None else
+                f"  gain vs PCA {r['delta_nmi_vs_pca']:+.3f} "
+                f"[{r['delta_ci_low']:+.3f},{r['delta_ci_high']:+.3f}]")
+        _ok(f"cluster {r['repr']:18s} NMI={r['nmi']:.3f} (seeds {r['nmi_seed_min']:.3f}-"
+            f"{r['nmi_seed_max']:.3f})  ARI={r['ari']:.3f}{gain}")
     metrics["clustering_uplift"] = uplift_rows
 
     # ---- Stage 3: open-set (H4-B) --------------------------------------------
@@ -384,11 +381,14 @@ def _h4_verdict(metrics: Dict) -> Dict:
     osr = {r["scorer"]: r for r in metrics.get("openset_results", [])}
     cfg_scorer = metrics["config"]["openset"]["scorer"]
     v: Dict = {}
-    # H4-A
+    # H4-A: the NMI gain of ssl over raw-pixel PCA reaches 0.05 and the lower bound of its
+    # bootstrap interval is above 0. No interval (bootstrap_n = 0) fails the rule.
     if "ssl" in up and "raw_pixel_pca" in up:
+        ssl_low = up["ssl"].get("delta_ci_low")
+        ssl_gain = up["ssl"].get("delta_nmi_vs_pca")
         v["H4A_clustering_uplift"] = bool(
-            up["ssl"]["nmi_ci_low"] > up["raw_pixel_pca"]["nmi"]
-            and (up["ssl"]["nmi"] - up["raw_pixel_pca"]["nmi"]) >= 0.05)
+            ssl_low is not None and ssl_gain is not None
+            and ssl_low > 0 and ssl_gain >= 0.05)
     if "ssl" in pr and "random_init" in pr and "raw_pixel_pca" in pr:
         v["H4A_probe_beats_baselines"] = bool(
             pr["ssl"]["linear_probe_acc"] > pr["random_init"]["linear_probe_acc"]

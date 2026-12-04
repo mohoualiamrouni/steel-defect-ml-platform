@@ -13,14 +13,16 @@
     "source_version": "neu-det-v1",
     "n_samples": 1800,
     "n_clusters": 6,
-    "cnn_only_nmi": 0.8765,
-    "fusion_nmi": 0.8836,
-    "fusion_nmi_ci": [
-      0.8714,
-      0.8994
+    "n_seeds": 20,
+    "n_bootstrap": 1000,
+    "cnn_only_nmi": 0.8756,
+    "fusion_nmi": 0.8821,
+    "delta_nmi": 0.0065,
+    "delta_ci": [
+      -0.0141,
+      0.0188
     ],
-    "delta_nmi": 0.0071,
-    "fusion_ari": 0.8677,
+    "fusion_ari": 0.8645,
     "H2_pass": false
   },
   "P1_H1": {

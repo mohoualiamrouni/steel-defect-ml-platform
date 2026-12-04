@@ -49,12 +49,17 @@ solidity and extent over an image's components equal 1, the value of tiny specks
 more than 97% of the images. Neither hypothesis is confirmed on this dataset, and both
 results are reported as measured:
 
-- **P2, feature fusion**: fusing morphology features with the CNN embedding gives an
-  NMI of 0.8836 (95% bootstrap CI 0.8714 to 0.8994, 100 resamples), against 0.8765 for
-  the CNN embedding alone. H2 requires the lower bound of that interval to exceed the
-  CNN-only NMI and the gain to reach 0.03: the lower bound is below 0.8765 and the gain
-  is +0.0071, so H2 is not met. Before a masking bug was fixed, each mask counted as a
-  single region and the fusion reached 0.8776 (+0.0011).
+- **P2, feature fusion**: averaged over 20 k-means seeds, fusing morphology features
+  with the CNN embedding gives an NMI of 0.8821, against 0.8756 for the CNN embedding
+  alone: a gain of +0.0065, with a 95% bootstrap interval from -0.0141 to +0.0188
+  (1,000 resamples of the images, both clusterings fitted again on each). H2 requires
+  the gain to reach 0.03 and the interval to lie above 0, so H2 is not met. The numbers
+  given before (0.8836 against 0.8765) came from a single seed, the best of the 20 for
+  the CNN embedding, and their interval kept the clustering fixed, which leaves out
+  most of the variation of the gain. Correcting the Hu moments, which repeated each
+  region's size, moved the gain from +0.0078 to +0.0065. Before a masking bug was
+  fixed, each mask counted as a single region and the fusion reached 0.8776 (+0.0011,
+  one seed).
 - **P1, active learning**: with 100 labels, random sampling reaches a mean macro-F1 of
   0.9396 against 0.9034 for TypiClust (5 seeds), so active learning saves no labels at
   that budget (savings ratio 1.0). Over the whole curve, TypiClust's mean is above
