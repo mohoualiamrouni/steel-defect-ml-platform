@@ -36,10 +36,7 @@ Usage in Databricks:
 # For local testing, mock PySpark with pandas equivalents (see bottom of file).
 # ---------------------------------------------------------------------------
 
-import io
-import struct
 from datetime import datetime
-from typing import Iterator
 
 import numpy as np
 import pandas as pd
@@ -90,7 +87,6 @@ def extract_features_pandas_udf(
     Returns a DataFrame with coil metadata + 1105 feature columns.
     """
     import sys
-    from pathlib import Path
     # Databricks: add the repo root to sys.path
     import os
     repo_root = os.environ.get("STEELDEFECT_WORKSPACE_ROOT", "/Workspace/Repos/steel-defect-ml-platform")
@@ -144,8 +140,7 @@ def run_feature_extraction(
 
     Designed to run inside a Databricks notebook or job.
     """
-    # spark is injected by Databricks runtime
-    global spark  # noqa: F821
+    # spark is injected by the Databricks runtime
 
     print(f"[feature_extraction] Reading: {input_table}")
     raw_df = spark.table(input_table)                          # noqa: F821
@@ -228,7 +223,7 @@ def _local_test() -> None:
     names = feature_names()
 
     print(f"Feature vector shape: {feats.shape}")
-    print(f"First 10 features:")
+    print("First 10 features:")
     for n, v in list(zip(names, feats))[:10]:
         print(f"  {n:40s}: {v:.4f}")
 

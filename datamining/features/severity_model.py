@@ -10,7 +10,7 @@ from __future__ import annotations
 import inspect
 import warnings
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import joblib
 import matplotlib.pyplot as plt
@@ -21,6 +21,9 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import (
     GroupKFold, GroupShuffleSplit, cross_val_score, train_test_split,
 )
+
+if TYPE_CHECKING:
+    import optuna
 
 
 def _apply_smote(

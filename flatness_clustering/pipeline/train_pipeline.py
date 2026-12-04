@@ -32,13 +32,12 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 
 def run_training(
     data_dir: str = "flatness_clustering/data/synthetic_profiles",
     output_dir: str = "flatness_clustering/outputs",
-    n_clusters: int = 5,
+    n_clusters: int = 14,
     method: str = "kmeans",
     random_state: int = 42,
     rocket_variant: str = "rocket",
@@ -48,8 +47,10 @@ def run_training(
     Args:
         data_dir:       Directory with NPZ coil profiles and metadata.csv.
         output_dir:     Directory for saving artifacts and plots.
-        n_clusters:     Number of clusters for KMeans.
-        method:         'kmeans' or 'hdbscan'.
+        n_clusters:     Number of clusters (default 14, the number of synthetic pattern
+            classes and the command line's default; it was 5 here).
+        method:         One of CoilClusterer's methods: kmeans, hdbscan, gmm, spectral,
+            agglomerative, minibatch_kmeans.
         random_state:   Random seed.
         rocket_variant: 'rocket' (default, original Dempster 2020 random kernels)
             or 'minirocket' (Dempster 2020 deterministic 84-kernel variant).
@@ -239,9 +240,10 @@ def run_training(
     db_score  = compute_davies_bouldin(features_scaled, labels)
     ch_score  = compute_calinski_harabasz(features_scaled, labels)
 
-    # Bootstrap CI for silhouette (McInnes 2018 style)
+    # 95% CI of the silhouette: delete-d jackknife over random 80% subsets
     sil_bootstrap = bootstrap_silhouette(features_scaled, labels, n_bootstrap=100,
-                                         sample_frac=0.8, random_state=random_state)
+                                         sample_frac=0.8, random_state=random_state,
+                                         estimate=sil_score)
 
     # --- Optional: Consensus clustering comparison ---
     if method != "consensus":
@@ -263,17 +265,17 @@ def run_training(
             print(f"[train] Consensus clustering skipped: {_e}")
             traceback.print_exc()
 
-    print(f"\n[train] Cluster Quality Metrics (Saas et al. 2017):")
+    print("\n[train] Cluster Quality Metrics (Saas et al. 2017):")
     print(f"  {'Metric':<28}  {'Value':>10}  {'Direction'}")
     print(f"  {'-'*52}")
     print(f"  {'Silhouette Score':<28}  {sil_score:>10.4f}  higher is better")
-    print(f"  {'  Bootstrap 95% CI':<28}  [{sil_bootstrap['ci_low']:.4f}, "
-          f"{sil_bootstrap['ci_high']:.4f}]  (n=100 resamples)")
+    print(f"  {'  95% CI (jackknife)':<28}  [{sil_bootstrap['ci_low']:.4f}, "
+          f"{sil_bootstrap['ci_high']:.4f}]  ({sil_bootstrap['n_subsets']} subsets of 80%)")
     print(f"  {'Davies-Bouldin Index':<28}  {db_score:>10.4f}  lower is better")
     print(f"  {'Calinski-Harabász Score':<28}  {ch_score:>10.1f}  higher is better")
 
     # ── Quality Assessment ──────────────────────────────────────────────
-    print(f"\n[train] === Quality Assessment ===")
+    print("\n[train] === Quality Assessment ===")
     # Silhouette interpretation
     if sil_score < 0.20:
         print(f"  [WARN] Silhouette = {sil_score:.3f} (poor, < 0.20): "
@@ -321,7 +323,7 @@ def run_training(
         gt_labels = metadata["class_id"].values
         nmi_score = float(normalized_mutual_info_score(gt_labels, labels))
         ari_score = float(adjusted_rand_score(gt_labels, labels))
-        print(f"[train] Ground truth comparison:")
+        print("[train] Ground truth comparison:")
         print(f"  NMI  = {nmi_score:.4f}  "
               f"({'good' if nmi_score >= 0.8 else 'moderate' if nmi_score >= 0.6 else 'poor'})")
         print(f"  ARI  = {ari_score:.4f}  "
@@ -519,7 +521,7 @@ def run_training(
     # ------------------------------------------------------------------
     # Final summary
     # ------------------------------------------------------------------
-    print(f"\n[train] === Training Complete ===")
+    print("\n[train] === Training Complete ===")
     print(f"  Coils               : {N}")
     print(f"  Features            : {features.shape[1]}  (ROCKET Group E — 500 kernels)")
     print(f"  Clusters            : {n_clusters}")
@@ -544,7 +546,7 @@ def run_training(
 # CLI
 # ---------------------------------------------------------------------------
 
-def _parse() -> argparse.Namespace:
+def _parse(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Train flatness clustering model")
     p.add_argument("--data_dir",   default="flatness_clustering/data/synthetic_profiles")
     p.add_argument("--output_dir", default="flatness_clustering/outputs")
@@ -552,11 +554,15 @@ def _parse() -> argparse.Namespace:
     p.add_argument("--method",     default="kmeans",
                    choices=["kmeans", "hdbscan", "gmm", "spectral", "agglomerative", "minibatch_kmeans"])
     p.add_argument("--seed",       type=int, default=42)
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
-if __name__ == "__main__":
-    args = _parse()
+def main(argv=None) -> None:
+    """The command line. It writes its figures to files and shows none, so it draws with
+    Agg: no window, no display. ``run_training`` leaves the backend to its caller."""
+    import matplotlib
+    matplotlib.use("Agg")
+    args = _parse(argv)
     run_training(
         data_dir=args.data_dir,
         output_dir=args.output_dir,
@@ -564,3 +570,7 @@ if __name__ == "__main__":
         method=args.method,
         random_state=args.seed,
     )
+
+
+if __name__ == "__main__":
+    main()

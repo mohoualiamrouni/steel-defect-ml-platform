@@ -12,7 +12,8 @@
 # MAGIC %pip install -q mlflow scikit-learn
 
 # COMMAND ----------
-import numpy as np, pandas as pd, datetime as dt
+import numpy as np
+import datetime as dt
 from pyspark.sql.types import (ArrayType, BooleanType, DateType, DoubleType,
                                FloatType, IntegerType, StringType, StructField,
                                StructType, TimestampType)

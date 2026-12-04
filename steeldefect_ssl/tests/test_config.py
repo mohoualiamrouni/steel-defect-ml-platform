@@ -33,7 +33,7 @@ def test_validation_catches_bad_values():
 
 def test_fast_mode_shrinks_workload():
     cfg = SSLPipelineConfig()
-    big_epochs, big_pool = cfg.ssl.epochs, cfg.data.n_total_unlabeled
+    big_pool = cfg.data.n_total_unlabeled
     apply_fast_mode(cfg)
     assert cfg.ssl.epochs <= 5
     assert cfg.data.n_total_unlabeled <= big_pool

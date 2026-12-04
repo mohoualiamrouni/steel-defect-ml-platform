@@ -48,7 +48,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, List
 
 import numpy as np
 import pandas as pd
@@ -519,7 +519,7 @@ def generate_flatness_dataset(
     length: int = 2000,
     seed: int = 42,
 ) -> pd.DataFrame:
-    """Generate synthetic flatness profiles for all 10 pattern classes.
+    """Generate synthetic flatness profiles for every pattern class in CLASS_NAMES.
 
     Args:
         output_dir:   Root directory.  Class subdirectories are created inside.

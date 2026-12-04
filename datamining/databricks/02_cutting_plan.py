@@ -37,7 +37,6 @@ def _obt_to_cutting_df(pdf, severity_col: str = "severity"):
 def _plan_to_rows(plan, coil_id, plan_id, model_uri):
     """Convert a CuttingPlan into (plan_row, [piece_rows]) for Delta."""
     fr = plan.grade_area_fractions()
-    total_area = sum(plan.area_by_grade.values()) or 1.0
     plan_row = {
         "plan_id": plan_id, "coil_id": coil_id, "n_pieces": plan.n_pieces,
         "total_value": float(plan.total_value),
@@ -71,7 +70,6 @@ def main(spark, since: str = "2026-01-01", solver: str = "guillotine_dp_v1",
     from datamining.config import DataminingConfig
     from datamining.cutting.constraints import CuttingConstraints
     from datamining.cutting.guillotine_optimizer import compute_cutting_plan
-    from datamining.quality.quality_profile import build_quality_heatmap
 
     cfg = DataminingConfig()
     constraints = CuttingConstraints(

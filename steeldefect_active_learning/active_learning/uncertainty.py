@@ -756,7 +756,6 @@ def compute_batchbald_scores(
 
     # Stack into (N, T, C)
     prob_tensor = torch.stack(all_probs, dim=0)  # (N, T, C)
-    T = prob_tensor.shape[1]
     C = prob_tensor.shape[2]
     eps = 1e-10
 

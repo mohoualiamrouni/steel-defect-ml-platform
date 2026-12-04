@@ -96,7 +96,7 @@ def run_pipeline(cfg: SSLPipelineConfig) -> Dict:
         build_pools, known_classes, load_real_pools, real_known_classes,
     )
     from steeldefect_ssl.models.encoder import build_encoder
-    from steeldefect_ssl.ssl.trainer import EncoderBundle, train_encoder
+    from steeldefect_ssl.ssl.trainer import train_encoder
 
     _banner(f"steeldefect_ssl (P4) v{__version__}  ·  mode={'FAST/smoke' if cfg.runtime.fast_mode else 'FULL'}  ·  method={cfg.ssl.method}")
     _real = cfg.data.source == "real"
@@ -413,6 +413,10 @@ def _h4_verdict(metrics: Dict) -> Dict:
 
 # ─────────────────────────────────────────────────────────────── CLI
 def main(argv=None) -> int:
+    """The command line. It writes its figures to files and shows none, so it draws with
+    Agg: no window, no display. ``run_pipeline`` leaves the backend to its caller."""
+    import matplotlib
+    matplotlib.use("Agg")
     ap = argparse.ArgumentParser(description="steeldefect_ssl (P4) — CPU self-supervised pipeline")
     ap.add_argument("--config", default=os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "pipeline_config.yaml"))

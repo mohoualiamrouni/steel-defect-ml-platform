@@ -32,7 +32,7 @@ import os
 import sys
 import tempfile
 import time
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import numpy as np
 
@@ -156,7 +156,7 @@ def _merge_insert(store: Dict, rows: List[Dict]) -> int:
 def demo_idempotency() -> Dict:
     rows, _ = _make_batch(1000, 0.0, seed=2)            # 1000 unique, all valid
     store: Dict = {}
-    first = _merge_insert(store, rows)
+    _merge_insert(store, rows)
     second = _merge_insert(store, rows)                 # re-run the SAME batch
     append_total = len(rows) * 2                        # what a naive append yields
     return {"batch_rows": len(rows), "after_first_ingest": len(store),

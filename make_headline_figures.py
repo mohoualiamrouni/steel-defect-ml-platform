@@ -19,8 +19,6 @@ import json
 import os
 import textwrap
 
-import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -335,7 +333,10 @@ def datamining_figures():
     _save(fig, os.path.join(plots, "yield_distribution.png"))
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Writes the figures to files and shows none, so it draws with Agg."""
+    import matplotlib
+    matplotlib.use("Agg")
     al_ab_figures()
     defect_figures()
     neu = os.path.join(ROOT, "defect_clustering", "outputs_neu")
@@ -343,3 +344,7 @@ if __name__ == "__main__":
         defect_figures(base=neu, data_label="NEU-DET")
     datamining_figures()
     print("\nDone. Headline figures written to each <pipeline>/outputs/plots/.")
+
+
+if __name__ == "__main__":
+    main()

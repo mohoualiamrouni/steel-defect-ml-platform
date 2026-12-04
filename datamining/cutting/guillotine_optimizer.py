@@ -324,9 +324,6 @@ def compute_cutting_plan(
     CuttingPlan
         Optimised plan with pieces, cuts, value, and yield metrics.
     """
-    bin_length = coil_length / n_length_bins
-    bin_width = coil_width / n_width_bins
-
     # Stage 1: transversal cuts
     total_value, trans_cuts = _dp_transversal(
         defects_df, coil_length, coil_width, constraints,

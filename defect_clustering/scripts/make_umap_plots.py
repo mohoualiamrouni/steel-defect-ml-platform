@@ -5,12 +5,8 @@ to defect_clustering/outputs/figures/.
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -47,6 +43,9 @@ def pair_rows(n_rows: int, image_ids, df: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
+    """Writes the figures to files and shows none, so it draws with Agg."""
+    import matplotlib
+    matplotlib.use("Agg")
     data = np.load(FEAT, allow_pickle=True)
     X = data["X"] if "X" in data.files else data["features"]
     image_ids = data["image_ids"] if "image_ids" in data.files else None

@@ -17,7 +17,6 @@ Or from Python::
 
 from __future__ import annotations
 
-import os
 import pickle
 from pathlib import Path
 from typing import Any

@@ -180,7 +180,7 @@ def _run_pipeline_al(
     Outputs written to cfg.output.dir:
         pipeline_al_candidates.csv
         pipeline_al_beta_history.csv
-        pipeline_al_summary.json
+        pipeline_al_beta_history_summary.json
         plots/pipeline_al_beta_evolution.png
         reports/pipeline_al_report.pdf
     """
@@ -287,8 +287,6 @@ def _plot_candidate_uncertainty(
         selected_candidates: list of selected paths.
         output_path: Where to save the PNG.
     """
-    import matplotlib
-    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
     from scipy.stats import ks_2samp
@@ -347,8 +345,6 @@ def _plot_selection_diversity(
         selected_candidates: list of selected paths.
         output_path: Where to save the PNG.
     """
-    import matplotlib
-    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
 
@@ -492,7 +488,7 @@ def run_pipeline(cfg: PipelineConfig) -> None:
             val_loader = DataLoader(val_dataset, batch_size=cfg.data.batch_size,
                                     num_workers=cfg.data.num_workers, shuffle=False)
             import torch as _torch
-            all_logits, all_labels_list = [], []
+            all_logits = []
             model_a.eval()
             with _torch.no_grad():
                 for batch in val_loader:
@@ -524,7 +520,7 @@ def run_pipeline(cfg: PipelineConfig) -> None:
             _ok(f"Reliability diagram: {rel_diag_path}")
         else:
             _warn("Calibration enabled but val_labels_csv not found — skipping.")
-            _warn(f"  Set calibration.val_labels_csv in config to a CSV with 'path','label' columns.")
+            _warn("  Set calibration.val_labels_csv in config to a CSV with 'path','label' columns.")
 
     # ── 3. Active Learning ───────────────────────────────────────────
     _banner("ACTIVE LEARNING")
@@ -577,7 +573,6 @@ def run_pipeline(cfg: PipelineConfig) -> None:
         _info(f"  [{alt_method}] mean={sum(alt_arr)/len(alt_arr):.4f}  "
               f"max={max(alt_arr):.4f}")
         # Rank correlation between methods
-        import numpy as np
         from scipy.stats import spearmanr
         paths = list(uncertainty_scores.keys())
         r1 = [uncertainty_scores[p] for p in paths]
@@ -672,7 +667,6 @@ def run_pipeline(cfg: PipelineConfig) -> None:
         try:
             from steeldefect_active_learning.active_learning.anomaly import PatchCoreDetector
             from PIL import Image as _PILImage
-            import numpy as _np_anom
 
             # Collect normal-class images from the dataset
             _normal_images = []

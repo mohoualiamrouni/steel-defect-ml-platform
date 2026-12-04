@@ -30,21 +30,26 @@ import argparse
 import json
 import os
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import joblib
 import numpy as np
 import pandas as pd
 
+if TYPE_CHECKING:
+    from datamining.config import DataminingConfig
 
-def summarize_h3(results_df: pd.DataFrame, n_boot: int = 100,
+
+def summarize_h3(results_df: pd.DataFrame, n_boot: int = 2000,
                  random_state: int = 42) -> dict:
     """Test hypothesis H3 from the per-coil cutting results (area-weighted).
 
     H3a: mean grade-A area fraction ≥ 0.25.  H3b: mean scrap area fraction ≤ 0.05.
     Returns the means, 95% bootstrap CIs (resampling coils), per-coil
     satisfaction counts, and pass/fail — so the report tests H3 instead of
-    asserting it.
+    asserting it. The CI bounds are the (B + 1) p-th of the B resampled means
+    (Davison & Hinkley 1997, ch. 5); with np.percentile's default and the 100
+    resamples it used, each tail held 3.4% instead of 2.5%.
     """
     a = results_df.get("area_frac_A")
     s = results_df.get("area_frac_scrap")
@@ -58,8 +63,8 @@ def summarize_h3(results_df: pd.DataFrame, n_boot: int = 100,
     def _ci(x):
         if n < 2:
             return [float(x.mean()), float(x.mean())]
-        boot = [float(x[rng.integers(0, n, n)].mean()) for _ in range(n_boot)]
-        return [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))]
+        boot = x[rng.integers(0, n, size=(n_boot, n))].mean(axis=1)
+        return [float(v) for v in np.quantile(boot, [0.025, 0.975], method="weibull")]
 
     mean_a, mean_s = float(a.mean()), float(s.mean())
     return {
@@ -385,7 +390,6 @@ def run_pipeline(
     print("[pipeline] Running cutting optimisation per coil ...")
     from datamining.quality.quality_profile import (
         build_quality_heatmap,
-        assign_quality_grades,
     )
     from datamining.quality.change_points import detect_length_change_points
     from datamining.cutting.constraints import CuttingConstraints
@@ -552,7 +556,11 @@ def run_pipeline(
 # CLI entry point
 # ---------------------------------------------------------------------------
 
-if __name__ == "__main__":
+def main(argv=None) -> None:
+    """The command line. It writes its figures to files and shows none, so it draws with
+    Agg: no window, no display. ``run_pipeline`` leaves the backend to its caller."""
+    import matplotlib
+    matplotlib.use("Agg")
     parser = argparse.ArgumentParser(
         description="Datamining & cutting plan pipeline"
     )
@@ -565,7 +573,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", type=str, default="datamining/outputs")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     run_pipeline(
         n_coils=args.n_coils,
         changepoint_penalty=args.penalty,
@@ -575,3 +583,7 @@ if __name__ == "__main__":
         random_state=args.seed,
         output_dir=args.output_dir,
     )
+
+
+if __name__ == "__main__":
+    main()

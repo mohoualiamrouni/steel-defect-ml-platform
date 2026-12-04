@@ -48,9 +48,7 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.gridspec as gridspec
 from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 import pandas as pd
@@ -338,7 +336,6 @@ def _page_quality_metrics(pdf, features, labels, sil, db, ch, inertia_data, k):
         ax_sil.legend(fontsize=8)
 
         # DB bar per cluster
-        from sklearn.metrics import davies_bouldin_score
         ax_db.bar(["DB Index"], [db], color=_AMBER if db > 1.5 else _TEAL, width=0.4)
         ax_db.set_title(f"Davies-Bouldin\n{db:.4f}  (↓ better)", fontsize=9)
         ax_db.set_ylim(0, max(db * 1.5, 0.5))
@@ -826,7 +823,6 @@ def _page_metric_trends(pdf, inertia_data, chosen_k):
         ch_v   = entry.get("ch", 0)         if new_fmt else "—"
         chosen = "✓  ←" if k == chosen_k else ""
 
-        row_bg = _LIGHT if k == chosen_k else "white"
         vals = [str(k),
                 f"{inertia_v:.1f}",
                 f"{sil_v:.4f}" if isinstance(sil_v, float) else sil_v,

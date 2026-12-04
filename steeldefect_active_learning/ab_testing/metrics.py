@@ -392,7 +392,10 @@ def bootstrap_ci(
         "d_z":       mean(d) / sd(d), the standardised effect of the paired t-test.
     Methods (Efron 1987): "percentile", or "bca" (bias-corrected and accelerated). The
     BCa bias correction counts half the resamples equal to the estimate, as SciPy does;
-    its acceleration is the jackknife over the resampling units, from running sums.
+    its acceleration is the jackknife over the resampling units, from running sums. The
+    bounds are the (B + 1) p-th of the B resampled values (Davison & Hinkley 1997, ch. 5):
+    np.quantile's default puts them about one resample inside, 2.6% instead of 2.5% in
+    each tail at B = 1,000 and 3.4% at B = 100.
 
     Args:
         a, b:        measures of A and B, one pair per image, all finite.
@@ -477,7 +480,7 @@ def bootstrap_ci(
             levels.append(float(norm.cdf(z0 + (z0 + z) / denom)) if denom > 0 else nan)
         if not (np.isfinite(z0) and np.isfinite(accel) and np.isfinite(levels).all()):
             return out
-    out["ci_low"], out["ci_high"] = (float(v) for v in np.quantile(boot, levels))
+    out["ci_low"], out["ci_high"] = (float(v) for v in np.quantile(boot, levels, method="weibull"))
     return out
 
 
@@ -1582,7 +1585,7 @@ def _plot_per_class_accuracy_delta(df, output_dir, prefix, name_a, name_b):
     ci_errors_low = []
     ci_errors_high = []
     for i, lbl in enumerate(x_labels):
-        if lbl in ci_map:
+        if lbl in ci_map and np.isfinite(ci_map[lbl]).all():   # no interval below 2 images
             ci_low, ci_high = ci_map[lbl]
             ci_errors_low.append(deltas[i] - ci_low)
             ci_errors_high.append(ci_high - deltas[i])
@@ -1590,10 +1593,10 @@ def _plot_per_class_accuracy_delta(df, output_dir, prefix, name_a, name_b):
             ci_errors_low.append(0)
             ci_errors_high.append(0)
 
-    bars = ax.barh(range(len(classes)), deltas, color=bar_colors,
-                   edgecolor="white", height=0.6,
-                   xerr=[ci_errors_low, ci_errors_high],
-                   error_kw=dict(capsize=3, capthick=1, ecolor="#555555", lw=1))
+    ax.barh(range(len(classes)), deltas, color=bar_colors,
+            edgecolor="white", height=0.6,
+            xerr=[ci_errors_low, ci_errors_high],
+            error_kw=dict(capsize=3, capthick=1, ecolor="#555555", lw=1))
     ax.axvline(0, color="#212121", lw=1.2)
 
     # Annotate with actual accuracies + significance stars
@@ -1743,7 +1746,6 @@ def _plot_violin_per_class(df, output_dir, prefix, name_a, name_b):
     width = 0.35
     offsets = {"a": -width / 2, "b": width / 2}
     colors  = {"a": "#2196F3", "b": "#FF9800"}
-    labels  = {"a": name_a,    "b": name_b}
 
     for side, col in [("a", "confidence_a"), ("b", "confidence_b")]:
         data = [df.loc[df["pred_a"] == c, col].values for c in classes]
@@ -1829,7 +1831,7 @@ def _plot_mcnemar_test(df, output_dir, prefix, name_a, name_b):
     # Left panel: 2×2 heatmap (rows: A right / wrong; columns: B right / wrong)
     table = np.array([[n11, n10], [n01, n00]])
     ax = axes[0]
-    im = ax.imshow(table, cmap="RdYlGn", vmin=0, vmax=max(n_total // 2, 1))
+    ax.imshow(table, cmap="RdYlGn", vmin=0, vmax=max(n_total // 2, 1))
     ax.set_xticks([0, 1])
     ax.set_xticklabels([f"{name_b}\ncorrect", f"{name_b}\nwrong"], fontsize=9)
     ax.set_yticks([0, 1])
@@ -2084,7 +2086,6 @@ def calibration_under_shift(
             acc = float("nan")
 
         # ECE on this group using confidence column
-        probs_1d = conf_q
         if pred_q is not None:
             ece_q = float(
                 np.sum(
@@ -2240,13 +2241,16 @@ def bootstrap_per_class_delta(
     ci: float = 0.95,
     random_state: int = 42,
 ) -> pd.DataFrame:
-    """Bootstrap confidence intervals for per-class accuracy delta (B − A).
+    """Paired bootstrap confidence intervals of the per-class accuracy delta (B − A).
 
-    For each class c:
-        1. Select rows where label == c
-        2. Resample with replacement n_bootstrap times
-        3. Compute delta = acc_B − acc_A on each resample
-        4. Return percentile CI
+    For each class c, its images are resampled with replacement, each with both models'
+    predictions, and acc_B − acc_A is taken on every resample. The bounds are the
+    (B + 1) p-th of the resampled deltas (Davison & Hinkley 1997, ch. 5), not
+    np.percentile's default, which sits about one resample inside them.
+
+    ``delta_mean`` is the delta on the class's images; it was the mean of the resampled
+    deltas, which only approximates it. A class with fewer than two images has no
+    interval (NaN); it used to report a delta of 0 with the interval [0, 0].
 
     Args:
         df:           A/B DataFrame with pred_a, pred_b, label.
@@ -2262,39 +2266,24 @@ def bootstrap_per_class_delta(
         return pd.DataFrame()
 
     rng = np.random.default_rng(random_state)
-    alpha = (1 - ci) / 2
-    classes = sorted(df["label"].unique())
+    tail = (1 - ci) / 2
     rows = []
-
-    for c in classes:
-        mask = df["label"] == c
-        sub = df.loc[mask]
-        n = int(mask.sum())
-        if n < 2:
-            rows.append({
-                "class_name": _class_label(c),
-                "delta_mean": 0.0,
-                "ci_low": 0.0,
-                "ci_high": 0.0,
-                "n_samples": n,
-            })
-            continue
-
-        a_correct = (sub["pred_a"] == c).values
-        b_correct = (sub["pred_b"] == c).values
-
-        boot_deltas = np.empty(n_bootstrap, dtype=np.float64)
-        for b in range(n_bootstrap):
-            idx = rng.integers(0, n, size=n)
-            acc_a = a_correct[idx].mean()
-            acc_b = b_correct[idx].mean()
-            boot_deltas[b] = acc_b - acc_a
-
+    for c in sorted(df["label"].unique()):
+        sub = df.loc[df["label"] == c]
+        a_correct = (sub["pred_a"] == c).to_numpy(dtype=float)
+        b_correct = (sub["pred_b"] == c).to_numpy(dtype=float)
+        n = len(sub)
+        ci_low = ci_high = float("nan")
+        if n >= 2:
+            idx = rng.integers(0, n, size=(n_bootstrap, n))
+            boot = b_correct[idx].mean(axis=1) - a_correct[idx].mean(axis=1)
+            ci_low, ci_high = (float(v) for v in
+                               np.quantile(boot, [tail, 1 - tail], method="weibull"))
         rows.append({
             "class_name": _class_label(c),
-            "delta_mean": float(boot_deltas.mean()),
-            "ci_low": float(np.percentile(boot_deltas, alpha * 100)),
-            "ci_high": float(np.percentile(boot_deltas, (1 - alpha) * 100)),
+            "delta_mean": float(b_correct.mean() - a_correct.mean()),
+            "ci_low": ci_low,
+            "ci_high": ci_high,
             "n_samples": n,
         })
 

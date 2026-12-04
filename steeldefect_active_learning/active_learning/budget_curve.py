@@ -224,8 +224,6 @@ def plot_budget_curve(df, output_path: str, savings: Dict = None,
     ``data_label`` names the data source in the title (for example
     ``"calibrated-synthetic data"``).
     """
-    import matplotlib
-    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=(7.0, 4.5))

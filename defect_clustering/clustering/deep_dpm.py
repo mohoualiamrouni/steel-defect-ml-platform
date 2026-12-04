@@ -263,7 +263,6 @@ class DeepDPMClustering:
         """Train MLP cluster network with periodic split/merge."""
         try:
             import torch
-            import torch.nn as nn
         except ImportError:
             if self.verbose:
                 print("[DeepDPM] PyTorch not available -- falling back to "
@@ -499,7 +498,7 @@ class DeepDPMClustering:
         Uses a weakly informative prior: kappa_0 = 0.01, nu_0 = d + 2,
         Lambda_0 = I * sigma_scale.
         """
-        from scipy.special import gammaln, multigammaln
+        from scipy.special import multigammaln
 
         n, d = X.shape
         if n < 2:
@@ -518,7 +517,6 @@ class DeepDPMClustering:
 
         kappa_n = kappa_0 + n
         nu_n = nu_0 + n
-        mu_n = (kappa_0 * mu_0 + n * x_bar) / kappa_n
         diff = x_bar - mu_0
         Lambda_n = (Lambda_0 + S
                     + (kappa_0 * n / kappa_n) * np.outer(diff, diff))

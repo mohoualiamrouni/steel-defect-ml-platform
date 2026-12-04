@@ -342,8 +342,6 @@ class PipelineActiveLearner:
           2. Average certainty U(d) per stage (tracks model improvement)
           3. Combined score distribution (mean ± std band + p90 line)
         """
-        import matplotlib
-        matplotlib.use("Agg" if output_path else "TkAgg")
         import matplotlib.pyplot as plt
 
         beta_arr = np.array(self.beta_history)   # (T+1, D)
@@ -452,8 +450,6 @@ class PipelineActiveLearner:
         Returns:
             Absolute path to the saved PDF.
         """
-        import matplotlib
-        matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         from matplotlib.backends.backend_pdf import PdfPages
         from datetime import datetime
