@@ -287,8 +287,6 @@ def _plot_candidate_uncertainty(
         selected_candidates: list of selected paths.
         output_path: Where to save the PNG.
     """
-    import matplotlib
-    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
     from scipy.stats import ks_2samp
@@ -347,8 +345,6 @@ def _plot_selection_diversity(
         selected_candidates: list of selected paths.
         output_path: Where to save the PNG.
     """
-    import matplotlib
-    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
 

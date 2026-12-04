@@ -194,8 +194,6 @@ def plot_outlier_summary(
     outlier_info : dict from detect_outliers_per_cluster
     output_path : str
     """
-    import matplotlib
-    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     fig, axes = plt.subplots(2, 2, figsize=(16, 12))

@@ -552,7 +552,11 @@ def run_pipeline(
 # CLI entry point
 # ---------------------------------------------------------------------------
 
-if __name__ == "__main__":
+def main(argv=None) -> None:
+    """The command line. It writes its figures to files and shows none, so it draws with
+    Agg: no window, no display. ``run_pipeline`` leaves the backend to its caller."""
+    import matplotlib
+    matplotlib.use("Agg")
     parser = argparse.ArgumentParser(
         description="Datamining & cutting plan pipeline"
     )
@@ -565,7 +569,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", type=str, default="datamining/outputs")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     run_pipeline(
         n_coils=args.n_coils,
         changepoint_penalty=args.penalty,
@@ -575,3 +579,7 @@ if __name__ == "__main__":
         random_state=args.seed,
         output_dir=args.output_dir,
     )
+
+
+if __name__ == "__main__":
+    main()

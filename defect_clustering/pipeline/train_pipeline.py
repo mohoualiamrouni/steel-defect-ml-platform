@@ -1039,7 +1039,7 @@ def run_training(
 # CLI
 # ---------------------------------------------------------------------------
 
-def _parse() -> argparse.Namespace:
+def _parse(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="Train defect group clustering model",
     )
@@ -1115,11 +1115,15 @@ def _parse() -> argparse.Namespace:
         help="Number of parallel jobs (default: 4; each worker pickles the "
              "full feature matrix, so higher values cause memory blow-ups).",
     )
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
-if __name__ == "__main__":
-    args = _parse()
+def main(argv=None) -> None:
+    """The command line. It writes its figures to files and shows none, so it draws with
+    Agg: no window, no display. ``run_training`` leaves the backend to its caller."""
+    import matplotlib
+    matplotlib.use("Agg")
+    args = _parse(argv)
 
     overrides = {
         "output_dir": args.output_dir,
@@ -1153,3 +1157,7 @@ if __name__ == "__main__":
     overrides["n_jobs"] = args.n_jobs
 
     run_training(**overrides)
+
+
+if __name__ == "__main__":
+    main()

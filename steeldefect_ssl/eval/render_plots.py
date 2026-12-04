@@ -74,6 +74,10 @@ def render(out_dir: str, plots_dir: str) -> int:
 
 
 def main(argv=None) -> int:
+    """The command line. It writes its figures to files and shows none, so it draws with
+    Agg: no window, no display. ``render`` leaves the backend to its caller."""
+    import matplotlib
+    matplotlib.use("Agg")
     argv = argv or sys.argv[1:]
     if len(argv) < 2:
         print("usage: python -m steeldefect_ssl.eval.render_plots <out_dir> <plots_dir>")

@@ -48,7 +48,6 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 from matplotlib.backends.backend_pdf import PdfPages

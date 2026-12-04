@@ -1,4 +1,4 @@
-"""The 9-figure deliverable set for P4 (matplotlib Agg, dpi=150).
+"""The 9-figure deliverable set for P4 (dpi=150).
 
 Each function is defensive: missing/degenerate inputs produce a small "n/a"
 placeholder rather than crashing the pipeline.
@@ -9,10 +9,8 @@ from __future__ import annotations
 import os
 from typing import Dict, List, Optional, Sequence
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt   # noqa: E402
-import numpy as np                # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
 
 def _save(fig, path: str) -> None:

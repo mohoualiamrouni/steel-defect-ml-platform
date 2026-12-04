@@ -31,7 +31,6 @@ import os
 from typing import List, Optional, Sequence, Tuple
 
 import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.patches import FancyArrowPatch

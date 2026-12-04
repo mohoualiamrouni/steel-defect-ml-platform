@@ -183,8 +183,6 @@ def reliability_diagram(
         title:       Plot title.
     """
     try:
-        import matplotlib
-        matplotlib.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError as e:
         raise ImportError("reliability_diagram requires matplotlib") from e

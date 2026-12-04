@@ -544,7 +544,7 @@ def run_training(
 # CLI
 # ---------------------------------------------------------------------------
 
-def _parse() -> argparse.Namespace:
+def _parse(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Train flatness clustering model")
     p.add_argument("--data_dir",   default="flatness_clustering/data/synthetic_profiles")
     p.add_argument("--output_dir", default="flatness_clustering/outputs")
@@ -552,11 +552,15 @@ def _parse() -> argparse.Namespace:
     p.add_argument("--method",     default="kmeans",
                    choices=["kmeans", "hdbscan", "gmm", "spectral", "agglomerative", "minibatch_kmeans"])
     p.add_argument("--seed",       type=int, default=42)
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
-if __name__ == "__main__":
-    args = _parse()
+def main(argv=None) -> None:
+    """The command line. It writes its figures to files and shows none, so it draws with
+    Agg: no window, no display. ``run_training`` leaves the backend to its caller."""
+    import matplotlib
+    matplotlib.use("Agg")
+    args = _parse(argv)
     run_training(
         data_dir=args.data_dir,
         output_dir=args.output_dir,
@@ -564,3 +568,7 @@ if __name__ == "__main__":
         method=args.method,
         random_state=args.seed,
     )
+
+
+if __name__ == "__main__":
+    main()
