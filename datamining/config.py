@@ -71,18 +71,24 @@ class DataminingConfig:
     use_optuna: bool = True
     optuna_n_trials: int = 50
 
+    # -- Evaluation -----------------------------------------------------------
+    # Fraction of the coils held out before feature selection, tuning, training
+    # and conformal calibration; the severity model's R², RMSE and MAE and the
+    # intervals' coverage are measured on these coils only.
+    test_coil_fraction: float = 0.2
+
     # -- Conformalised Quantile Regression (Romano, Patterson, Candès 2019) ---
-    # Adds severity_lo / severity_hi columns with finite-sample-valid coverage
-    # at level (1 - cqr_alpha).  Enabled by default: the calibration split is
-    # coil-disjoint (GroupShuffleSplit on coil_id) so the reported coverage is
-    # honest.  ``grade_by`` selects how intervals feed the cutting decision:
-    #   "mean"     — grade on the point severity (baseline);
-    #   "upper"    — grade on severity_hi (risk-averse, downgrade-safe);
-    #   "interval" — grade on severity_hi AND flag pieces whose [lo,hi] straddles
-    #                a grade threshold for human re-inspection (Phase-2 mode).
+    # Adds severity_lo / severity_hi columns with coverage 1 - cqr_alpha. The
+    # quantile heads are fitted and calibrated on two disjoint sets of training
+    # coils, and the coverage is measured on the held-out test coils.
+    # ``grade_by`` selects how intervals feed the cutting decision:
+    #   "mean"  — grade on the point severity (baseline);
+    #   "upper" — grade on severity_hi (risk-averse, downgrade-safe).
+    # A third mode, flagging pieces whose interval straddles a grade threshold,
+    # is not implemented.
     use_cqr: bool = True
     cqr_alpha: float = 0.1
-    grade_by: str = "mean"   # "mean" | "upper" | "interval"
+    grade_by: str = "mean"   # "mean" | "upper"
 
     # -- General --------------------------------------------------------------
     random_state: int = 42
