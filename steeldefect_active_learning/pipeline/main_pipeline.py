@@ -180,7 +180,7 @@ def _run_pipeline_al(
     Outputs written to cfg.output.dir:
         pipeline_al_candidates.csv
         pipeline_al_beta_history.csv
-        pipeline_al_summary.json
+        pipeline_al_beta_history_summary.json
         plots/pipeline_al_beta_evolution.png
         reports/pipeline_al_report.pdf
     """

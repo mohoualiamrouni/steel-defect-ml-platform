@@ -519,7 +519,7 @@ def generate_flatness_dataset(
     length: int = 2000,
     seed: int = 42,
 ) -> pd.DataFrame:
-    """Generate synthetic flatness profiles for all 10 pattern classes.
+    """Generate synthetic flatness profiles for every pattern class in CLASS_NAMES.
 
     Args:
         output_dir:   Root directory.  Class subdirectories are created inside.

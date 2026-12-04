@@ -37,7 +37,7 @@ import numpy as np
 def run_training(
     data_dir: str = "flatness_clustering/data/synthetic_profiles",
     output_dir: str = "flatness_clustering/outputs",
-    n_clusters: int = 5,
+    n_clusters: int = 14,
     method: str = "kmeans",
     random_state: int = 42,
     rocket_variant: str = "rocket",
@@ -47,8 +47,10 @@ def run_training(
     Args:
         data_dir:       Directory with NPZ coil profiles and metadata.csv.
         output_dir:     Directory for saving artifacts and plots.
-        n_clusters:     Number of clusters for KMeans.
-        method:         'kmeans' or 'hdbscan'.
+        n_clusters:     Number of clusters (default 14, the number of synthetic pattern
+            classes and the command line's default; it was 5 here).
+        method:         One of CoilClusterer's methods: kmeans, hdbscan, gmm, spectral,
+            agglomerative, minibatch_kmeans.
         random_state:   Random seed.
         rocket_variant: 'rocket' (default, original Dempster 2020 random kernels)
             or 'minirocket' (Dempster 2020 deterministic 84-kernel variant).
