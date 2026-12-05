@@ -47,3 +47,57 @@ jobs:
           KMP_DUPLICATE_LIB_OK: "TRUE"
           OMP_NUM_THREADS: "2"
         run: pytest -q -rf
+
+  # The notebooks are published with their outputs. Running them every week, and on
+  # demand, shows when a change in the code or a new release of a dependency breaks one.
+  # Their saved outputs are left as they are.
+  notebooks:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+          pip install nbclient nbformat ipykernel
+
+      - name: Execute every tracked notebook
+        env:
+          KMP_DUPLICATE_LIB_OK: "TRUE"
+          OMP_NUM_THREADS: "2"
+          TQDM_DISABLE: "1"
+        run: |
+          python - <<'EOF'
+          import subprocess
+          import sys
+          import time
+          from pathlib import Path
+
+          import nbformat
+          from nbclient import NotebookClient
+
+          paths = subprocess.run(["git", "ls-files", "*.ipynb"], capture_output=True,
+                                 text=True, check=True).stdout.split()
+          failed = []
+          for path in map(Path, paths):
+              nb = nbformat.read(path, as_version=4)
+              start = time.time()
+              try:
+                  NotebookClient(nb, timeout=1800, kernel_name="python3",
+                                 resources={"metadata": {"path": str(path.parent)}}).execute()
+                  print(f"ok      {path}  ({time.time() - start:.0f} s)", flush=True)
+              except Exception as exc:
+                  failed.append(path)
+                  print(f"FAILED  {path}: {type(exc).__name__}\n{exc}", flush=True)
+          sys.exit(1 if failed else 0)
+          EOF
