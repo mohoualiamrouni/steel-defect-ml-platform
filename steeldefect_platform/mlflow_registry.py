@@ -7,9 +7,9 @@ The platform versions four models (the report's "registre centralisé"):
 * ``steeldefect_severity_xgb``     — subject 3 severity regressor (+ encoder + CQR);
 * ``steeldefect_flatness_clusterer`` — the flatness deployment-pattern pilot.
 
-Mirrors the register/load idiom already used in
-``flatness_clustering/databricks/{02_clustering_training,03_online_assignment}.py``.
-``mlflow`` is imported lazily so this module loads without it.
+The flatness jobs register their model with ``flatness_clustering.serving.log_clusterer``
+and serve the version that :func:`alias_version` reads. ``mlflow`` is imported lazily so
+this module loads without it.
 """
 
 from __future__ import annotations
@@ -48,8 +48,7 @@ def load_production(model_name: str, alias: str = PROD_ALIAS,
     """Load the served model by registry **alias** (e.g. ``@champion``).
 
     Falls back to the deprecated stage URI for models registered before the
-    alias migration, then raises a clear ``RuntimeError`` if neither resolves —
-    same failure-mode contract as flatness ``03_online_assignment``.
+    alias migration, then raises a clear ``RuntimeError`` if neither resolves.
     """
     try:
         mlflow = _mlflow()
