@@ -43,6 +43,9 @@ TASKS = {
     "ssl_pretrain": jobs.job_ssl_pretrain,
     "embedding_refresh": jobs.job_ssl_refresh,
     "openset_score": jobs.job_ssl_openset,
+    "flatness_features": jobs.job_flatness_features,
+    "flatness_train": jobs.job_flatness_train,
+    "flatness_assign": jobs.job_flatness_assign,
 }
 
 

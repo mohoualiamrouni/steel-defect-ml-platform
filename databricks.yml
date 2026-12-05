@@ -3,16 +3,17 @@
 #
 # Infrastructure-as-code for the OBT pipeline described in the report
 # (chapter "Réalisation", appendix "Plateforme de données"). The bundle declares
-# seven jobs whose task keys reuse the node names of
+# nine jobs whose task keys reuse the node names of
 # steeldefect_platform/jobs.py::JOBS_DAG (plus seed_obt and register_versions).
-# Only the daily OBT job (02:00) and the weekly AL job (Monday 03:00) are
-# scheduled; the seed, registry demo, A/B decision, regroup and SSL jobs run on
-# demand. Dependencies across jobs are therefore not enforced, and openset_score
-# runs after embedding_refresh rather than after ingest.
+# The daily OBT job (02:00), the weekly AL job (Monday 03:00) and the hourly
+# flatness assignment are scheduled; the seed, registry demo, A/B decision,
+# regroup, SSL and flatness training jobs run on demand. Dependencies across jobs
+# are therefore not enforced, and openset_score runs after embedding_refresh
+# rather than after ingest.
 #
-# The tasks of the AL, A/B decision, regroup and SSL jobs invoke the uniform
-# dispatcher steeldefect_platform/run_task.py, which calls the real job_*
-# entrypoints. The seed, registry demo and daily OBT tasks (7 of 13) run
+# The tasks of the AL, A/B decision, regroup, SSL and flatness jobs invoke the
+# uniform dispatcher steeldefect_platform/run_task.py, which calls the real job_*
+# entrypoints. The seed, registry demo and daily OBT tasks (7 of 16) run
 # simplified, self-contained stand-in notebooks (seed_notebook.py, nb_*.py)
 # because, on the serverless workspace used, reading workspace .py files failed
 # with 409 BlobCustomerSpecifiedEncryptionMismatch. For example, nb_severity.py
@@ -88,6 +89,12 @@ variables:
   segmenter_model:
     description: Unity Catalog name (catalog.schema.model) of the model the A/B decision promotes
     default: "main.steeldefect.steeldefect_segmenter"
+  flatness_model:
+    description: Unity Catalog name (catalog.schema.model) of the flatness clustering model
+    default: "main.steeldefect.steeldefect_flatness_clusterer"
+  flatness_checkpoint:
+    description: Checkpoint of the incremental flatness assignment (a Unity Catalog volume path)
+    default: "/Volumes/main/steeldefect_flatness/checkpoints/flatness_assign"
 
 resources:
   jobs:
@@ -321,6 +328,89 @@ resources:
           spark_python_task:
             python_file: steeldefect_platform/run_task.py
             parameters: ["openset_score", "--params", '{"since": "2026-01-01", "run_id": "${var.run_id}"}']
+
+    # --- Flatness clustering: features, then a new model version (on demand) --
+    # flatness_features rewrites steeldefect_flatness.coil_features from raw_profiles;
+    # flatness_train registers a new version of ${var.flatness_model} and appends its
+    # training assignments. Neither sets @champion: a new clustering renumbers the
+    # clusters, so serving it is decided after reading its run, and the alias is set by
+    # hand (DEPLOY_RUNBOOK.md, "Flatness clustering").
+    steeldefect_flatness_train:
+      name: "[${bundle.target}] steeldefect-flatness-train"
+      email_notifications:
+        on_failure: ["${var.alert_email}"]
+      timeout_seconds: 7200
+      max_concurrent_runs: 1
+      environments:                          # serverless: deps installed per run
+        - environment_key: steeldefect_env
+          spec:
+            client: "2"
+            dependencies:
+              - scikit-learn
+              - scipy
+              - matplotlib                   # flatness_clustering.clustering.metrics
+              - mlflow
+      tasks:
+        - task_key: flatness_features
+          environment_key: steeldefect_env
+          spark_python_task:
+            python_file: steeldefect_platform/run_task.py
+            parameters:
+              - "flatness_features"
+              - "--param"
+              - "mlflow_experiment=/Shared/steeldefect_flatness_clustering"
+        - task_key: flatness_train
+          depends_on:
+            - task_key: flatness_features
+          environment_key: steeldefect_env
+          spark_python_task:
+            python_file: steeldefect_platform/run_task.py
+            parameters:
+              - "flatness_train"
+              - "--param"
+              - "model_name=${var.flatness_model}"
+              - "--param"
+              - "registry_uri=databricks-uc"
+              - "--param"
+              - "mlflow_experiment=/Shared/steeldefect_flatness_clustering"
+
+    # --- Flatness clustering: assign the coils that arrived (hourly) ----------
+    # An incremental run (Delta stream, availableNow): the rows of incoming_profiles
+    # that arrived since the last run, assigned by the version @champion points at.
+    # One run at a time on the checkpoint.
+    steeldefect_flatness_assign:
+      name: "[${bundle.target}] steeldefect-flatness-assign"
+      email_notifications:
+        on_failure: ["${var.alert_email}"]
+      timeout_seconds: 3600
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 15 * * * ?"   # every hour, at :15
+        timezone_id: Europe/Brussels
+      environments:                          # serverless: deps installed per run
+        - environment_key: steeldefect_env
+          spec:
+            client: "2"
+            dependencies:
+              - scikit-learn
+              - scipy
+              - matplotlib                   # flatness_clustering.clustering.metrics
+              - mlflow
+      tasks:
+        - task_key: flatness_assign
+          environment_key: steeldefect_env
+          spark_python_task:
+            python_file: steeldefect_platform/run_task.py
+            parameters:
+              - "flatness_assign"
+              - "--param"
+              - "model_name=${var.flatness_model}"
+              - "--param"
+              - "registry_uri=databricks-uc"
+              - "--param"
+              - "mode=incremental"
+              - "--param"
+              - "checkpoint_path=${var.flatness_checkpoint}"
 
 targets:
   # No workspace host is pinned here: the Databricks CLI uses the workspace of the

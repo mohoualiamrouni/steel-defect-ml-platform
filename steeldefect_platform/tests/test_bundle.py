@@ -5,6 +5,7 @@ import inspect
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 from steeldefect_platform import run_task
@@ -72,3 +73,49 @@ def test_the_ab_decision_job_runs_the_gate_one_run_at_a_time():
     [demo_model] = re.findall(r'^MODEL = "([^"]+)"$',
                               (ROOT / "nb_ab.py").read_text(encoding="utf-8"), flags=re.M)
     assert demo_model == "main.steeldefect.steeldefect_segmenter_registry_demo" != model
+
+
+def _arguments(task) -> dict:
+    return run_task.parse([_filled(a) for a in task["spark_python_task"]["parameters"]])[1]
+
+
+def test_the_flatness_jobs_train_on_demand_and_serve_the_champion_hourly():
+    bundle = _bundle()
+    jobs = bundle["resources"]["jobs"]
+    # Unity Catalog names a model in full.
+    assert bundle["variables"]["flatness_model"]["default"].count(".") == 2
+
+    train = jobs["steeldefect_flatness_train"]
+    assert "schedule" not in train and train["max_concurrent_runs"] == 1
+    features, fit = train["tasks"]
+    assert (features["task_key"], fit["task_key"]) == ("flatness_features", "flatness_train")
+    assert fit["depends_on"] == [{"task_key": "flatness_features"}]
+    raw = fit["spark_python_task"]["parameters"]
+    assert "model_name=${var.flatness_model}" in raw and "registry_uri=databricks-uc" in raw
+    # Training registers a version; nothing in the job names the alias it would serve.
+    assert not any("alias" in str(a) for t in train["tasks"]
+                   for a in t["spark_python_task"]["parameters"])
+
+    assign = jobs["steeldefect_flatness_assign"]
+    assert "quartz_cron_expression" in assign["schedule"] and assign["max_concurrent_runs"] == 1
+    [task] = assign["tasks"]
+    raw = task["spark_python_task"]["parameters"]
+    assert "mode=incremental" in raw and "checkpoint_path=${var.flatness_checkpoint}" in raw
+    assert _arguments(task)["registry_uri"] == "databricks-uc"
+
+
+@pytest.mark.parametrize("task, script", [
+    ("flatness_features", "flatness_clustering/databricks/01_feature_extraction.py"),
+    ("flatness_train", "flatness_clustering/databricks/02_clustering_training.py"),
+    ("flatness_assign", "flatness_clustering/databricks/03_online_assignment.py"),
+])
+def test_the_flatness_entrypoints_take_their_scripts_parameters(task, script):
+    # The entrypoints spell their scripts' parameters out, so that the bundle's arguments
+    # are checked against them; they must not drift apart.
+    from steeldefect_platform.jobs import _load_script
+
+    main = inspect.signature(_load_script(script).main)
+    params = [p for name, p in main.parameters.items() if name != "spark"]
+    wrapper = inspect.signature(run_task.TASKS[task])
+    assert [(p.name, p.default) for p in wrapper.parameters.values()] == [
+        (p.name, p.default) for p in params]

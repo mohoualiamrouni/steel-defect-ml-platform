@@ -88,7 +88,7 @@ the regressor has signal), and `local` defects get their severity via a real
 databricks bundle deploy -t dev
 ```
 `dev` mode auto-pauses schedules and prefixes everything with your username, so
-nothing runs unattended. Open **Workflows** in the UI — the six jobs appear.
+nothing runs unattended. Open **Workflows** in the UI — the nine jobs appear.
 
 ## 6. Run the daily pipeline → screenshot #1
 ```bash
@@ -148,6 +148,43 @@ back, and the bundle allows one run at a time. That covers one deployed job only
 target. The bundle has not been deployed with this job, and this repository writes
 neither table: the bundle runs no A/B decision until the training job writes both.
 
+### Flatness clustering
+
+`steeldefect_flatness_train` and `steeldefect_flatness_assign` run the three jobs of
+`flatness_clustering/databricks/` through `run_task.py`, on the model named by the bundle
+variable `flatness_model` (`main.steeldefect.steeldefect_flatness_clusterer`). Before the
+first run:
+
+- create the schema `steeldefect_flatness` and its two landing tables, `raw_profiles` and
+  the append-only `incoming_profiles`, with the columns listed in
+  `01_feature_extraction.py`: this repository writes neither;
+- create the volume that holds the `flatness_checkpoint` path
+  (`/Volumes/main/steeldefect_flatness/checkpoints`): the hourly assignment keeps its
+  checkpoint there.
+
+Then:
+
+1. `databricks bundle run steeldefect_flatness_train -t dev` rewrites
+   `steeldefect_flatness.coil_features`, registers a new version of the model and appends
+   its training coils to `steeldefect_flatness.cluster_assignments`, under that version.
+   When more than 1 % of the coils fail to extract, it stops after writing
+   `coil_features`, whose `extraction_error` column says why.
+2. Read the run in the experiment `/Shared/steeldefect_flatness_clustering`: silhouette,
+   clusters found, coils left out.
+3. Serve the version by hand:
+   `MlflowClient().set_registered_model_alias("main.steeldefect.steeldefect_flatness_clusterer", "champion", <version>)`,
+   or **Set alias** in Catalog Explorer. No job sets it: a new clustering numbers its
+   clusters afresh, so the switch is a decision.
+4. `steeldefect_flatness_assign` runs every hour (paused in `dev`). It assigns the rows of
+   `incoming_profiles` that arrived since its last run, with the version `@champion` points
+   at, and records that version in every row; rows of older versions stay, under their
+   version.
+
+The bundle has not been deployed with these two jobs. A local Spark session with Delta
+Lake runs the three jobs end to end in the CI (`flatness_clustering/tests/test_databricks_spark.py`).
+That test covers neither Unity Catalog nor a serverless worker's access to the repository's
+files.
+
 ## 8. Delta history → screenshot #3
 In a SQL cell or notebook:
 ```sql
@@ -173,9 +210,9 @@ production results.
   simplified, self-contained notebooks (`seed_notebook.py`, `nb_*.py`): for example a
   least-squares severity model with a fixed band instead of XGBoost + CQR, an append
   of a fixed synthetic batch instead of a `MERGE` at ingest, and a registry step with
-  no A/B test. The AL, A/B decision, regroup and SSL jobs call the tested package
-  through `steeldefect_platform/run_task.py`, which also imports workspace `.py` files,
-  so they are exposed to the same error on that workspace.
+  no A/B test. The AL, A/B decision, regroup, SSL and flatness jobs call the tested
+  package through `steeldefect_platform/run_task.py`, which also imports workspace `.py`
+  files, so they are exposed to the same error on that workspace.
 - **`segmenter_train` / `online_regroup`** are intentionally not in the bundle
   (external GPU training; continuous streaming) — documented in `databricks.yml`.
 - **State files**: `.gitignore` already excludes `.databricks/` and `*.tfstate*`, the
@@ -215,12 +252,15 @@ tasks auto-retry (`max_retries: 2`). The ingestion **data-quality gate** fails l
 | A/B decision failed: `promote_B may have been applied (unknown)` | `promotion_detail`, then `@champion` in the MLflow Models page | a registry error, and the alias could not be read back: B may or may not be the champion; run the same decision again: it reads the alias and finishes, or records, the promotion |
 | A/B decision raised `already has a decision on this slice` | the earlier decision's rows | none: one decision per challenger per slice; a new decision of this challenger needs a new `eval_dataset_id`, and images and coils that none of its earlier decisions used |
 | Streaming stalled | the checkpoint dir + stream status | restart the stream; Delta checkpoint resumes exactly-once |
+| Flatness assignment raised `@champion of … is not set` | the model's versions and their runs | nothing was read or written: serve a version by hand (above), then run again |
+| Flatness job raised `… coils failed to extract` / `… could not be assigned` | `extraction_error` in `coil_features` / `error` in `cluster_assignments` for the run's `assigned_at` | fix the landing feed or the served version; the rows stay, marked, and a corrupted coil never counts as data |
 
 ### Rollback
 - **Model**: re-point the alias to the previous version —
   `MlflowClient().set_registered_model_alias("main.steeldefect.steeldefect_segmenter", "champion", <prev>)`
   (in the package, the A/B gate's `keep_A` is the *forward* safeguard; this is the
-  *backward* one).
+  *backward* one). The same write rolls the flatness model back; the assignments made by
+  the abandoned version stay in `cluster_assignments`, under their version.
 - **Data**: Delta time-travel — `RESTORE TABLE steeldefect.obt_segmentations TO VERSION AS OF <n>`,
   possible while that version's data files survive `VACUUM` (7 days by default; the
   log keeps 30 days).

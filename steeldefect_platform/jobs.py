@@ -15,6 +15,7 @@ DAG (see report appendix ``app:mlops``)::
       │     └─ online_regroup (stream)
       └─ severity_score (per-coil µbatch) ─ upsert severity ─ cutting_plan
     drift_monitor (hourly) ─(ADWIN/MMD alarm)─ triggers segmenter_train + regroup_train
+    flatness_features ─ flatness_train ─ [@champion set by hand] ─ flatness_assign (hourly)
 
 No Spark import at module load.
 """
@@ -40,6 +41,11 @@ JOBS_DAG: Dict[str, List[str]] = {
     "ssl_pretrain": ["ingest"],          # SSL foundation encoder on the unlabeled stream
     "embedding_refresh": ["ssl_pretrain"],  # re-embed OBT + probe uplift
     "openset_score": ["ingest"],         # stream novelty scoring -> steeldefect.novelty_candidates
+    # Flatness clustering, fed by the mill's profile tables rather than the OBT. A trained
+    # version is served once someone sets @champion on it, by hand: no task does.
+    "flatness_features": [],
+    "flatness_train": ["flatness_features"],
+    "flatness_assign": ["flatness_train"],
 }
 
 
@@ -140,6 +146,47 @@ def job_ssl_refresh(run_id: str, **kw) -> None:
 def job_ssl_openset(since: str = "2026-01-01", run_id: str = "ssl-latest", **kw) -> Dict:
     m = _load_script("steeldefect_ssl/databricks/03_openset_score.py")
     return m.main(_spark(), since=since, run_id=run_id, **kw)
+
+
+# The flatness entrypoints repeat their scripts' parameters, defaults included, so that the
+# bundle's arguments are checked against them (steeldefect_platform/tests/test_bundle.py
+# also checks that the two signatures stay equal).
+
+def job_flatness_features(input_table: str = "steeldefect_flatness.raw_profiles",
+                          output_table: str = "steeldefect_flatness.coil_features",
+                          max_failure_fraction=0.01,
+                          mlflow_experiment: Optional[str] = None) -> Dict:
+    m = _load_script("flatness_clustering/databricks/01_feature_extraction.py")
+    return m.main(_spark(), input_table=input_table, output_table=output_table,
+                  max_failure_fraction=max_failure_fraction,
+                  mlflow_experiment=mlflow_experiment)
+
+
+def job_flatness_train(feature_table: str = "steeldefect_flatness.coil_features",
+                       assignment_table: str = "steeldefect_flatness.cluster_assignments",
+                       model_name: str = "steeldefect_flatness_clusterer", n_clusters=14,
+                       method: str = "kmeans", random_state=42,
+                       mlflow_experiment: Optional[str] = None,
+                       registry_uri: Optional[str] = None) -> Dict:
+    m = _load_script("flatness_clustering/databricks/02_clustering_training.py")
+    return m.main(_spark(), feature_table=feature_table, assignment_table=assignment_table,
+                  model_name=model_name, n_clusters=n_clusters, method=method,
+                  random_state=random_state, mlflow_experiment=mlflow_experiment,
+                  registry_uri=registry_uri)
+
+
+def job_flatness_assign(incoming_table: str = "steeldefect_flatness.incoming_profiles",
+                        assignment_table: str = "steeldefect_flatness.cluster_assignments",
+                        model_name: str = "steeldefect_flatness_clusterer",
+                        alias: str = "champion", mode: str = "batch",
+                        checkpoint_path: Optional[str] = None,
+                        registry_uri: Optional[str] = None,
+                        max_failure_fraction=0.01) -> Dict:
+    m = _load_script("flatness_clustering/databricks/03_online_assignment.py")
+    return m.main(_spark(), incoming_table=incoming_table, assignment_table=assignment_table,
+                  model_name=model_name, alias=alias, mode=mode,
+                  checkpoint_path=checkpoint_path, registry_uri=registry_uri,
+                  max_failure_fraction=max_failure_fraction)
 
 
 def topological_order() -> List[str]:
