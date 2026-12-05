@@ -48,6 +48,39 @@ jobs:
           OMP_NUM_THREADS: "2"
         run: pytest -q -rf
 
+  # The Databricks jobs of the flatness pipeline, run end to end on a local Spark session
+  # with Delta Lake: Spark 3.5 and Delta 3.2, as on the bundle's 15.4 runtime, Python 3.11
+  # and Java 17. The test job skips these tests (it has no Spark).
+  spark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # pandas 2 and pyarrow < 18: what PySpark 3.5 converts from and to.
+          pip install "pyspark==3.5.*" "delta-spark==3.2.*" "pandas>=2.0,<2.3" "numpy<2.3" \
+            "pyarrow>=11,<18" scipy scikit-learn matplotlib tqdm mlflow pyyaml pytest
+
+      - name: Record the resolved versions
+        run: pip freeze
+
+      - name: Run the Spark tests
+        env:
+          STEELDEFECT_REQUIRE_SPARK: "1"     # a missing Spark, Delta or Java fails, not skips
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          "$JAVA_HOME/bin/java" -version
+          pytest -q -rfs -m spark flatness_clustering/tests/test_databricks_spark.py
+
   # The notebooks are published with their outputs. Running them every week, and on
   # demand, shows when a change in the code or a new release of a dependency breaks one.
   # Their saved outputs are left as they are.
