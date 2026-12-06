@@ -47,4 +47,6 @@ def test_training_runs_end_to_end(tmp_path):
                  "reports/clustering_report.pdf"):
         assert (out / name).stat().st_size > 0, name
     assert "Consensus silhouette" in log.getvalue()
-    assert "Consensus clustering skipped" not in log.getvalue()
+    # No optional step failed: a broken figure or comparison would be listed here.
+    assert summary["failed_steps"] == []
+    assert json.loads((out / "failed_steps.json").read_text()) == []

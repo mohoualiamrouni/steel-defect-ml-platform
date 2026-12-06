@@ -14,20 +14,23 @@ feature vectors produced by the defect feature extraction pipeline.  Provides:
 The scaler (StandardScaler) is fitted and serialised together with the
 clustering model so that the same normalisation is applied at inference.
 
-DEC Soft Assignment (Asadi & Regan 2021)
------------------------------------------
-Confidence is computed using the Student-t kernel from Deep Embedded Clustering:
+DEC soft assignment
+-------------------
+Confidence is computed using the Student-t kernel of Deep Embedded Clustering
+(Xie, Girshick & Farhadi 2016, Eq. 1):
 
     q_{ij} = (1 + d(z_i, mu_j)^2 / alpha)^{-(alpha+1)/2}
              -----------------------------------------------
              Sum_{j'} (1 + d(z_i, mu_{j'})^2 / alpha)^{-(alpha+1)/2}
 
-with alpha=1 (one degree of freedom).  This gives soft cluster membership
-probabilities summing to 1, with higher values for nearby cluster centres.
+with alpha=1 (one degree of freedom, as in the paper's experiments).  This gives
+soft cluster membership probabilities summing to 1, with higher values for nearby
+cluster centres. Here z_i is the standardised feature vector, not a learned
+embedding: only the kernel is DEC's.
 
 Reference:
-    Asadi & Regan (2021) "Self-supervised Deep Embedded Clustering for
-    Surface Defect Detection" -- soft t-distribution cluster assignment.
+    Xie, J., Girshick, R. & Farhadi, A. (2016). "Unsupervised Deep Embedding for
+    Clustering Analysis". ICML 2016, PMLR 48:478-487 (arXiv:1511.06335).
 
 Distance Metric
 ---------------
@@ -239,9 +242,8 @@ class DefectClusterer:
     def _fit_gmm(self, X: np.ndarray):
         """Gaussian Mixture Model -- soft probabilistic cluster assignments.
 
-        From Ren et al. 2021 (DeepAL Survey): GMM provides density-aware
-        clustering with per-cluster covariance, useful when clusters have
-        varying shape and scale.
+        A GMM gives density-aware clusters with a covariance per cluster, which
+        suits clusters of different shapes and scales.
         """
         from sklearn.mixture import GaussianMixture
         model = GaussianMixture(
@@ -274,8 +276,8 @@ class DefectClusterer:
     def _fit_agglomerative(self, X: np.ndarray):
         """Agglomerative Clustering with Ward linkage -- minimizes within-cluster variance.
 
-        From Saas et al. 2017 (1710.02268): Ward's method is recommended for
-        clustering dense feature representations. Produces a hierarchical tree;
+        Ward (1963) merges, at each step, the two clusters whose union least
+        increases the within-cluster sum of squares. Produces a hierarchical tree;
         use plot_dendrogram() to visualize.
         """
         from sklearn.cluster import AgglomerativeClustering
@@ -442,7 +444,7 @@ class DefectClusterer:
     def predict_with_confidence(self, feature: np.ndarray) -> Dict:
         """Assign a defect sample and return rich assignment metadata using DEC soft assignment.
 
-        Confidence is computed via the DEC Student-t kernel (Asadi & Regan 2021):
+        Confidence is computed via the DEC Student-t kernel (Xie et al. 2016, Eq. 1):
             q_{ij} = (1 + d^2/alpha)^{-(alpha+1)/2} / Sum_{j'} (1 + d^2/alpha)^{-(alpha+1)/2}
         where d is the distance to centroid j and alpha = dec_alpha (default 1.0).
 
@@ -454,7 +456,7 @@ class DefectClusterer:
                 cluster_id       : int -- nearest cluster (argmax of soft_assignments)
                 cluster_distances: np.ndarray (K,) -- distance to each centroid
                 soft_assignments : np.ndarray (K,) -- DEC soft membership probabilities,
-                                   sums to 1.0 (Asadi & Regan 2021 Eq. 3)
+                                   sums to 1.0 (Xie et al. 2016, Eq. 1)
                 confidence       : float in [0, 1] -- max(soft_assignments)
                 is_outlier       : bool -- True if flagged as outlier
         """
@@ -466,7 +468,7 @@ class DefectClusterer:
         if self.method == "gmm":
             soft_assignments = self._model.predict_proba(X)[0].astype(np.float32)
         else:
-            # DEC soft assignment (Asadi & Regan 2021) for all other methods
+            # DEC soft assignment (Xie et al. 2016) for all other methods
             soft_assignments = _soft_assignment(distances, self.dec_alpha)
 
         nearest_id = int(soft_assignments.argmax())
@@ -659,11 +661,11 @@ def _compute_centroids(X: np.ndarray, labels: np.ndarray) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# DEC soft assignment  (Asadi & Regan 2021)
+# DEC soft assignment  (Xie, Girshick & Farhadi 2016)
 # ---------------------------------------------------------------------------
 
 def _soft_assignment(distances: np.ndarray, alpha: float = 1.0) -> np.ndarray:
-    """DEC Student-t kernel soft cluster assignment (Asadi & Regan 2021).
+    """DEC Student-t kernel soft cluster assignment (Xie et al. 2016, Eq. 1).
 
     Computes soft membership probabilities over K clusters using the
     Student-t distribution kernel:
@@ -679,9 +681,8 @@ def _soft_assignment(distances: np.ndarray, alpha: float = 1.0) -> np.ndarray:
     membership probabilities.
 
     Reference:
-        Asadi & Regan (2021) Eq. 3 -- self-supervised DEC soft assignment.
-        Xie et al. (2016) "Unsupervised Deep Embedding for Clustering Analysis"
-        (original DEC formulation).
+        Xie, Girshick & Farhadi (2016) "Unsupervised Deep Embedding for Clustering
+        Analysis", Eq. 1 (Section 3.1.1); the paper uses alpha = 1.
 
     Args:
         distances: (K,) array of distances to each cluster centroid.

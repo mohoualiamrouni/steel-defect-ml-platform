@@ -47,12 +47,12 @@ import tempfile
 from datetime import datetime
 from typing import Dict, List, Optional
 
-import matplotlib
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 import pandas as pd
 
+from flatness_clustering.clustering.colors import categorical_colors
 from flatness_clustering.clustering.metrics import (
     compute_calinski_harabasz,
     compute_davies_bouldin,
@@ -108,7 +108,13 @@ def generate_clustering_report(
             features.astype(np.float64)
         ).astype(np.float32)
     else:
-        features_sc = features  # fallback: no scaler available
+        # No fitted scaler to reuse: standardise here, as CoilClusterer.fit does, so the
+        # pages labelled "StandardScaler space" are in that space (they used to get the
+        # raw features).
+        from sklearn.preprocessing import StandardScaler
+        features_sc = StandardScaler().fit_transform(
+            features.astype(np.float64)
+        ).astype(np.float32)
 
     sil = compute_silhouette(features_sc, labels)
     db  = compute_davies_bouldin(features_sc, labels)
@@ -157,11 +163,10 @@ _AMBER  = "#F9A825"
 _GREY   = "#546E7A"
 _LIGHT  = "#ECEFF1"
 _DARK   = "#212121"
-_CLUSTER_CMAP = "tab10"
 
 
 def _cluster_colors(k: int):
-    return matplotlib.colormaps[_CLUSTER_CMAP].resampled(max(k, 2))(np.linspace(0, 1, k))
+    return categorical_colors(k)
 
 
 def _header(fig, title: str, subtitle: str = "") -> None:
@@ -175,7 +180,7 @@ def _header(fig, title: str, subtitle: str = "") -> None:
 def _footer(fig) -> None:
     fig.text(0.5, 0.008,
              f"Generated {datetime.now().strftime('%Y-%m-%d %H:%M')}  |  "
-             "Flatness Clustering — Saas et al. (2017) + Asadi & Regan (2021)",
+             "Flatness Clustering",
              ha="center", va="bottom", fontsize=7, color=_GREY)
 
 
@@ -290,8 +295,8 @@ def _page_cover(pdf, features, labels, metadata, k, sil, db, ch, run_tag):
 
     # Reference
     fig.text(0.5, 0.11,
-             "Clustering quality: Saas et al. (2017) — silhouette, Davies-Bouldin, Calinski-Harabász\n"
-             "Soft assignment:    Asadi & Regan (2021) — DEC Student-t kernel\n"
+             "Clustering quality: silhouette (Rousseeuw 1987), Davies-Bouldin (1979), Calinski-Harabász (1974)\n"
+             "Soft assignment:    Student-t kernel of DEC (Xie, Girshick & Farhadi 2016)\n"
              "Features:           105 statistical + 1000 ROCKET (Group E, 500 kernels, Dempster 2020)",
              ha="center", fontsize=8, color=_GREY, linespacing=1.8, style="italic")
 
@@ -309,7 +314,7 @@ def _page_quality_metrics(pdf, features, labels, sil, db, ch, inertia_data, k):
     fig, axes = plt.subplots(n_rows, 3 if not has_elbow else 1,
                               figsize=(8.27, 11.69 if has_elbow else 5.5))
     _header(fig, "Cluster Quality Metrics",
-            "Saas et al. (2017) — three complementary cluster evaluation indices")
+            "Three cluster evaluation indices: silhouette, Davies-Bouldin, Calinski-Harabász")
     _footer(fig)
     fig.subplots_adjust(top=0.88, bottom=0.10, hspace=0.40, wspace=0.35)
 
@@ -390,7 +395,7 @@ def _page_elbow_from_data(pdf, inertia_data, chosen_k, sil, db, ch):
     fig, axes = plt.subplots(nrows, 1 if not has_extra else 2,
                               figsize=(8.27, 8 if has_extra else 4.5))
     _header(fig, "Elbow Curve + Multi-Metric k Selection",
-            "Saas et al. (2017) — inertia (elbow) + silhouette / DB / CH overlays")
+            "Inertia (elbow), with the silhouette, Davies-Bouldin and Calinski-Harabász")
     _footer(fig)
     fig.subplots_adjust(top=0.88, bottom=0.10, hspace=0.45, wspace=0.40)
 
@@ -531,43 +536,67 @@ def _feature_groups() -> List[tuple]:
     return [(_GROUP_NAMES[g], cols) for g, cols in feature_group_slices()]
 
 
+def _between_cluster_ss(features: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    """Between-cluster sum of squares of each feature: Σ_c n_c (mean_c − mean)²."""
+    X = np.asarray(features, dtype=np.float64)
+    ids, inverse, counts = np.unique(np.asarray(labels), return_inverse=True,
+                                     return_counts=True)
+    means = np.zeros((len(ids), X.shape[1]))
+    np.add.at(means, inverse, X)
+    means /= counts[:, None]
+    return (counts[:, None] * (means - X.mean(axis=0)) ** 2).sum(axis=0)
+
+
 def _page_feature_overview(pdf, features, features_sc, labels, k):  # noqa: ARG001
     """Feature overview page.
 
     Args:
-        features:    Raw (N, F) feature matrix — used for group bar chart so
-                     relative raw magnitudes are preserved across groups.
-        features_sc: StandardScaler-normalised (N, F) — used for L2-norm per
-                     cluster so norms are on a meaningful scale (~√F, about 33
-                     for the 1105 features).
+        features:    Raw (N, F) feature matrix; its column count is checked against
+                     the extractor's layout.
+        features_sc: StandardScaler-normalised (N, F), the space the model is fitted
+                     in: used for the groups' share of the separation and for the
+                     L2-norm per cluster (on a meaningful scale, ~√F, about 33 for the
+                     1105 features).
         labels:      (N,) cluster label array.
         k:           Number of clusters.
     """
     fig, axes = plt.subplots(1, 2, figsize=(8.27, 5.5))
     _header(fig, "Feature Overview",
-            "Feature group contributions (raw magnitude) and per-cluster norms (scaled)")
+            "Which feature groups separate the clusters, and per-cluster norms (scaled)")
     _footer(fig)
     fig.subplots_adjust(top=0.84, bottom=0.14, wspace=0.38)
 
-    # Group importance: mean |feature| per group on raw features
-    # Shows relative energy contribution of each feature group before normalisation
+    # Left: which feature groups separate the clusters. In the standardised space every
+    # feature has variance 1, and the clustering splits each feature's sum of squares into
+    # a within- and a between-cluster part; a group's share of the between-cluster sum of
+    # squares of all features is its share of the separation. Its share of the columns is
+    # drawn beside it for reference. The page used to compare the groups' mean raw
+    # magnitudes, which follow each group's units (profile amplitudes, spectral powers,
+    # kernel outputs) rather than what the groups do for the clustering.
     groups = _feature_groups()
     n_expected = groups[-1][1].stop
-    if features.shape[1] == n_expected:
+    if features.shape[1] == n_expected == features_sc.shape[1]:
         group_names = [g[0] for g in groups]
-        group_means = [float(np.abs(features[:, g[1]]).mean()) for g in groups]
-        total = sum(group_means) + 1e-12
-        group_pcts = [v / total * 100 for v in group_means]
+        between = _between_cluster_ss(features_sc, labels)
+        total = float(between.sum())
+        share = [float(between[slc].sum()) / total * 100 if total > 0 else 0.0
+                 for _, slc in groups]
+        columns = [(slc.stop - slc.start) / n_expected * 100 for _, slc in groups]
         group_colors = [_BLUE, _TEAL, _ORANGE, _RED, "#7B1FA2"]
+        x, w = np.arange(len(groups)), 0.38
 
-        axes[0].bar(group_names, group_pcts, color=group_colors,
-                    edgecolor="white", linewidth=1.2)
-        for i, v in enumerate(group_pcts):
-            axes[0].text(i, v + 1.0, f"{v:.1f}%", ha="center", fontsize=9)
-        axes[0].set_title("Feature Group Energy Share\n"
-                          f"(raw magnitude, 5 groups / {n_expected} dims)", fontsize=9)
-        axes[0].set_ylabel("% of total mean |feature|")
-        axes[0].set_ylim(0, max(group_pcts) * 1.2)
+        axes[0].bar(x - w / 2, share, w, color=group_colors, edgecolor="white",
+                    linewidth=1.2, label="between-cluster SS")
+        axes[0].bar(x + w / 2, columns, w, color="#B0BEC5", edgecolor="white",
+                    linewidth=1.2, label="columns")
+        for i, v in enumerate(share):
+            axes[0].text(i - w / 2, v + 1.0, f"{v:.1f}%", ha="center", fontsize=8)
+        axes[0].set_xticks(x, group_names, fontsize=7)
+        axes[0].set_title("Share of the Between-Cluster Sum of Squares\n"
+                          "(standardised features; grey: share of the columns)", fontsize=9)
+        axes[0].set_ylabel("% of the total")
+        axes[0].set_ylim(0, max(share + columns) * 1.2)
+        axes[0].legend(fontsize=7)
         axes[0].grid(axis="y", alpha=0.3)
     else:
         axes[0].axis("off")
@@ -583,8 +612,9 @@ def _page_feature_overview(pdf, features, features_sc, labels, k):  # noqa: ARG0
     axes[1].bar([f"C{c}" for c in cluster_ids], cluster_norms,
                 color=cluster_colors, edgecolor="white", linewidth=1)
     for i, v in enumerate(cluster_norms):
-        axes[1].text(i, v + max(cluster_norms) * 0.02, f"{v:.2f}",
-                     ha="center", fontsize=9)
+        axes[1].text(i, v + max(cluster_norms) * 0.02, f"{v:.1f}",
+                     ha="center", va="bottom", fontsize=6, rotation=90)
+    axes[1].tick_params(axis="x", labelsize=7, rotation=90)
     axes[1].set_title("Mean Feature L2-Norm per Cluster\n(StandardScaler space — expected ≈ √F)", fontsize=9)
     axes[1].set_xlabel("Cluster")
     axes[1].set_ylabel("Mean ‖z‖₂  (scaled)")
@@ -620,11 +650,10 @@ def _page_umap(pdf, features_sc, labels, metadata):
     reducer = umap.UMAP(n_components=2, n_neighbors=15, min_dist=0.1, random_state=42)
     emb = reducer.fit_transform(features_sc)
 
-    k = len(set(labels))
-    cmap = matplotlib.colormaps[_CLUSTER_CMAP].resampled(max(k, 2))
-
-    axes[0].scatter(emb[:, 0], emb[:, 1], c=labels,
-                    cmap=cmap, s=12, alpha=0.7, linewidths=0)
+    cluster_ids = np.unique(labels)
+    axes[0].scatter(emb[:, 0], emb[:, 1],
+                    c=categorical_colors(len(cluster_ids))[np.searchsorted(cluster_ids, labels)],
+                    s=12, alpha=0.7, linewidths=0)
     axes[0].set_title("Cluster labels", fontsize=9)
     axes[0].set_xlabel("UMAP dim 1"); axes[0].set_ylabel("UMAP dim 2")
 
@@ -636,10 +665,10 @@ def _page_umap(pdf, features_sc, labels, metadata):
             gt_int = np.array([unique_gt.index(v) for v in gt])
         else:
             gt_int = gt.astype(int)
-        k_gt = len(set(gt_int))
-        cmap_gt = matplotlib.colormaps["Set2"].resampled(max(k_gt, 2))
-        axes[1].scatter(emb[:, 0], emb[:, 1], c=gt_int,
-                        cmap=cmap_gt, s=12, alpha=0.7, linewidths=0)
+        gt_ids = np.unique(gt_int)
+        axes[1].scatter(emb[:, 0], emb[:, 1],
+                        c=categorical_colors(len(gt_ids))[np.searchsorted(gt_ids, gt_int)],
+                        s=12, alpha=0.7, linewidths=0)
         axes[1].set_title(f"Ground truth ({gt_col})", fontsize=9)
         axes[1].set_xlabel("UMAP dim 1"); axes[1].set_ylabel("UMAP dim 2")
 
@@ -764,7 +793,7 @@ def _page_soft_assignments(pdf, features, labels, clusterer, k):
 
     fig, ax = plt.subplots(figsize=(8.27, 7))
     _header(fig, "DEC Soft Assignment Probabilities",
-            "Asadi & Regan (2021) — Student-t kernel   q_ij = (1+d²)^{-1} / Σ(1+d²)^{-1}")
+            "Xie, Girshick & Farhadi (2016) — Student-t kernel, α = 1:   q_ij = (1+d²)^{-1} / Σ(1+d²)^{-1}")
     _footer(fig)
     fig.subplots_adjust(top=0.88, bottom=0.12, left=0.12, right=0.92)
 
@@ -799,7 +828,7 @@ def _page_metric_trends(pdf, inertia_data, chosen_k):
 
     fig = plt.figure(figsize=(8.27, 11.69))
     _header(fig, "Cluster Quality Trends Across k",
-            "All metrics evaluated for each candidate k — Saas et al. (2017)")
+            "All metrics evaluated for each candidate k")
     _footer(fig)
 
     ax = fig.add_axes([0.06, 0.10, 0.88, 0.74])
@@ -1064,8 +1093,7 @@ def _page_algorithm_comparison(pdf, algorithm_comparison_path: str) -> None:
     fig, ax = plt.subplots(figsize=(8.27, 11.69))  # A4 portrait
     fig.subplots_adjust(top=0.93, bottom=0.05, left=0.05, right=0.95)
     _header(fig, "Clustering Algorithm Comparison",
-            "KMeans / GMM / Agglomerative (Ward) / MiniBatchKMeans  "
-            "(Saas 2017, Ren 2021, Asadi 2021)")
+            "KMeans / GMM / Agglomerative (Ward) / MiniBatchKMeans")
     _footer(fig)
 
     img = plt.imread(algorithm_comparison_path)

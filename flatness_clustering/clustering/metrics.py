@@ -20,10 +20,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from flatness_clustering.clustering.colors import categorical_colors
 from sklearn.metrics import (
     silhouette_score as _sk_silhouette,
     davies_bouldin_score as _sk_davies_bouldin,
@@ -57,8 +57,8 @@ def compute_davies_bouldin(features: np.ndarray, labels: np.ndarray) -> float:
     Measures the average similarity between each cluster and its most similar
     neighbour (similarity = ratio of within-cluster scatter to centroid distance).
 
-    Reference: Saas et al. (2017) — DB index used alongside silhouette for
-    flatness defect cluster evaluation.
+    Reference: Davies & Bouldin (1979), "A cluster separation measure",
+    IEEE TPAMI 1(2).
 
     Args:
         features: (N, F) feature matrix.
@@ -79,8 +79,8 @@ def compute_calinski_harabasz(features: np.ndarray, labels: np.ndarray) -> float
     Ratio of between-cluster dispersion to within-cluster dispersion.
     Tends to favour convex, well-separated clusters.
 
-    Reference: Saas et al. (2017) — CH score alongside silhouette and DB
-    for flatness cluster selection.
+    Reference: Caliński & Harabasz (1974), "A dendrite method for cluster
+    analysis", Communications in Statistics 3(1).
 
     Args:
         features: (N, F) feature matrix.
@@ -102,9 +102,8 @@ def inertia_curve(
 ) -> Dict[int, Dict[str, float]]:
     """Compute KMeans inertia + three cluster quality metrics for a range of k.
 
-    Implements the multi-metric k selection from Saas et al. (2017):
-    evaluate inertia, silhouette (higher better), Davies-Bouldin (lower better),
-    and Calinski-Harabász (higher better) across k to find the best k.
+    Evaluates, for each k, the inertia, the silhouette (higher better), Davies-Bouldin
+    (lower better) and Calinski-Harabász (higher better), to choose k.
 
     Args:
         features:     (N, F) feature matrix.
@@ -141,7 +140,7 @@ def plot_elbow(
     output_path: Optional[str] = None,
     highlight_k: Optional[int] = None,
 ) -> None:
-    """Plot KMeans inertia vs. k with silhouette overlay (Saas et al. 2017).
+    """Plot KMeans inertia vs. k with silhouette overlay.
 
     Accepts either the legacy {k: float} format or the new
     {k: {"inertia": ..., "silhouette": ..., "db": ..., "ch": ...}} format.
@@ -189,7 +188,7 @@ def plot_elbow(
     ax.set_xlabel("Number of clusters k", fontsize=12)
     ax.set_ylabel("KMeans inertia", fontsize=12)
     ax.set_title("Elbow Curve — Flatness Profile Clustering\n"
-                 "(Saas et al. 2017: inertia + silhouette overlay)", fontsize=11)
+                 "(inertia, with the silhouette overlaid)", fontsize=11)
     ax.set_xticks(ks)
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
@@ -211,12 +210,10 @@ def plot_dendrogram(
     """Ward hierarchical clustering dendrogram with optimal flat-cut marker.
 
     Theoretical basis:
-      - Saas et al. 2017 (1710.02268): Ward linkage minimises within-cluster
-        variance and is recommended for dense, synchronised steel flatness profiles.
-      - NeurIPS 2019 "Flattening a Hierarchical Clustering through Active Learning"
-        (Vikram & Dasgupta): The dendrogram encodes all possible flat partitions;
-        the horizontal cut at height Z[-(k-1), 2] is the flat partition into k
-        clusters with maximum within-cluster homogeneity.
+      - Ward (1963): each merge joins the two clusters whose union least increases
+        the within-cluster sum of squares.
+      - Cutting the tree gives a flat partition: the cut just below the height of
+        the (k-1)-th last merge, Z[-(k-1), 2], leaves k clusters.
 
     The red dashed line marks the chosen cut (n_clusters). The gap between
     successive merge heights (largest gap = best k) is annotated.
@@ -260,7 +257,7 @@ def plot_dendrogram(
     ax.set_ylabel("Ward linkage distance", fontsize=9)
     ax.set_title(
         "Ward Hierarchical Dendrogram — Flatness Profile Clustering\n"
-        "Saas et al. 2017 + NeurIPS 2019 flat-cut criterion  "
+        "Ward (1963) linkage  "
         f"·  k = {n_clusters} selected",
         fontsize=10,
     )
@@ -413,13 +410,12 @@ def plot_tsne(
         else [(labels, "")],
     ):
         unique_lbl = sorted(set(lbl))
-        n_colors = max(len(unique_lbl), 6)
-        cmap = matplotlib.colormaps["tab10" if n_colors <= 10 else "tab20"].resampled(n_colors)
+        colors = categorical_colors(len(unique_lbl))
         for i, uid in enumerate(unique_lbl):
             mask = lbl == uid
             ax.scatter(
                 embeddings_2d[mask, 0], embeddings_2d[mask, 1],
-                c=[cmap(i / n_colors)], s=40, alpha=0.80,
+                c=[colors[i]], s=40, alpha=0.80,
                 linewidths=0.3, edgecolors="white",
                 label=str(uid),
             )
@@ -439,7 +435,7 @@ def plot_tsne(
 
 
 # ---------------------------------------------------------------------------
-# Multi-algorithm comparison  (Saas 2017, Ren 2021, Asadi 2021)
+# Multi-algorithm comparison
 # ---------------------------------------------------------------------------
 
 def compare_algorithms(
@@ -455,9 +451,6 @@ def compare_algorithms(
       - Calinski-Harabász: [0, ∞), higher is better
 
     Spectral is excluded as it is O(n²) in memory and too slow on large datasets.
-
-    Motivated by Saas et al. 2017 (1710.02268) for time-series clustering
-    algorithm selection, and Ren et al. 2021 (DeepAL Survey) for GMM.
 
     Args:
         features:     (N, F) float32 feature matrix (unscaled).
@@ -516,8 +509,6 @@ def plot_algorithm_comparison(
     Produces a 3-row figure showing how each metric evolves with cluster count for
     each algorithm. A vertical dashed line marks the chosen k (highlight_k).
 
-    Motivated by Saas et al. 2017 — multi-metric elbow analysis for algorithm selection.
-
     Args:
         comparison_df: Output of compare_algorithms().
         output_path:   Path to save the PNG.
@@ -532,8 +523,9 @@ def plot_algorithm_comparison(
         for i, (m, c) in enumerate(zip(methods, colors))
     }
 
-    fig, axes = plt.subplots(3, 1, figsize=(12, 9), sharex=True)
-    fig.subplots_adjust(hspace=0.45, top=0.90, bottom=0.10)
+    # Constrained layout reserves room for the two-line title and the shared
+    # legend, which used to sit on top of each other and on the first panel title.
+    fig, axes = plt.subplots(3, 1, figsize=(12, 9), sharex=True, layout="constrained")
     fig.suptitle(
         "Clustering Algorithm Comparison\n"
         "KMeans / GMM / Agglomerative (Ward) / MiniBatchKMeans",
@@ -559,11 +551,11 @@ def plot_algorithm_comparison(
         ax.grid(alpha=0.3)
         ax.tick_params(labelsize=10)
 
-    # Single shared legend at top of figure
+    # One legend for the three panels, under the last one (an outside legend at
+    # the top would be drawn over the title)
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=len(methods) + 1,
-              fontsize=10, framealpha=0.9,
-              bbox_to_anchor=(0.5, 0.955))
+    fig.legend(handles, labels, loc="outside lower center", ncol=len(methods) + 1,
+               fontsize=10, framealpha=0.9)
 
     axes[-1].set_xlabel("Number of clusters (k)", fontsize=11)
     k_vals = sorted(comparison_df["k"].unique())
@@ -721,9 +713,7 @@ def plot_umap(
     embedding = reducer.fit_transform(features.astype(np.float32))
 
     unique_labels = sorted(set(labels))
-    cmap = plt.get_cmap("tab10" if len(unique_labels) <= 10 else "tab20")
-    n_colors = max(10, len(unique_labels))
-    colors = [cmap(i / n_colors) for i in range(len(unique_labels))]
+    colors = categorical_colors(len(unique_labels))
 
     fig, ax = plt.subplots(figsize=(8, 6))
     for idx, lbl in enumerate(unique_labels):

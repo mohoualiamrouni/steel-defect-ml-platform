@@ -160,9 +160,11 @@ class PipelineActiveLearner:
         combined = {path: float(self.beta @ scores)
                     for path, scores in stage_scores.items()}
 
-        # Log combined score distribution for this selection
+        # Log combined score distribution for this selection, and how many cycles
+        # (step() calls) came before it: that says which β it used.
         scores_arr = np.array(list(combined.values()))
         self.score_history.append({
+            "after_cycles": len(self.U_history),
             "mean":   float(scores_arr.mean()),
             "std":    float(scores_arr.std()),
             "max":    float(scores_arr.max()),
@@ -257,36 +259,60 @@ class PipelineActiveLearner:
     # Export / serialization
     # ----------------------------------------------------------------
 
-    def to_dataframe(self, stage_labels: Optional[List[str]] = None) -> pd.DataFrame:
-        """Export full history as a tidy DataFrame.
+    def history_by_cycle(self) -> pd.DataFrame:
+        """The run's history, one row per number of cycles completed (c = 0 .. cycles_run()).
 
-        Returns:
-            DataFrame with columns:
-                cycle, stage, stage_label, beta, certainty_U,
-                delta_normalized, combined_score_mean, combined_score_p90
+        A cycle is one :meth:`step` call. Row ``c`` holds:
+
+        * ``beta_<d>``: the weights in effect after ``c`` cycles. The first step only
+          records the starting certainty, so the weights after 1 cycle are the initial ones.
+        * ``U_<d>``: the certainty measured by step ``c`` (from c = 1).
+        * ``delta_<d>``: the normalised change that step ``c`` applied (from c = 2).
+        * ``selection_mean``, ``selection_std``, ``selection_p90``: the combined scores of
+          the selection made after ``c`` cycles, the last one if there were several. A
+          selection after ``c`` cycles ranks the pool with the weights of row ``c``.
+        """
+        n = len(self.U_history)
+        rows = []
+        for c in range(n + 1):
+            beta = self.beta_history[max(c - 1, 0)]
+            row: Dict = {"cycle": c}
+            for d in range(self.D):
+                row[f"beta_{d}"] = float(beta[d])
+                row[f"U_{d}"] = float(self.U_history[c - 1][d]) if c >= 1 else np.nan
+                row[f"delta_{d}"] = (float(self.delta_history[c - 2][d])
+                                     if c >= 2 else np.nan)
+            row.update(selection_mean=np.nan, selection_std=np.nan, selection_p90=np.nan)
+            rows.append(row)
+        for record in self.score_history:
+            c = record.get("after_cycles")
+            if c is not None and 0 <= c <= n:
+                rows[c].update(selection_mean=record["mean"], selection_std=record["std"],
+                               selection_p90=record["p90"])
+        return pd.DataFrame(rows)
+
+    def to_dataframe(self, stage_labels: Optional[List[str]] = None) -> pd.DataFrame:
+        """:meth:`history_by_cycle` as a tidy table, one row per cycle count and stage.
+
+        Columns: cycle (cycles completed), stage, stage_label, beta, certainty_U,
+        delta_normalized, combined_score_mean, combined_score_p90 (empty where the row has
+        no such value).
         """
         labels = stage_labels or _stage_labels(self.D)
-        beta_arr = np.array(self.beta_history)   # (T+1, D)
-
+        wide = self.history_by_cycle()
         rows = []
-        n_cycles = len(self.beta_history)
-        for t in range(n_cycles):
+        for record in wide.to_dict("records"):
             for d in range(self.D):
-                row: Dict = {
-                    "cycle":       t,
-                    "stage":       d,
-                    "stage_label": labels[d],
-                    "beta":        float(beta_arr[t, d]),
-                }
-                if t > 0 and t - 1 < len(self.U_history):
-                    row["certainty_U"] = float(self.U_history[t - 1][d])
-                if t > 0 and t - 1 < len(self.delta_history):
-                    row["delta_normalized"] = float(self.delta_history[t - 1][d])
-                if t - 1 < len(self.score_history) and t > 0:
-                    row["combined_score_mean"] = self.score_history[t - 1]["mean"]
-                    row["combined_score_p90"]  = self.score_history[t - 1]["p90"]
-                rows.append(row)
-
+                rows.append({
+                    "cycle":               int(record["cycle"]),
+                    "stage":               d,
+                    "stage_label":         labels[d],
+                    "beta":                record[f"beta_{d}"],
+                    "certainty_U":         record[f"U_{d}"],
+                    "delta_normalized":    record[f"delta_{d}"],
+                    "combined_score_mean": record["selection_mean"],
+                    "combined_score_p90":  record["selection_p90"],
+                })
         return pd.DataFrame(rows)
 
     def save_history(self, output_path: str, stage_labels: Optional[List[str]] = None) -> None:
@@ -335,21 +361,27 @@ class PipelineActiveLearner:
         stage_labels: Optional[List[str]] = None,
         output_path: Optional[str] = None,
     ) -> None:
-        """Plot β evolution, certainty U(d), combined score distribution.
+        """Plot β, the certainty U(d) and the selections' combined scores.
 
-        Three subplots:
-          1. β weight per stage over cycles
-          2. Average certainty U(d) per stage (tracks model improvement)
-          3. Combined score distribution (mean ± std band + p90 line)
+        One x-axis for the three subplots: the number of cycles completed (step() calls),
+        as in :meth:`history_by_cycle`.
+
+          1. β per stage after each cycle count
+          2. Average certainty U(d) measured at each cycle
+          3. Combined score distribution of each selection (mean ± std band + p90 line),
+             at the cycle count it was made after
         """
         import matplotlib.pyplot as plt
+        from matplotlib.ticker import MaxNLocator
 
-        beta_arr = np.array(self.beta_history)   # (T+1, D)
+        history = self.history_by_cycle()
+        cycles = history["cycle"].to_numpy()
         labels = stage_labels or _stage_labels(self.D)
-        colors = plt.cm.tab10(np.linspace(0, 1, self.D))
+        colors = _stage_colors(self.D)
 
         has_U      = len(self.U_history) > 0
-        has_scores = len(self.score_history) > 0
+        selected   = history.dropna(subset=["selection_mean"])
+        has_scores = len(selected) > 0
         n_rows = 1 + int(has_U) + int(has_scores)
 
         fig, axes = plt.subplots(n_rows, 1, figsize=(9, 3.5 * n_rows), sharex=True)
@@ -358,42 +390,33 @@ class PipelineActiveLearner:
 
         # ── Subplot 1: β weights ──────────────────────────────────────
         ax0 = axes[0]
-        cycles = np.arange(len(beta_arr))
         for d in range(self.D):
-            ax0.plot(cycles, beta_arr[:, d], marker="o", markersize=4,
+            ax0.plot(cycles, history[f"beta_{d}"], marker="o", markersize=4,
                      label=labels[d], color=colors[d], lw=1.8)
         ax0.set_ylabel("β weight  (L1-normalised, sums to 1)")
-        ax0.set_title(
-            "Roth & Small (2008) — Stage Weights β\n"
-            "Weight shifts from early to later stages as each plateaus",
-            fontsize=9,
-        )
-        ax0.legend(loc="upper right", fontsize=8)
+        ax0.set_title("Roth & Small (2008) — Stage Weights β after each cycle", fontsize=9)
         ax0.set_ylim(-0.05, 1.1)
         ax0.grid(alpha=0.3)
 
-        # Annotate convergence if reached
-        if self.has_converged() and len(self.delta_history) > 0:
-            first_conv = max(0, len(beta_arr) - self._converged_streak - 1)
-            ax0.axvline(first_conv, color="#F44336", linestyle=":",
-                        alpha=0.7, label="convergence")
+        # Mark where β stopped moving, if it converged: the last
+        # convergence_streak cycles each moved it by less than convergence_tol.
+        if self.has_converged():
+            ax0.axvline(self.cycles_run() - self._converged_streak, color="#F44336",
+                        linestyle=":", alpha=0.7, label="β stable from here")
+        ax0.legend(loc="upper right", fontsize=8)
 
         row = 1
 
         # ── Subplot 2: Certainty U(d) ─────────────────────────────────
         if has_U:
-            U_arr = np.array(self.U_history)   # (T, D)
             ax1 = axes[row]; row += 1
             for d in range(self.D):
-                ax1.plot(np.arange(1, len(U_arr) + 1), U_arr[:, d],
+                ax1.plot(cycles[1:], history[f"U_{d}"].to_numpy()[1:],
                          marker="s", markersize=4, linestyle="--",
                          label=labels[d], color=colors[d], lw=1.5)
             ax1.set_ylabel("Avg certainty U(d) = mean(1 − H_norm)")
-            ax1.set_title(
-                "Per-Stage Certainty  U(d)\n"
-                "Increases as model improves; drives β update direction",
-                fontsize=9,
-            )
+            ax1.set_title("Per-Stage Certainty U(d) on the pool, measured at each cycle",
+                          fontsize=9)
             ax1.legend(loc="lower right", fontsize=8)
             ax1.set_ylim(0, 1.05)
             ax1.grid(alpha=0.3)
@@ -401,26 +424,23 @@ class PipelineActiveLearner:
         # ── Subplot 3: Combined score distribution ────────────────────
         if has_scores:
             ax2 = axes[row]
-            cycles_s = np.arange(1, len(self.score_history) + 1)
-            means = np.array([s["mean"] for s in self.score_history])
-            stds  = np.array([s["std"]  for s in self.score_history])
-            p90s  = np.array([s["p90"]  for s in self.score_history])
-
-            ax2.plot(cycles_s, means, color="#2196F3", lw=1.8, label="Mean score")
-            ax2.fill_between(cycles_s, means - stds, means + stds,
+            x = selected["cycle"].to_numpy()
+            means = selected["selection_mean"].to_numpy()
+            stds = selected["selection_std"].to_numpy()
+            ax2.plot(x, means, color="#2196F3", lw=1.8, marker="o", markersize=4,
+                     label="Mean score")
+            ax2.fill_between(x, means - stds, means + stds,
                              alpha=0.2, color="#2196F3", label="±1 std")
-            ax2.plot(cycles_s, p90s, color="#FF9800", linestyle="--",
+            ax2.plot(x, selected["selection_p90"], color="#FF9800", linestyle="--",
                      lw=1.5, label="p90 score")
-            ax2.set_xlabel("Labeling cycle")
             ax2.set_ylabel("Combined uncertainty score")
-            ax2.set_title(
-                "Combined Score Distribution  Σ_d β^(d)·uncertainty^(d)\n"
-                "Rising mean = more uncertain images remain; falling = pool depleting",
-                fontsize=9,
-            )
+            ax2.set_title("Combined Score Σ_d β^(d)·uncertainty^(d) of each selection, "
+                          "at the cycle count it followed", fontsize=9)
             ax2.legend(fontsize=8)
             ax2.set_ylim(0, 1.05)
             ax2.grid(alpha=0.3)
+        axes[-1].set_xlabel("Cycles completed")
+        axes[-1].xaxis.set_major_locator(MaxNLocator(integer=True))
 
         fig.tight_layout()
         if output_path:
@@ -451,15 +471,18 @@ class PipelineActiveLearner:
             Absolute path to the saved PDF.
         """
         import matplotlib.pyplot as plt
+        from matplotlib.ticker import MaxNLocator
         from matplotlib.backends.backend_pdf import PdfPages
         from datetime import datetime
 
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
         labels = stage_labels or _stage_labels(self.D)
-        colors = plt.cm.tab10(np.linspace(0, 1, self.D))
+        colors = _stage_colors(self.D)
 
         beta_arr = np.array(self.beta_history)   # (T+1, D)
         T = self.cycles_run()
+        history = self.history_by_cycle()
+        cycles = history["cycle"].to_numpy()
 
         DARK  = "#212121"
         BLUE  = "#1565C0"
@@ -520,22 +543,27 @@ class PipelineActiveLearner:
             # axhline rejects a transform (it builds its own), so draw the rules as
             # plain lines in axes coordinates.
             ax_t.plot([0, 1], [0.84, 0.84], color=GREY, lw=0.5, transform=ax_t.transAxes)
+            # The rows share the space under the header, whatever the number of stages:
+            # at the former fixed 0.14 per row, the rows from the seventh on fell off the
+            # table.
+            row_h = min(0.14, 0.80 / max(self.D, 1))
+            font = 8.5 if row_h >= 0.08 else max(5.0, 8.5 * row_h / 0.08)
             for d in range(self.D):
-                y = 0.78 - d * 0.14
+                y = 0.78 - d * row_h
                 row_vals = [str(d), labels[d],
                             f"{beta_arr[-1, d]:.4f}", f"{beta_arr[0, d]:.4f}"]
                 for xi, val in zip(col_x, row_vals):
                     fw = "bold" if d == dominant else "normal"
-                    ax_t.text(xi, y, val, fontsize=8.5, color=BLUE if d == dominant else DARK,
+                    ax_t.text(xi, y, val, fontsize=font, color=BLUE if d == dominant else DARK,
                               fontweight=fw, transform=ax_t.transAxes)
-                ax_t.plot([0, 1], [y - 0.05, y - 0.05], color="#E0E0E0", lw=0.3,
-                          transform=ax_t.transAxes)
+                ax_t.plot([0, 1], [y - row_h * 0.35, y - row_h * 0.35], color="#E0E0E0",
+                          lw=0.3, transform=ax_t.transAxes)
 
             # Algorithm reference
             fig.text(0.5, 0.20,
                      "Algorithm 1: β(d)_t = β(d)_{t-1} + λ · ΔU(d)_t / ‖ΔU_t‖\n"
-                     "             β_t = β_t / ‖β_t‖₁\n"
-                     "U(d) = mean certainty = 1 − H_norm(d)  (increases as model improves)",
+                     "             β_t = max(β_t, 0) / ‖max(β_t, 0)‖₁\n"
+                     "U(d) = mean over the pool of the certainty 1 − H_norm(d)",
                      ha="center", fontsize=8, color=GREY, linespacing=2.0, style="italic")
 
             pdf.savefig(fig, bbox_inches="tight")
@@ -552,32 +580,33 @@ class PipelineActiveLearner:
             fig.subplots_adjust(top=0.88, bottom=0.10, hspace=0.35)
             fig.suptitle("Stage Weights β and Certainty U(d) Evolution", fontsize=11)
 
-            cycles = np.arange(len(beta_arr))
             for d in range(self.D):
-                axes[0].plot(cycles, beta_arr[:, d], marker="o", markersize=4,
+                axes[0].plot(cycles, history[f"beta_{d}"], marker="o", markersize=4,
                              label=labels[d], color=colors[d], lw=1.8)
             axes[0].set_ylabel("β weight")
-            axes[0].set_title("β per stage — weight shifts as stages plateau", fontsize=9)
+            axes[0].set_title("β per stage after each cycle", fontsize=9)
             axes[0].legend(fontsize=8, loc="upper right")
             axes[0].set_ylim(-0.05, 1.1); axes[0].grid(alpha=0.3)
 
             if has_U:
-                U_arr = np.array(self.U_history)
                 for d in range(self.D):
-                    axes[1].plot(np.arange(1, len(U_arr) + 1), U_arr[:, d],
+                    axes[1].plot(cycles[1:], history[f"U_{d}"].to_numpy()[1:],
                                  marker="s", markersize=4, linestyle="--",
                                  label=labels[d], color=colors[d], lw=1.5)
-                axes[1].set_xlabel("Labeling cycle")
                 axes[1].set_ylabel("Avg certainty U(d)")
-                axes[1].set_title("U(d) = mean(1 − H_norm) — increases as model learns", fontsize=9)
+                axes[1].set_title("U(d) = mean(1 − H_norm) on the pool, at each cycle",
+                                  fontsize=9)
                 axes[1].legend(fontsize=8, loc="lower right")
                 axes[1].set_ylim(0, 1.05); axes[1].grid(alpha=0.3)
+            axes[-1].set_xlabel("Cycles completed")
+            axes[-1].xaxis.set_major_locator(MaxNLocator(integer=True))
 
             pdf.savefig(fig, bbox_inches="tight")
             plt.close(fig)
 
             # ── Page 3: Score distribution + ΔU ──────────────────────
-            has_scores = len(self.score_history) > 0
+            selected = history.dropna(subset=["selection_mean"])
+            has_scores = len(selected) > 0
             has_delta  = len(self.delta_history) > 0
             if has_scores or has_delta:
                 ncols = 1 + int(has_delta)
@@ -586,35 +615,36 @@ class PipelineActiveLearner:
                 if ncols == 1:
                     axes = [axes]
                 fig.subplots_adjust(top=0.85, bottom=0.14, wspace=0.38)
-                fig.suptitle("Combined Score Distribution and ΔU per Cycle", fontsize=10)
+                fig.suptitle("Combined Score of Each Selection and ΔU per Cycle", fontsize=10)
 
                 if has_scores:
-                    cycles_s = np.arange(1, len(self.score_history) + 1)
-                    means = np.array([s["mean"] for s in self.score_history])
-                    stds  = np.array([s["std"]  for s in self.score_history])
-                    p90s  = np.array([s["p90"]  for s in self.score_history])
-                    axes[0].plot(cycles_s, means, color=BLUE, lw=1.8, label="Mean")
-                    axes[0].fill_between(cycles_s, means - stds, means + stds,
+                    x = selected["cycle"].to_numpy()
+                    means = selected["selection_mean"].to_numpy()
+                    stds = selected["selection_std"].to_numpy()
+                    axes[0].plot(x, means, color=BLUE, lw=1.8, marker="o", markersize=4,
+                                 label="Mean")
+                    axes[0].fill_between(x, means - stds, means + stds,
                                          alpha=0.2, color=BLUE, label="±1 std")
-                    axes[0].plot(cycles_s, p90s, color="#FF9800", linestyle="--",
-                                 lw=1.5, label="p90")
-                    axes[0].set_xlabel("Cycle")
+                    axes[0].plot(x, selected["selection_p90"], color="#FF9800",
+                                 linestyle="--", lw=1.5, label="p90")
+                    axes[0].set_xlabel("Cycles completed before the selection")
+                    axes[0].xaxis.set_major_locator(MaxNLocator(integer=True))
                     axes[0].set_ylabel("Combined uncertainty score")
                     axes[0].set_title("Score Distribution  Σ_d β^(d)·u^(d)", fontsize=9)
                     axes[0].legend(fontsize=8)
                     axes[0].set_ylim(0, 1.05); axes[0].grid(alpha=0.3)
 
                 if has_delta:
-                    delta_arr = np.array(self.delta_history)   # (T, D)
                     for d in range(self.D):
-                        axes[-1].plot(np.arange(1, len(delta_arr) + 1), delta_arr[:, d],
+                        axes[-1].plot(cycles[2:], history[f"delta_{d}"].to_numpy()[2:],
                                       marker="^", markersize=4, linestyle=":",
                                       label=labels[d], color=colors[d], lw=1.4)
                     axes[-1].axhline(0, color=GREY, lw=0.8, alpha=0.5)
                     axes[-1].set_xlabel("Cycle")
+                    axes[-1].xaxis.set_major_locator(MaxNLocator(integer=True))
                     axes[-1].set_ylabel("ΔU (normalized)")
                     axes[-1].set_title("Normalized ΔU per Stage\n"
-                                       ">0: improving  <0: regressing", fontsize=9)
+                                       ">0: certainty rose  <0: certainty fell", fontsize=9)
                     axes[-1].legend(fontsize=8)
                     axes[-1].grid(alpha=0.3)
 
@@ -637,3 +667,15 @@ class PipelineActiveLearner:
 def _stage_labels(D: int) -> List[str]:
     defaults = ["detection", "classification", "severity", "quality"]
     return [f"stage_{d}" if d >= len(defaults) else defaults[d] for d in range(D)]
+
+
+def _stage_colors(D: int) -> list:
+    """D distinct colours. tab10 sampled at linspace(0, 1, D) gave two stages one colour
+    as soon as D exceeded 10; here tab10's colours serve up to 10 stages, tab20's up to 20,
+    then evenly spaced hues."""
+    import matplotlib
+    if D <= 10:
+        return list(matplotlib.colormaps["tab10"].colors[:D])
+    if D <= 20:
+        return list(matplotlib.colormaps["tab20"].colors[:D])
+    return list(matplotlib.colormaps["hsv"](np.linspace(0.0, 1.0, D, endpoint=False)))

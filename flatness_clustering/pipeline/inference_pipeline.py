@@ -5,8 +5,8 @@ Flatness Clustering — Inference Pipeline
 Assigns a new coil flatness profile to the nearest cluster using a
 pre-trained CoilClusterer.
 
-Confidence is computed via the DEC Student-t soft assignment kernel
-(Asadi & Regan 2021):
+Confidence is computed via the Student-t soft assignment kernel of DEC
+(Xie, Girshick & Farhadi 2016, Eq. 1):
     q_j = (1 + d_j² / α)^{-(α+1)/2} / Σ_{j'} (1 + d_{j'}² / α)^{-(α+1)/2}
 so `soft_assignments` sums to 1.0 and `confidence = max(soft_assignments)`.
 
@@ -67,7 +67,7 @@ def assign_new_coil(
             cluster_id       : int — nearest cluster (argmax of soft_assignments)
             cluster_distances: np.ndarray (K,) — distance to each centroid
             soft_assignments : np.ndarray (K,) — DEC soft membership probabilities,
-                               sums to 1.0 (Asadi & Regan 2021)
+                               sums to 1.0 (Xie et al. 2016, Eq. 1)
             confidence       : float in [0, 1] — max(soft_assignments)
             is_outlier       : bool
 

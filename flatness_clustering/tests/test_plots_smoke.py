@@ -148,3 +148,13 @@ def test_clustering_report_renders(real_coils, tmp_path):
         gap_result=metrics.gap_statistic(features, k_range=(2, 5), n_references=3, random_state=0),
     )
     assert out.stat().st_size > 0
+
+
+def test_clustering_report_renders_without_a_model(real_coils, tmp_path):
+    """Without a clusterer the report standardises the features itself."""
+    features, profiles, metadata = real_coils
+    labels = metadata["class_id"].to_numpy()
+    out = tmp_path / "report.pdf"
+    generate_clustering_report(features, labels, metadata, output_path=str(out),
+                               profiles=profiles, n_clusters=K, run_tag="smoke")
+    assert out.stat().st_size > 0

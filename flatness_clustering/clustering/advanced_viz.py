@@ -26,13 +26,13 @@ from __future__ import annotations
 
 import os
 
-import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import numpy as np
 import pandas as pd
 import seaborn as sns
 
+from flatness_clustering.clustering.colors import categorical_colors
 from flatness_clustering.features.statistical_features import feature_group_slices
 
 
@@ -40,7 +40,6 @@ from flatness_clustering.features.statistical_features import feature_group_slic
 # Shared constants
 # ---------------------------------------------------------------------------
 
-_CMAP   = "tab10"
 _DARK   = "#212121"
 _GREY   = "#546E7A"
 _DPI    = 150
@@ -53,7 +52,7 @@ _GROUPS = [(_GROUP_NAMES[g], cols) for g, cols in feature_group_slices()]
 
 
 def _cluster_colors(k: int) -> np.ndarray:
-    return matplotlib.colormaps[_CMAP].resampled(max(k, 2))(np.linspace(0, 1, k))
+    return categorical_colors(k)
 
 
 def _footer(fig) -> None:
@@ -65,6 +64,39 @@ def _footer(fig) -> None:
 # ---------------------------------------------------------------------------
 # 1. Feature Discriminability (ANOVA F-score — Fisher 1925)
 # ---------------------------------------------------------------------------
+
+def anova_f(features: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    """One-way ANOVA F of each feature across the clusters (Fisher 1925).
+
+    F = [SS_between / (k - 1)] / [SS_within / (N - k)]. A cluster of a single coil is
+    allowed: it adds nothing to the within-cluster sum of squares. F is NaN for a feature
+    without any spread and infinite for one that varies between clusters only. All NaN
+    when there are fewer than 2 clusters, or no more coils than clusters.
+    """
+    X = np.asarray(features, dtype=np.float64)
+    ids, inverse, counts = np.unique(np.asarray(labels), return_inverse=True,
+                                     return_counts=True)
+    k, n = len(ids), len(X)
+    if k < 2 or n <= k:
+        return np.full(X.shape[1], np.nan)
+    means = np.zeros((k, X.shape[1]))
+    np.add.at(means, inverse, X)
+    means /= counts[:, None]
+    ss_between = (counts[:, None] * (means - X.mean(axis=0)) ** 2).sum(axis=0)
+    ss_within = ((X - means[inverse]) ** 2).sum(axis=0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        f = (ss_between / (k - 1)) / (ss_within / (n - k))
+    # The two degenerate cases are read off the values, as scipy's f_oneway does: rounding
+    # leaves sums of squares near 1e-30 where they should be 0, and their ratio is then
+    # an arbitrary number (12 for nine values of 0.1 in three clusters).
+    lo = np.full((k, X.shape[1]), np.inf)
+    hi = np.full((k, X.shape[1]), -np.inf)
+    np.minimum.at(lo, inverse, X)
+    np.maximum.at(hi, inverse, X)
+    f[(lo == hi).all(axis=0)] = np.inf
+    f[X.min(axis=0) == X.max(axis=0)] = np.nan
+    return f
+
 
 def plot_feature_discriminability(
     features: np.ndarray,
@@ -86,32 +118,28 @@ def plot_feature_discriminability(
         labels:      (N,) int cluster label array.
         output_path: Where to save the PNG.
     """
-    from scipy.stats import f_oneway
-
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
-
-    cluster_ids = sorted(set(labels))
     n_features = features.shape[1]
 
-    # Compute per-feature ANOVA F-score
-    f_scores = np.zeros(n_features, dtype=np.float64)
-    for j in range(n_features):
-        groups = [features[labels == cid, j] for cid in cluster_ids]
-        # Need at least 2 samples per group for ANOVA
-        if all(len(g) >= 2 for g in groups):
-            f_val, _ = f_oneway(*groups)
-            f_scores[j] = f_val if np.isfinite(f_val) else 0.0
+    # Per-feature one-way ANOVA F. A cluster of one coil used to zero every F; now only
+    # finite F values are averaged and ranked. A feature without any spread has no F, and
+    # one that varies between clusters only has an infinite F: both are counted in the
+    # left panel's title instead.
+    f_all = anova_f(features, labels)
+    finite = np.isfinite(f_all)
+    n_constant, n_infinite = int(np.isnan(f_all).sum()), int(np.isinf(f_all).sum())
+    f_scores = np.where(finite, f_all, np.nan)
 
-    # Group-level mean F
+    # Group-level mean F, over the group's finite values
     group_names = [g[0] for g in _GROUPS]
     group_f = []
     for _, slc in _GROUPS:
-        indices = range(*slc.indices(n_features))
-        group_f.append(float(f_scores[list(indices)].mean()) if len(list(indices)) > 0 else 0.0)
+        values = f_scores[slc]
+        group_f.append(float(np.nanmean(values)) if np.isfinite(values).any() else 0.0)
 
-    # Top 15 individual features
-    top_k = min(15, n_features)
-    top_idx = np.argsort(f_scores)[::-1][:top_k]
+    # Top 15 individual features, among those with a finite F
+    top_k = min(15, int(finite.sum()))
+    top_idx = np.argsort(np.where(finite, f_all, -np.inf))[::-1][:top_k]
 
     # Map feature index to group name
     def _feat_group(idx):
@@ -131,10 +159,12 @@ def plot_feature_discriminability(
     for i, v in enumerate(group_f):
         axes[0].text(i, v + max(group_f) * 0.02, f"{v:.1f}",
                      ha="center", fontsize=9, fontweight="bold")
-    axes[0].set_ylabel("Mean ANOVA F-score")
+    axes[0].set_ylabel("Mean ANOVA F-score (finite values)")
+    left_out = (f"\n{n_constant} features without spread, {n_infinite} without "
+                f"within-cluster spread: left out" if n_constant or n_infinite else "")
     axes[0].set_title("Cluster Discriminability by Feature Group\n"
-                      "F = MS_between / MS_within  —  higher = more discriminative",
-                      fontsize=9)
+                      "F = MS_between / MS_within  —  higher = more discriminative"
+                      + left_out, fontsize=9)
     axes[0].grid(axis="y", alpha=0.3)
 
     # Right: top 15 individual features

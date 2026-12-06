@@ -1736,7 +1736,12 @@ def _plot_kde_heatmap(df, output_dir, prefix, name_a, name_b):
 
 
 def _plot_violin_per_class(df, output_dir, prefix, name_a, name_b):
-    """Violin plot of confidence per predicted class (A vs B side-by-side)."""
+    """Violin plot of A's and B's confidences, side by side, for each class A predicted.
+
+    A violin needs two distinct values to estimate a density. A class whose images give
+    one confidence value (one image, or identical scores) is drawn as its points; it used
+    to be drawn as a violin of the invented values [0.5, 0.5].
+    """
     classes = sorted(df["pred_a"].unique())
     k = len(classes)
 
@@ -1748,17 +1753,22 @@ def _plot_violin_per_class(df, output_dir, prefix, name_a, name_b):
     colors  = {"a": "#2196F3", "b": "#FF9800"}
 
     for side, col in [("a", "confidence_a"), ("b", "confidence_b")]:
-        data = [df.loc[df["pred_a"] == c, col].values for c in classes]
-        data = [d if len(d) > 1 else np.array([0.5, 0.5]) for d in data]
-        positions = [i + offsets[side] for i in range(k)]
-        parts = ax.violinplot(data, positions=positions,
-                              widths=width * 0.9,
-                              showmedians=True, showextrema=False)
-        for pc in parts["bodies"]:
-            pc.set_facecolor(colors[side])
-            pc.set_alpha(0.65)
-        parts["cmedians"].set_color("#212121")
-        parts["cmedians"].set_linewidth(1.5)
+        data = [df.loc[df["pred_a"] == c, col].to_numpy(np.float64) for c in classes]
+        spread = [i for i, d in enumerate(data) if len(np.unique(d)) > 1]
+        if spread:
+            parts = ax.violinplot([data[i] for i in spread],
+                                  positions=[i + offsets[side] for i in spread],
+                                  widths=width * 0.9,
+                                  showmedians=True, showextrema=False)
+            for pc in parts["bodies"]:
+                pc.set_facecolor(colors[side])
+                pc.set_alpha(0.65)
+            parts["cmedians"].set_color("#212121")
+            parts["cmedians"].set_linewidth(1.5)
+        for i, d in enumerate(data):
+            if i not in spread and len(d):
+                ax.scatter(np.full(len(d), i + offsets[side]), d, s=16, zorder=3,
+                           color=colors[side], edgecolors="#212121", linewidths=0.5)
 
     # Agreement rate annotation per class
     for i, c in enumerate(classes):
@@ -1770,11 +1780,13 @@ def _plot_violin_per_class(df, output_dir, prefix, name_a, name_b):
 
     ax.set_xticks(range(k))
     ax.set_xticklabels([_class_label(c) for c in classes], fontsize=9, rotation=30, ha="right")
+    ax.set_xlabel("Class predicted by A")
     ax.set_ylim(0, 1.18)
     ax.set_ylabel("Confidence score")
     ax.set_title(
-        "Confidence Distribution per Class — A vs B\n"
-        "Width = density  ·  Bar = median  ·  n / agreement rate shown above",
+        "Confidence of A and B on the images A put in each class\n"
+        "Width = density  ·  Bar = median  ·  dots: classes with one confidence value  ·  "
+        "n / agreement rate above",
         fontsize=9,
     )
     legend_patches = [
@@ -1961,7 +1973,7 @@ def _plot_disagreement_decomposition(df, output_dir, prefix):
 
 
 # ---------------------------------------------------------------------------
-# Calibration metrics  (Guo et al. 2017, Ovadia et al. 2019)
+# Calibration metrics  (Guo et al. 2017)
 # ---------------------------------------------------------------------------
 
 def expected_calibration_error(
@@ -2039,30 +2051,50 @@ def maximum_calibration_error(
     return float(mce)
 
 
-def calibration_under_shift(
+def binned_ece(confidence: np.ndarray, correct: np.ndarray, n_bins: int = 15) -> float:
+    """ECE from each prediction's confidence and whether it was right (Guo et al. 2017).
+
+    ECE = Σ_m (|B_m| / n) · |acc(B_m) − conf(B_m)|, over ``n_bins`` equal-width bins
+    (lo, hi] of the confidence, as :func:`expected_calibration_error` bins them.
+    """
+    confidence = np.asarray(confidence, dtype=np.float64)
+    correct = np.asarray(correct, dtype=np.float64)
+    n = len(confidence)
+    if n == 0:
+        return float("nan")
+    edges = np.linspace(0.0, 1.0, n_bins + 1)
+    ece = 0.0
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        mask = (confidence > lo) & (confidence <= hi)
+        if mask.any():
+            ece += (mask.sum() / n) * abs(correct[mask].mean() - confidence[mask].mean())
+    return float(ece)
+
+
+def calibration_by_entropy_quartile(
     df: pd.DataFrame,
     n_quartiles: int = 4,
     n_bins: int = 15,
 ) -> pd.DataFrame:
-    """Calibration by entropy quartile — reveals degradation under shift (Ovadia 2019).
+    """Model A's calibration within each quarter of the slice, sorted by A's entropy.
 
-    Ovadia et al. 2019 showed that calibration degrades for high-entropy
-    (uncertain) predictions under covariate shift.  This function groups
-    predictions by their entropy quartile and reports ECE / accuracy per group.
+    The images are split at the quantiles of ``entropy_a``; each group's ECE bins its own
+    predictions by confidence (:func:`binned_ece`). A group of a few dozen images gives a
+    noisy ECE. The table shows where, on this slice, A's confidence is furthest from its
+    accuracy. It does not measure a dataset shift: Ovadia et al. (2019) compare
+    calibration across test sets shifted further and further from the training data.
 
-    Requires columns:
-        'probs_a'   — numpy array or list of softmax probs for Model A
-        'labels'    — true class indices
-        'entropy_a' — prediction entropy of Model A
+    Requires the columns ``entropy_a``, ``confidence_a``, ``pred_a`` and ``label``; returns
+    an empty DataFrame without them.
 
     Returns:
         DataFrame with columns: quartile, entropy_range, ece, accuracy,
         mean_confidence, n_samples.
     """
-    if "entropy_a" not in df.columns or "label" not in df.columns:
+    if not {"entropy_a", "confidence_a", "pred_a", "label"}.issubset(df.columns):
         return pd.DataFrame()
 
-    entropy = df["entropy_a"].values
+    entropy = df["entropy_a"].to_numpy(np.float64)
     q_edges = np.quantile(entropy, np.linspace(0, 1, n_quartiles + 1))
     rows = []
 
@@ -2076,37 +2108,26 @@ def calibration_under_shift(
         if mask.sum() < 2:
             continue
 
-        labels_q = df.loc[mask, "label"].values.astype(np.int64)
-        conf_q = df.loc[mask, "confidence_a"].values.astype(np.float64)
-        pred_q = df.loc[mask, "pred_a"].values.astype(np.int64) if "pred_a" in df.columns else None
-
-        if pred_q is not None:
-            acc = float(np.mean(pred_q == labels_q))
-        else:
-            acc = float("nan")
-
-        # ECE on this group using confidence column
-        if pred_q is not None:
-            ece_q = float(
-                np.sum(
-                    np.abs(
-                        (pred_q == labels_q).astype(float) - conf_q
-                    )
-                ) / len(labels_q)
-            )
-        else:
-            ece_q = float("nan")
+        labels_q = df.loc[mask, "label"].to_numpy(np.int64)
+        conf_q = df.loc[mask, "confidence_a"].to_numpy(np.float64)
+        correct_q = df.loc[mask, "pred_a"].to_numpy(np.int64) == labels_q
 
         rows.append({
             "quartile": q + 1,
             "entropy_range": f"[{lo:.3f}, {hi:.3f}]",
-            "ece": ece_q,
-            "accuracy": acc,
+            "ece": binned_ece(conf_q, correct_q, n_bins),
+            "accuracy": float(correct_q.mean()),
             "mean_confidence": float(conf_q.mean()),
             "n_samples": int(mask.sum()),
         })
 
     return pd.DataFrame(rows)
+
+
+#: The former name. The function used to report, as its "ECE", the mean over images of
+#: |correct − confidence|, which is not 0 for a calibrated model (0.42 for one right 70 % of
+#: the time at confidence 0.7), and to present the grouping as a shift test.
+calibration_under_shift = calibration_by_entropy_quartile
 
 
 def aleatoric_epistemic_report(df: pd.DataFrame) -> pd.DataFrame:

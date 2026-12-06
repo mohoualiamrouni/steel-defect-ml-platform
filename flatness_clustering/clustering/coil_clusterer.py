@@ -266,8 +266,8 @@ class CoilClusterer:
     def _fit_agglomerative(self, X: np.ndarray):
         """Agglomerative Clustering with Ward linkage — minimizes within-cluster variance.
 
-        From Saas et al. 2017 (1710.02268): Ward's method is recommended for
-        time-series clustering with dense, synchronized profiles. Produces
+        Ward (1963) merges, at each step, the two clusters whose union least
+        increases the within-cluster sum of squares. Produces
         a hierarchical tree; use plot_dendrogram() to visualize.
         """
         from sklearn.cluster import AgglomerativeClustering

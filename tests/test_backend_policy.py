@@ -112,7 +112,9 @@ def test_a_command_line_picks_agg_before_it_runs(monkeypatch, module, runner, ar
     import matplotlib
     mod = importlib.import_module(module)
     chosen, runs = [], []
+    # The training runners return a summary, whose failed_steps main() checks.
+    summary = {"failed_steps": []} if runner == "run_training" else None
     monkeypatch.setattr(matplotlib, "use", lambda name, *a, **k: chosen.append(name))
-    monkeypatch.setattr(mod, runner, lambda *a, **k: runs.append(list(chosen)))
+    monkeypatch.setattr(mod, runner, lambda *a, **k: runs.append(list(chosen)) or summary)
     mod.main(argv)
     assert runs == [["Agg"]]

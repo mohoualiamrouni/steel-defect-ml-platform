@@ -24,14 +24,14 @@ Group C — Spectral content (15 features)
     frequency bands, dominant frequency, total variation, and
     autocorrelation length in each direction.  Result: ~15 features.
 
-Group D — Temporal evolution features (10 features)  [Saas et al. 2017 + Asadi & Regan 2021]
+Group D — Temporal evolution features (10 features)
     Captures longitudinal evolution patterns along the coil length using
     autocorrelation, DTW self-similarity, spectral entropy, PAA shape
     distance, and wavelet energy analysis.
 
-    References:
-        Saas et al. (2017) "Flatness Defect Classification" — DTW, PAA, temporal analysis.
-        Asadi & Regan (2021) "DEC: Deep Embedded Clustering" — temporal pattern representation.
+    The measures come from time-series analysis: DTW (Sakoe & Chiba 1978), PAA
+    (Keogh et al. 2001), spectral entropy. The choice of these ten is this
+    repository's.
 
     Feature list (all computed on mean_length = mean over width axis):
     1.  length_autocorr_lag10      — normalized autocorr of mean-length-profile at lag 10
@@ -102,7 +102,7 @@ N_SNAPSHOT_FEATS = 5                   # left_mean, center_mean, right_mean, sym
 N_FEATURES_B = N_SNAPSHOTS * N_SNAPSHOT_FEATS  # 50
 
 N_FEATURES_C = 15                      # spectral + variation + autocorr
-N_FEATURES_D = 10                      # temporal evolution (Saas 2017 + Asadi 2021)
+N_FEATURES_D = 10                      # temporal evolution
 N_KERNELS_E  = 500                     # ROCKET random kernels (Dempster 2020); 500 for 14-class discrimination
 N_FEATURES_E = N_KERNELS_E * 2        # max_val + ppv per kernel = 1000
 
@@ -204,7 +204,7 @@ def feature_names() -> List[str]:
     ]:
         names.append(f"spectral_{feat}")
 
-    # Group D — Temporal evolution (Saas 2017 + Asadi 2021)
+    # Group D — Temporal evolution
     for feat in [
         "length_autocorr_lag10",
         "length_autocorr_lag50",
@@ -333,7 +333,7 @@ def _group_c_spectral(
 
 
 # ---------------------------------------------------------------------------
-# Group D — Temporal evolution features  (Saas et al. 2017 + Asadi & Regan 2021)
+# Group D — Temporal evolution features
 # ---------------------------------------------------------------------------
 
 def _group_d_temporal(
