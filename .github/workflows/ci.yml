@@ -49,8 +49,8 @@ jobs:
         run: pytest -q -rf
 
   # The Databricks jobs of the flatness pipeline, run end to end on a local Spark session
-  # with Delta Lake: Spark 3.5 and Delta 3.2, as on the bundle's 15.4 runtime, Python 3.11
-  # and Java 17. The test job skips these tests (it has no Spark).
+  # with Delta Lake: Spark 3.5.5 and Delta 3.2.1 (the bundle's 15.4 runtime runs Spark 3.5),
+  # Python 3.11 and Java 17. The test job skips these tests (it has no Spark).
   spark:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -66,8 +66,11 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          # pandas 2 and pyarrow < 18: what PySpark 3.5 converts from and to.
-          pip install "pyspark==3.5.*" "delta-spark==3.2.*" "pandas>=2.0,<2.3" "numpy<2.3" \
+          # pyspark 3.5.5: from 3.5.6 on, Spark's stricter check of V2 overwrites
+          # (apache/spark#50739) refuses Delta's saveAsTable overwrite, "Table ... does not
+          # support truncate in batch mode" (delta-io/delta#4671); the fix is in no Delta
+          # release yet. pandas 2 and pyarrow < 18: what PySpark 3.5 converts from and to.
+          pip install "pyspark==3.5.5" "delta-spark==3.2.1" "pandas>=2.0,<2.3" "numpy<2.3" \
             "pyarrow>=11,<18" scipy scikit-learn matplotlib tqdm mlflow pyyaml pytest
 
       - name: Record the resolved versions
