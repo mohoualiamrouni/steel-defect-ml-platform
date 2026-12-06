@@ -108,7 +108,13 @@ def generate_clustering_report(
             features.astype(np.float64)
         ).astype(np.float32)
     else:
-        features_sc = features  # fallback: no scaler available
+        # No fitted scaler to reuse: standardise here, as CoilClusterer.fit does, so the
+        # pages labelled "StandardScaler space" are in that space (they used to get the
+        # raw features).
+        from sklearn.preprocessing import StandardScaler
+        features_sc = StandardScaler().fit_transform(
+            features.astype(np.float64)
+        ).astype(np.float32)
 
     sil = compute_silhouette(features_sc, labels)
     db  = compute_davies_bouldin(features_sc, labels)
@@ -530,43 +536,67 @@ def _feature_groups() -> List[tuple]:
     return [(_GROUP_NAMES[g], cols) for g, cols in feature_group_slices()]
 
 
+def _between_cluster_ss(features: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    """Between-cluster sum of squares of each feature: Σ_c n_c (mean_c − mean)²."""
+    X = np.asarray(features, dtype=np.float64)
+    ids, inverse, counts = np.unique(np.asarray(labels), return_inverse=True,
+                                     return_counts=True)
+    means = np.zeros((len(ids), X.shape[1]))
+    np.add.at(means, inverse, X)
+    means /= counts[:, None]
+    return (counts[:, None] * (means - X.mean(axis=0)) ** 2).sum(axis=0)
+
+
 def _page_feature_overview(pdf, features, features_sc, labels, k):  # noqa: ARG001
     """Feature overview page.
 
     Args:
-        features:    Raw (N, F) feature matrix — used for group bar chart so
-                     relative raw magnitudes are preserved across groups.
-        features_sc: StandardScaler-normalised (N, F) — used for L2-norm per
-                     cluster so norms are on a meaningful scale (~√F, about 33
-                     for the 1105 features).
+        features:    Raw (N, F) feature matrix; its column count is checked against
+                     the extractor's layout.
+        features_sc: StandardScaler-normalised (N, F), the space the model is fitted
+                     in: used for the groups' share of the separation and for the
+                     L2-norm per cluster (on a meaningful scale, ~√F, about 33 for the
+                     1105 features).
         labels:      (N,) cluster label array.
         k:           Number of clusters.
     """
     fig, axes = plt.subplots(1, 2, figsize=(8.27, 5.5))
     _header(fig, "Feature Overview",
-            "Feature group contributions (raw magnitude) and per-cluster norms (scaled)")
+            "Which feature groups separate the clusters, and per-cluster norms (scaled)")
     _footer(fig)
     fig.subplots_adjust(top=0.84, bottom=0.14, wspace=0.38)
 
-    # Group importance: mean |feature| per group on raw features
-    # Shows relative energy contribution of each feature group before normalisation
+    # Left: which feature groups separate the clusters. In the standardised space every
+    # feature has variance 1, and the clustering splits each feature's sum of squares into
+    # a within- and a between-cluster part; a group's share of the between-cluster sum of
+    # squares of all features is its share of the separation. Its share of the columns is
+    # drawn beside it for reference. The page used to compare the groups' mean raw
+    # magnitudes, which follow each group's units (profile amplitudes, spectral powers,
+    # kernel outputs) rather than what the groups do for the clustering.
     groups = _feature_groups()
     n_expected = groups[-1][1].stop
-    if features.shape[1] == n_expected:
+    if features.shape[1] == n_expected == features_sc.shape[1]:
         group_names = [g[0] for g in groups]
-        group_means = [float(np.abs(features[:, g[1]]).mean()) for g in groups]
-        total = sum(group_means) + 1e-12
-        group_pcts = [v / total * 100 for v in group_means]
+        between = _between_cluster_ss(features_sc, labels)
+        total = float(between.sum())
+        share = [float(between[slc].sum()) / total * 100 if total > 0 else 0.0
+                 for _, slc in groups]
+        columns = [(slc.stop - slc.start) / n_expected * 100 for _, slc in groups]
         group_colors = [_BLUE, _TEAL, _ORANGE, _RED, "#7B1FA2"]
+        x, w = np.arange(len(groups)), 0.38
 
-        axes[0].bar(group_names, group_pcts, color=group_colors,
-                    edgecolor="white", linewidth=1.2)
-        for i, v in enumerate(group_pcts):
-            axes[0].text(i, v + 1.0, f"{v:.1f}%", ha="center", fontsize=9)
-        axes[0].set_title("Feature Group Energy Share\n"
-                          f"(raw magnitude, 5 groups / {n_expected} dims)", fontsize=9)
-        axes[0].set_ylabel("% of total mean |feature|")
-        axes[0].set_ylim(0, max(group_pcts) * 1.2)
+        axes[0].bar(x - w / 2, share, w, color=group_colors, edgecolor="white",
+                    linewidth=1.2, label="between-cluster SS")
+        axes[0].bar(x + w / 2, columns, w, color="#B0BEC5", edgecolor="white",
+                    linewidth=1.2, label="columns")
+        for i, v in enumerate(share):
+            axes[0].text(i - w / 2, v + 1.0, f"{v:.1f}%", ha="center", fontsize=8)
+        axes[0].set_xticks(x, group_names, fontsize=7)
+        axes[0].set_title("Share of the Between-Cluster Sum of Squares\n"
+                          "(standardised features; grey: share of the columns)", fontsize=9)
+        axes[0].set_ylabel("% of the total")
+        axes[0].set_ylim(0, max(share + columns) * 1.2)
+        axes[0].legend(fontsize=7)
         axes[0].grid(axis="y", alpha=0.3)
     else:
         axes[0].axis("off")
@@ -582,8 +612,9 @@ def _page_feature_overview(pdf, features, features_sc, labels, k):  # noqa: ARG0
     axes[1].bar([f"C{c}" for c in cluster_ids], cluster_norms,
                 color=cluster_colors, edgecolor="white", linewidth=1)
     for i, v in enumerate(cluster_norms):
-        axes[1].text(i, v + max(cluster_norms) * 0.02, f"{v:.2f}",
-                     ha="center", fontsize=9)
+        axes[1].text(i, v + max(cluster_norms) * 0.02, f"{v:.1f}",
+                     ha="center", va="bottom", fontsize=6, rotation=90)
+    axes[1].tick_params(axis="x", labelsize=7, rotation=90)
     axes[1].set_title("Mean Feature L2-Norm per Cluster\n(StandardScaler space — expected ≈ √F)", fontsize=9)
     axes[1].set_xlabel("Cluster")
     axes[1].set_ylabel("Mean ‖z‖₂  (scaled)")
