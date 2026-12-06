@@ -9,26 +9,30 @@ by statistical_features.extract_batch().  Provides:
   - fit()        — train on historical coil library
   - predict()    — assign one or more new coils to nearest cluster
   - distance_to_all_clusters() — inspect confidence of assignment
-  - predict_with_confidence()  — DEC soft assignment + outlier flag
+  - predict_with_confidence()  — DEC soft assignment + outlier flag, one coil
+  - assign_batch()             — the same for many coils at once
   - save() / load() — persist model artifacts
 
 The scaler (StandardScaler) is fitted and serialised together with the
 clustering model so that the same normalisation is applied at inference.
 
-DEC Soft Assignment (Asadi & Regan 2021)
------------------------------------------
-Confidence is computed using the Student-t kernel from Deep Embedded Clustering:
+DEC soft assignment
+-------------------
+Confidence is computed using the Student-t kernel of Deep Embedded Clustering
+(Xie, Girshick & Farhadi 2016, Eq. 1):
 
     q_{ij} = (1 + d(z_i, μ_j)² / α)^{-(α+1)/2}
              ────────────────────────────────────────
              Σ_{j'} (1 + d(z_i, μ_{j'})² / α)^{-(α+1)/2}
 
-with α=1 (one degree of freedom).  This gives soft cluster membership
-probabilities summing to 1, with higher values for nearby cluster centres.
+with α=1 (one degree of freedom, as in the paper's experiments).  This gives soft
+cluster membership probabilities summing to 1, with higher values for nearby
+cluster centres. Here z_i is the standardised feature vector, not a learned
+embedding: only the kernel is DEC's.
 
 Reference:
-    Asadi & Regan (2021) "Self-supervised Deep Embedded Clustering for
-    Surface Defect Detection" — soft t-distribution cluster assignment.
+    Xie, J., Girshick, R. & Farhadi, A. (2016). "Unsupervised Deep Embedding for
+    Clustering Analysis". ICML 2016, PMLR 48:478-487 (arXiv:1511.06335).
 
 Distance Metric
 ---------------
@@ -333,7 +337,7 @@ class CoilClusterer:
     def predict_with_confidence(self, feature: np.ndarray) -> Dict:
         """Assign a coil and return rich assignment metadata using DEC soft assignment.
 
-        Confidence is computed via the DEC Student-t kernel (Asadi & Regan 2021):
+        Confidence is computed via the DEC Student-t kernel (Xie et al. 2016, Eq. 1):
             q_{ij} = (1 + d²/α)^{-(α+1)/2} / Σ_{j'} (1 + d²/α)^{-(α+1)/2}
         where d is the distance to centroid j and α = dec_alpha (default 1.0).
 
@@ -345,7 +349,7 @@ class CoilClusterer:
                 cluster_id       : int — nearest cluster (argmax of soft_assignments)
                 cluster_distances: np.ndarray (K,) — distance to each centroid
                 soft_assignments : np.ndarray (K,) — DEC soft membership probabilities,
-                                   sums to 1.0 (Asadi & Regan 2021 Eq. 3)
+                                   sums to 1.0 (Xie et al. 2016, Eq. 1)
                 confidence       : float in [0, 1] — max(soft_assignments)
                 is_outlier       : bool — True if flagged as outlier
         """
@@ -357,7 +361,7 @@ class CoilClusterer:
         if self.method == "gmm":
             soft_assignments = self._model.predict_proba(X)[0].astype(np.float32)
         else:
-            # DEC soft assignment (Asadi & Regan 2021) for all other methods
+            # DEC soft assignment (Xie et al. 2016) for all other methods
             soft_assignments = _soft_assignment(distances, self.dec_alpha)
 
         nearest_id = int(soft_assignments.argmax())
@@ -376,6 +380,43 @@ class CoilClusterer:
             "confidence":        confidence,
             "is_outlier":        is_outlier,
         }
+
+    def assign_batch(self, features: np.ndarray) -> Dict[str, np.ndarray]:
+        """Assign many coils at once: :meth:`predict_with_confidence`, row by row.
+
+        Row ``i`` of each array equals the ``cluster_id``, ``confidence`` and
+        ``is_outlier`` that ``predict_with_confidence(features[i])`` returns, to the bit:
+        the same scaling, distances, soft assignment and outlier rule, applied to all rows
+        in one pass instead of one coil at a time.
+
+        Args:
+            features: array of shape (N, F), one row per coil.
+
+        Returns:
+            dict with ``cluster_id`` (N,) int64, ``confidence`` (N,) float64 and
+            ``is_outlier`` (N,) bool.
+        """
+        self._check_fitted()
+        features = np.asarray(features)
+        if features.ndim != 2:
+            raise ValueError(f"features must have shape (N, F), got {features.shape}")
+        X = self._scaler.transform(features.astype(np.float64))
+        distances = self._distances_to_all_centroids(X)          # (N, K)
+
+        if self.method == "gmm":
+            soft = self._model.predict_proba(X).astype(np.float32)
+        else:
+            soft = _soft_assignment_rows(distances, self.dec_alpha)
+
+        cluster_id = soft.argmax(axis=1).astype(np.int64)
+        confidence = soft.max(axis=1).astype(np.float64)
+        if self.outlier_method == "mahalanobis" and self._inv_covs_ is not None:
+            is_outlier = np.array([self._mahalanobis_outlier(x, int(k))
+                                   for x, k in zip(X, cluster_id)], dtype=bool)
+        else:
+            is_outlier = distances.min(axis=1) > self._outlier_threshold
+        return {"cluster_id": cluster_id, "confidence": confidence,
+                "is_outlier": np.asarray(is_outlier, dtype=bool)}
 
     def uncertainty_score(self, feature: np.ndarray) -> float:
         """Return the clustering uncertainty of a single coil profile.
@@ -431,12 +472,19 @@ class CoilClusterer:
     # Internals
     # ------------------------------------------------------------------
 
+    #: Rows per block in the Euclidean distances: the (rows, K, F) difference array of a
+    #: block stays near 256 x 14 x 1105 x 8 bytes = 32 MB, where all N rows at once would
+    #: need N x K x F x 8 bytes (1.2 GB for 10,000 coils and 14 clusters).
+    _DISTANCE_BLOCK = 256
+
     def _distances_to_all_centroids(self, X: np.ndarray) -> np.ndarray:
         """Distance from each row in X to each centroid. Shape: (N, K)
 
         Uses Euclidean or cosine distance depending on self.distance_metric.
         For cosine: features and centroids are L2-normalized before computing
         Euclidean distance in the unit-sphere space (equivalent to cosine dist).
+        The Euclidean distances are computed block by block over the rows; each row's
+        arithmetic is the same as in one pass over all rows, so the values are too.
         """
         if self.distance_metric == "cosine":
             # Normalize to unit sphere
@@ -447,9 +495,13 @@ class CoilClusterer:
             # cosine distance = 1 - cosine similarity
             sim = X_norm @ C_norm.T          # (N, K)
             return 1.0 - np.clip(sim, -1.0, 1.0)
-        else:
-            diff = X[:, np.newaxis, :] - self.centroids_[np.newaxis, :, :]  # (N, K, F)
-            return np.sqrt((diff ** 2).sum(axis=2))                          # (N, K)
+        centroids = self.centroids_[np.newaxis, :, :]
+        out = np.empty((len(X), len(self.centroids_)),
+                       dtype=np.result_type(X.dtype, self.centroids_.dtype))
+        for start in range(0, len(X), self._DISTANCE_BLOCK):
+            diff = X[start:start + self._DISTANCE_BLOCK, np.newaxis, :] - centroids
+            out[start:start + self._DISTANCE_BLOCK] = np.sqrt((diff ** 2).sum(axis=2))
+        return out
 
     def _distances_to_nearest_centroid(self, X: np.ndarray) -> np.ndarray:
         """Minimum distance to any centroid for each point. Shape: (N,)"""
@@ -555,11 +607,11 @@ def _compute_centroids(X: np.ndarray, labels: np.ndarray) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# DEC soft assignment  (Asadi & Regan 2021)
+# DEC soft assignment  (Xie, Girshick & Farhadi 2016)
 # ---------------------------------------------------------------------------
 
 def _soft_assignment(distances: np.ndarray, alpha: float = 1.0) -> np.ndarray:
-    """DEC Student-t kernel soft cluster assignment (Asadi & Regan 2021).
+    """DEC Student-t kernel soft cluster assignment (Xie et al. 2016, Eq. 1).
 
     Computes soft membership probabilities over K clusters using the
     Student-t distribution kernel:
@@ -575,9 +627,8 @@ def _soft_assignment(distances: np.ndarray, alpha: float = 1.0) -> np.ndarray:
     membership probabilities.
 
     Reference:
-        Asadi & Regan (2021) Eq. 3 — self-supervised DEC soft assignment.
-        Xie et al. (2016) "Unsupervised Deep Embedding for Clustering Analysis"
-        (original DEC formulation).
+        Xie, Girshick & Farhadi (2016) "Unsupervised Deep Embedding for Clustering
+        Analysis", Eq. 1 (Section 3.1.1); the paper uses α = 1.
 
     Args:
         distances: (K,) array of distances to each cluster centroid.
@@ -593,3 +644,20 @@ def _soft_assignment(distances: np.ndarray, alpha: float = 1.0) -> np.ndarray:
         # Fallback: uniform assignment
         return np.ones(len(distances), dtype=np.float32) / len(distances)
     return (numerator / total).astype(np.float32)
+
+
+def _soft_assignment_rows(distances: np.ndarray, alpha: float = 1.0) -> np.ndarray:
+    """:func:`_soft_assignment` of each row of ``distances`` (N, K), in one pass.
+
+    Each row goes through the same operations as in :func:`_soft_assignment`, so row ``i``
+    equals ``_soft_assignment(distances[i], alpha)`` to the bit, the uniform fallback
+    included.
+    """
+    d_sq = distances.astype(np.float64) ** 2
+    numerator = (1.0 + d_sq / alpha) ** (-(alpha + 1.0) / 2.0)
+    total = numerator.sum(axis=1, keepdims=True)
+    out = np.empty(numerator.shape, dtype=np.float32)
+    regular = total[:, 0] >= 1e-12
+    out[regular] = (numerator[regular] / total[regular]).astype(np.float32)
+    out[~regular] = np.ones(distances.shape[1], dtype=np.float32) / distances.shape[1]
+    return out

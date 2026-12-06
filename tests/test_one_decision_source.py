@@ -21,6 +21,8 @@ ALIAS_WRITERS = {
     "nb_ab.py": "the registry demo, on a model of its own",
     "steeldefect_platform/seed_obt.py": "the seeder's A/B demo, on a model of its own",
     "steeldefect_platform/demo_industrialization.py": "a round trip on a local registry",
+    "flatness_clustering/notebooks/03_databricks_demo.ipynb":
+        "serves a flatness version by hand, as an operator would, on a temporary local registry",
 }
 #: Stages were replaced by aliases; promote() keeps a fallback for MLflow < 2.9.
 STAGE_WRITERS = {"steeldefect_platform/mlflow_registry.py"}

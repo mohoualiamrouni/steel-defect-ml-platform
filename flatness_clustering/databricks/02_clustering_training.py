@@ -1,221 +1,128 @@
 """
 Databricks Script 2 — Clustering Training
-==========================================
+=========================================
 
-Reads the coil feature table produced by 01_feature_extraction.py,
-fits a CoilClusterer, and logs everything to MLflow.
+Fits a ``CoilClusterer`` on the feature table written by ``01_feature_extraction.py``,
+registers it as a new version of the flatness model, and appends the training coils'
+assignments, tagged with that version. The table contract is defined in
+``flatness_clustering/serving.py``.
 
 Input:
-    steeldefect_flatness.coil_features   (Delta Lake)
+    steeldefect_flatness.coil_features. Rows with an ``extraction_error`` are left out, and
+    counted.
 
 Output:
-    steeldefect_flatness.cluster_assignments  (Delta Lake)
-    MLflow run with:
-        params:  n_clusters, method, random_state
-        metrics: silhouette_score, n_coils, inertia (KMeans)
-        artifact: clusterer.joblib
+    * A new version of the registered model (default ``steeldefect_flatness_clusterer``; on
+      Unity Catalog, the full ``catalog.schema.model`` name and ``registry_uri =
+      'databricks-uc'``). The model carries a signature (the 1,105 named features in, a
+      cluster id out), as Unity Catalog requires.
+    * steeldefect_flatness.cluster_assignments, appended: one row per training coil, with
+      ``source = 'training'``, the model name and the new version. Rows of earlier versions
+      are kept: cluster ids of two versions are unrelated, and each row says which version
+      it belongs to.
+    * An MLflow run: parameters ``n_clusters``, ``method``, ``random_state``, ``n_coils``,
+      ``n_excluded``; metrics ``silhouette_score`` (in the standardised space the model is
+      fitted in), ``n_clusters_found`` and, for k-means, ``kmeans_inertia``.
 
-Usage in Databricks:
-    Run after 01_feature_extraction.py has completed.
-    Set widgets for n_clusters, method, and mlflow_experiment.
+The job never moves the registry alias that ``03_online_assignment.py`` serves
+(``@champion``): a new clustering renumbers the clusters, so serving it is a decision taken
+after reading its run, by setting the alias by hand (DEPLOY_RUNBOOK.md).
+
+Entry point: ``main(spark, ...)``, called by ``steeldefect_platform/run_task.py`` as the
+``flatness_train`` task of the bundle.
 """
 
 from __future__ import annotations
 
+import os
 import sys
-from datetime import datetime
-from pathlib import Path
+from typing import Optional
 
-import numpy as np
-
-try:
-    import mlflow
-    import mlflow.sklearn
-    _MLFLOW_AVAILABLE = True
-except ImportError:
-    _MLFLOW_AVAILABLE = False
+FEATURE_TABLE = "steeldefect_flatness.coil_features"
+ASSIGNMENT_TABLE = "steeldefect_flatness.cluster_assignments"
+MODEL_NAME = "steeldefect_flatness_clusterer"   # steeldefect_platform.mlflow_registry.FLATNESS_CLUSTERER
 
 
-def _registry_log_kwargs(clusterer) -> dict:
-    """Extra ``log_model`` arguments for MLflow versions that serialize with skops.
-
-    Recent MLflow serializes scikit-learn models with skops, which rejects every
-    type it does not trust. The clusterer was trained right here, so the types it
-    contains (CoilClusterer and, for some methods, a non-sklearn estimator) are
-    declared trusted. Older MLflow versions pickle the model and take no such
-    argument.
-    """
-    import inspect
-    if "skops_trusted_types" not in inspect.signature(mlflow.sklearn.log_model).parameters:
-        return {}
-    import skops.io as sio
-    return {"skops_trusted_types": sio.get_untrusted_types(data=sio.dumps(clusterer))}
+def _repo_root() -> str:
+    """``STEELDEFECT_WORKSPACE_ROOT`` when set (as ``jobs._load_script`` reads it), else the
+    checkout that holds this script."""
+    return (os.environ.get("STEELDEFECT_WORKSPACE_ROOT")
+            or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
-def run_clustering_training(
-    feature_table:     str = "steeldefect_flatness.coil_features",
-    assignment_table:  str = "steeldefect_flatness.cluster_assignments",
-    n_clusters:        int = 6,
-    method:            str = "kmeans",
-    random_state:      int = 42,
-    mlflow_experiment: str = "/steeldefect/flatness_clustering",
-    artifact_dir:      str = "/dbfs/steeldefect/flatness_clustering/models",
-) -> dict:
-    """Fit clustering model on coil features and log to MLflow.
-
-    Args:
-        feature_table:    Delta table with 1105 feature columns + metadata.
-        assignment_table: Output Delta table for cluster assignments.
-        n_clusters:       K for KMeans.
-        method:           'kmeans' or 'hdbscan'.
-        random_state:     Random seed.
-        mlflow_experiment: MLflow experiment path.
-        artifact_dir:     DBFS path to save clusterer.joblib.
-
-    Returns:
-        Summary dict.
-    """
-    # Databricks: spark is injected
-
-    import os
-    repo_root = os.environ.get("STEELDEFECT_WORKSPACE_ROOT", "/Workspace/Repos/steel-defect-ml-platform")
-    if repo_root not in sys.path:
-        sys.path.insert(0, repo_root)
-
-    from flatness_clustering.clustering.coil_clusterer import CoilClusterer
-    from flatness_clustering.clustering.metrics import compute_silhouette
-    from flatness_clustering.features.statistical_features import feature_names
-
-    feat_names = feature_names()
-
-    # ------------------------------------------------------------------
-    # 1. Load features from Delta
-    # ------------------------------------------------------------------
-    print(f"[clustering_training] Reading: {feature_table}")
-    df_spark = spark.table(feature_table)          # noqa: F821
-    df_pandas = df_spark.toPandas()
-
-    meta_cols = ["coil_id", "grade", "customer", "timestamp"]
-    features  = df_pandas[feat_names].values.astype(np.float32)
-    metadata  = df_pandas[meta_cols].copy()
-    n_coils   = len(features)
-    print(f"[clustering_training] {n_coils} coils  |  {features.shape[1]} features")
-
-    # ------------------------------------------------------------------
-    # 2. Fit clusterer
-    # ------------------------------------------------------------------
-    print(f"[clustering_training] Fitting {method} (k={n_clusters})...")
-    clusterer = CoilClusterer(
-        method=method,
-        n_clusters=n_clusters,
-        random_state=random_state,
-    )
-    clusterer.fit(features)
-    labels = clusterer.cluster_labels_
-
-    features_scaled = clusterer._scaler.transform(features.astype(np.float64))
-    silhouette = compute_silhouette(features_scaled, labels)
-    print(f"[clustering_training] Silhouette: {silhouette:.4f}")
-
-    # ------------------------------------------------------------------
-    # 3. Write assignments to Delta
-    # ------------------------------------------------------------------
-    assignments_df = metadata.copy()
-    assignments_df["cluster_id"]  = labels
-    assignments_df["assigned_at"] = datetime.utcnow().isoformat()
-
-    assignments_spark = spark.createDataFrame(assignments_df)  # noqa: F821
-    (
-        assignments_spark
-        .write
-        .format("delta")
-        .mode("overwrite")
-        .option("overwriteSchema", "true")
-        .saveAsTable(assignment_table)
-    )
-    print(f"[clustering_training] Assignments written: {assignment_table}")
-
-    # ------------------------------------------------------------------
-    # 4. Log to MLflow
-    # ------------------------------------------------------------------
-    if _MLFLOW_AVAILABLE:
-        mlflow.set_experiment(mlflow_experiment)
-        with mlflow.start_run(run_name=f"clustering_{method}_k{n_clusters}"):
-            # Params
-            mlflow.log_param("n_clusters",    n_clusters)
-            mlflow.log_param("method",        method)
-            mlflow.log_param("random_state",  random_state)
-            mlflow.log_param("n_coils",       n_coils)
-
-            # Metrics
-            mlflow.log_metric("silhouette_score", silhouette)
-            if method == "kmeans" and clusterer._model is not None:
-                mlflow.log_metric("kmeans_inertia", float(clusterer._model.inertia_))
-
-            # Artifact: serialise clusterer and upload
-            Path(artifact_dir).mkdir(parents=True, exist_ok=True)
-            clusterer_path = f"{artifact_dir}/clusterer.joblib"
-            clusterer.save(clusterer_path)
-            mlflow.log_artifact(clusterer_path, artifact_path="models")
-
-            # Register the full CoilClusterer (scaler, estimator and its nearest-
-            # centroid predict), not the inner estimator fitted on scaled features:
-            # a model loaded from the registry must work on raw features.
-            mlflow.sklearn.log_model(
-                clusterer,
-                artifact_path="sklearn_model",
-                registered_model_name="steeldefect_flatness_clusterer",
-                **_registry_log_kwargs(clusterer),
-            )
-
-            run_id = mlflow.active_run().info.run_id
-            print(f"[clustering_training] MLflow run: {run_id}")
-
-    return {
-        "n_coils":          n_coils,
-        "n_clusters":       n_clusters,
-        "method":           method,
-        "silhouette_score": silhouette,
-        "assignment_table": assignment_table,
-    }
-
-
-# ---------------------------------------------------------------------------
-# Local test
-# ---------------------------------------------------------------------------
-
-def _local_test() -> None:
-    """Test clustering on local synthetic data — no Databricks needed."""
-    root = str(Path(__file__).resolve().parents[3])
+def _bootstrap_path() -> None:
+    root = _repo_root()
     if root not in sys.path:
         sys.path.insert(0, root)
 
+
+def main(spark, feature_table: str = FEATURE_TABLE, assignment_table: str = ASSIGNMENT_TABLE,
+         model_name: str = MODEL_NAME, n_clusters=14, method: str = "kmeans",
+         random_state=42, mlflow_experiment: Optional[str] = None,
+         registry_uri: Optional[str] = None) -> dict:
+    """Fit, register and record one clustering of the coils of ``feature_table``.
+
+    ``n_clusters`` defaults to 14, the number of pattern classes of the synthetic generator
+    and the default of the flatness pipeline. Returns the run's summary, with the registered
+    ``model_version``.
+    """
+    _bootstrap_path()
+    import mlflow
+    import numpy as np
+    import pandas as pd
+
+    from flatness_clustering import serving
     from flatness_clustering.clustering.coil_clusterer import CoilClusterer
     from flatness_clustering.clustering.metrics import compute_silhouette
-    from flatness_clustering.data.generate_flatness_data import (
-        GENERATORS,
-    )
-    from flatness_clustering.features.statistical_features import extract_batch
+    from flatness_clustering.features.statistical_features import feature_names
+    from steeldefect_platform.mlflow_registry import use_registry
 
-    rng = np.random.default_rng(0)
-    profiles = []
-    labels_gt = []
-    for cls_id, (cls_name, gen) in enumerate(GENERATORS.items()):
-        for _ in range(20):
-            profiles.append(gen(rng, width=150, length=2000))
-            labels_gt.append(cls_id)
+    n_clusters = serving.as_int(n_clusters, "n_clusters", minimum=2)
+    random_state = serving.as_int(random_state, "random_state", minimum=0)
+    if registry_uri:
+        use_registry(registry_uri)
 
-    profiles_arr = np.stack(profiles, axis=0)
-    features = extract_batch(profiles_arr)
-    print(f"Feature matrix: {features.shape}")
+    names = feature_names()
+    table = spark.table(feature_table).toPandas()
+    usable = table["extraction_error"].isna().to_numpy()
+    train = table[usable].reset_index(drop=True)
+    n_excluded = int((~usable).sum())
+    if len(train) <= n_clusters:
+        raise ValueError(f"{len(train)} usable coils in {feature_table} for {n_clusters} "
+                         f"clusters ({n_excluded} left out for their extraction_error)")
+    X = train[names].to_numpy(np.float64)
+    print(f"[clustering_training] {len(train)} coils ({n_excluded} left out) | "
+          f"{X.shape[1]} features | {method}, k = {n_clusters}")
 
-    clusterer = CoilClusterer(method="kmeans", n_clusters=6)
-    clusterer.fit(features)
-    features_scaled = clusterer._scaler.transform(features.astype(np.float64))
-    sil = compute_silhouette(features_scaled, clusterer.cluster_labels_)
-    print(f"Silhouette score: {sil:.4f}")
-    print(f"Cluster sizes: {np.bincount(clusterer.cluster_labels_)}")
+    clusterer = CoilClusterer(method=method, n_clusters=n_clusters,
+                              random_state=random_state).fit(X)
+    clusterer.rocket_variant = serving.FEATURE_VARIANT
+    labels = clusterer.cluster_labels_
+    silhouette = compute_silhouette(clusterer._scaler.transform(X), labels)
+    n_found = len(set(labels.tolist()) - {-1})
+    print(f"[clustering_training] silhouette {silhouette:.4f}, {n_found} clusters")
 
+    if mlflow_experiment:
+        mlflow.set_experiment(mlflow_experiment)
+    with mlflow.start_run(run_name=f"flatness_clustering_{method}_k{n_clusters}") as run:
+        mlflow.log_params({"n_clusters": n_clusters, "method": method,
+                           "random_state": random_state, "n_coils": len(train),
+                           "n_excluded": n_excluded, "feature_table": feature_table})
+        metrics = {"silhouette_score": float(silhouette), "n_clusters_found": n_found}
+        if method == "kmeans":
+            metrics["kmeans_inertia"] = float(clusterer._model.inertia_)
+        mlflow.log_metrics(metrics)
+        model_uri, version = serving.log_clusterer(clusterer, train[names].head(2), model_name)
+        run_id = run.info.run_id
+    print(f"[clustering_training] registered {model_name} v{version} (run {run_id})")
 
-if __name__ == "__main__":
-    _local_test()
+    assigned_at = pd.Timestamp.now(tz="UTC").floor("us")
+    rows = serving.assign_features(train, X, clusterer, model_name, version, assigned_at)
+    (spark.createDataFrame(rows, schema=serving.ddl(serving.ASSIGNMENT_COLUMNS))
+     .write.format("delta").mode("append").saveAsTable(assignment_table))
+    print(f"[clustering_training] {len(rows)} training assignments -> {assignment_table}")
+
+    return {"n_coils": len(train), "n_excluded": n_excluded, "n_clusters": n_clusters,
+            "method": method, "silhouette_score": float(silhouette),
+            "model_name": model_name, "model_version": version, "model_uri": model_uri,
+            "run_id": run_id, "assignment_table": assignment_table}
