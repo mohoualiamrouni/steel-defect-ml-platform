@@ -510,12 +510,13 @@ def calibration_under_shift_report(
     n_quartiles: int = 4,
     n_bins: int = 15,
 ) -> List[Dict]:
-    """Analyse calibration across uncertainty quartiles (Ovadia et al. 2019).
+    """Calibration within each entropy quartile of one set of predictions.
 
-    Ovadia et al. found that calibration degrades under dataset shift;
-    high-uncertainty samples show the worst ECE. This function groups
-    predictions by their entropy quartile and computes ECE per group,
-    revealing where the model loses calibration.
+    Groups the predictions by the quantiles of their entropy and computes the ECE and MCE
+    of each group: it shows where, on this set, the model's confidence is furthest from
+    its accuracy. It does not measure a dataset shift, despite its name: Ovadia et al.
+    (2019) compare calibration across test sets shifted further and further from the
+    training data.
 
     Args:
         probs:       Predicted probabilities, shape (N, C).

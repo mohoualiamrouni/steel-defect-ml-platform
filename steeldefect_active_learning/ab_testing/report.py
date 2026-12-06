@@ -64,7 +64,7 @@ from steeldefect_active_learning.ab_testing.paired import (
 )
 from steeldefect_active_learning.ab_testing.metrics import (
     aleatoric_epistemic_report,
-    calibration_under_shift,
+    calibration_by_entropy_quartile,
     confidence_delta_summary,
     derive_summary_columns,
     disagreement_rate,
@@ -1286,7 +1286,7 @@ def _page_calibration_analysis(
                      "Green = underconfident  Red = overconfident", fontsize=9)
     ax_gap.set_xlim(0, 1)
 
-    shift_df = calibration_under_shift(df, n_quartiles=4)
+    shift_df = calibration_by_entropy_quartile(df, n_quartiles=4)
     ax_txt.axis("off")
     if not shift_df.empty:
         col_labels = ["Quartile", "Entropy range", "ECE", "Accuracy", "Mean conf.", "N"]
@@ -1307,13 +1307,14 @@ def _page_calibration_analysis(
         tbl.set_fontsize(9)
         tbl.scale(1, 1.4)
         ax_txt.set_title(
-            "Calibration by Entropy Quartile (Ovadia et al. 2019)\n"
-            "ECE should stay stable; degradation signals dataset shift",
+            "Calibration of A by Entropy Quartile (ECE within each quarter)\n"
+            "Where A's confidence strays furthest from its accuracy; not a shift test",
             fontsize=8, pad=6,
         )
     else:
         ax_txt.text(0.5, 0.5,
-                    "Calibration-under-shift requires entropy_a + labels columns.",
+                    "Calibration by entropy quartile needs the columns entropy_a, "
+                    "confidence_a, pred_a and label.",
                     ha="center", va="center", fontsize=10, color=_GREY,
                     transform=ax_txt.transAxes)
 
