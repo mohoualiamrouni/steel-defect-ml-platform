@@ -9,7 +9,7 @@ Orchestrates the full model-fitting workflow:
     3. Extract 50-dim spatial features for visualisation (SpatialFeatureExtractor)
     4. Fit CoilClusterer (KMeans by default)
     5. Compute quality metrics: silhouette + Davies-Bouldin + Calinski-Harabász
-       (Saas et al. 2017) + inertia curve (elbow)
+       + inertia curve (elbow)
     6. Save artifacts: clusterer.joblib, spatial_pca.joblib, feature_matrix.npz,
        cluster_assignments.csv, cluster_metrics.json
     7. Generate plots: elbow curve (with silhouette overlay), UMAP
@@ -197,7 +197,7 @@ def run_training(
     )
 
     # ------------------------------------------------------------------
-    # 4b. Multi-algorithm comparison (Saas 2017, Ren 2021, Asadi 2021)
+    # 4b. Multi-algorithm comparison
     # ------------------------------------------------------------------
     k_compare_max = max(12, n_clusters + 2)
     print(f"[train] Comparing clustering algorithms (k=3..{k_compare_max}) - KMeans / GMM / Agglomerative / MiniBatchKMeans...")
@@ -228,13 +228,13 @@ def run_training(
 
     # Extract the StandardScaler-transformed space that the clusterer actually used.
     # Every metric and visualisation below must use this so they are consistent
-    # with how the model sees the data (Saas et al. 2017 recommend computing all
-    # cluster quality indices in the same normalised space used for fitting).
+    # with how the model sees the data: every cluster quality index is computed in
+    # the normalised space used for fitting.
     features_scaled = clusterer._scaler.transform(
         features.astype(np.float64)
     ).astype(np.float32)
 
-    # --- Three cluster quality metrics (Saas et al. 2017) ---
+    # --- Three cluster quality metrics ---
     sil_score = compute_silhouette(features_scaled, labels)
     db_score  = compute_davies_bouldin(features_scaled, labels)
     ch_score  = compute_calinski_harabasz(features_scaled, labels)
@@ -260,7 +260,7 @@ def run_training(
                 print(f"[train] NOTE: Consensus clustering outperforms {method} "
                       f"by {cons_sil - sil_score:.4f} silhouette points")
 
-    print("\n[train] Cluster Quality Metrics (Saas et al. 2017):")
+    print("\n[train] Cluster Quality Metrics:")
     print(f"  {'Metric':<28}  {'Value':>10}  {'Direction'}")
     print(f"  {'-'*52}")
     print(f"  {'Silhouette Score':<28}  {sil_score:>10.4f}  higher is better")
@@ -382,7 +382,7 @@ def run_training(
     summary_df.to_csv(out / "cluster_summary.csv", index=False)
 
     # ------------------------------------------------------------------
-    # 7b. Ward dendrogram (Saas et al. 2017 + NeurIPS 2019 flat-cut)
+    # 7b. Ward dendrogram
     # ------------------------------------------------------------------
     print("[train] Generating Ward dendrogram...")
     with steps.run("Dendrogram"):

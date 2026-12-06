@@ -10,15 +10,18 @@ statistical_features.py are used for that.  The spatial embedding preserves
 more visual structure and produces nicer cluster plots.
 
 Downsampling method (controlled by `transform_method`):
-    "paa"  (default) — Piecewise Aggregate Approximation (Saas et al. 2017)
+    "paa"  (default) — Piecewise Aggregate Approximation (Keogh et al. 2001)
                        Divides the profile into (target_h × target_w) non-overlapping
-                       blocks and computes the block mean.  More shape-preserving than
-                       interpolation: avoids artificial smoothing artefacts.
-    "zoom"           — scipy.ndimage.zoom bilinear interpolation (legacy).
+                       blocks and computes the block mean: it averages the noise of
+                       each block and aliases less than interpolation, but lowers the
+                       amplitude of patterns narrower than a block.
+    "zoom"           — scipy.ndimage.zoom bilinear interpolation (legacy), which
+                       samples the profile without averaging it.
 
 Reference:
-    Saas et al. (2017) "Flatness Defect Classification" — PAA is more robust for
-    preserving peak-to-valley patterns in flatness profiles than interpolation.
+    Keogh, Chakrabarti, Pazzani & Mehrotra (2001), "Dimensionality Reduction for
+    Fast Similarity Search in Large Time Series Databases", Knowledge and Information
+    Systems 3(3): PAA on one axis; here on both axes of a profile.
 
 Usage
 -----
@@ -58,10 +61,9 @@ class SpatialFeatureExtractor:
         target_shape:     (rows, cols) to downsample each profile to.
                           Default (32, 64) produces 2048-dim flattened vectors.
         n_components:     Number of PCA components to keep.
-        transform_method: "paa" (default) uses block-mean PAA downsampling
-                          (Saas et al. 2017) which preserves peak-to-valley
-                          patterns.  "zoom" uses bilinear scipy interpolation
-                          (legacy behavior).
+        transform_method: "paa" (default) uses block-mean (PAA) downsampling.
+                          "zoom" uses bilinear scipy interpolation (legacy
+                          behavior).
     """
 
     def __init__(
@@ -167,7 +169,7 @@ class SpatialFeatureExtractor:
 
 
 # ---------------------------------------------------------------------------
-# PAA downsampling  (Saas et al. 2017)
+# PAA downsampling  (Keogh et al. 2001)
 # ---------------------------------------------------------------------------
 
 def _paa_downsample(
@@ -180,10 +182,14 @@ def _paa_downsample(
     Divides the (H, W) profile into a (target_h × target_w) grid of
     non-overlapping blocks and computes the block mean.
 
-    Advantages over scipy.ndimage.zoom (Saas et al. 2017):
-    - Computes block means → preserves peak-to-valley amplitude.
-    - No interpolation artefacts at sharp defect edges.
-    - Deterministic: same result every call for the same input.
+    Compared with scipy.ndimage.zoom at order 1, which samples the profile without
+    averaging it:
+    - Each output value is the mean of its block: the noise inside a block averages
+      out and fine detail aliases less (a block mean is a crude low-pass filter), but
+      a pattern narrower than a block loses amplitude.
+    - Every input value counts, with the same weight: a narrow peak always adds its
+      area to its block, where interpolation may catch it at full height or miss it,
+      depending on where the samples fall.
 
     Args:
         profile:  float32 array of shape (H, W).

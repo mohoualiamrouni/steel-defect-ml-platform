@@ -84,8 +84,8 @@ def compute_davies_bouldin(features: np.ndarray, labels: np.ndarray) -> float:
     Measures the average similarity between each cluster and its most similar
     neighbour (similarity = ratio of within-cluster scatter to centroid distance).
 
-    Reference: Saas et al. (2017) -- DB index used alongside silhouette for
-    cluster evaluation.
+    Reference: Davies & Bouldin (1979), "A cluster separation measure",
+    IEEE TPAMI 1(2).
 
     Args:
         features: (N, F) feature matrix.
@@ -106,8 +106,8 @@ def compute_calinski_harabasz(features: np.ndarray, labels: np.ndarray) -> float
     Ratio of between-cluster dispersion to within-cluster dispersion.
     Tends to favour convex, well-separated clusters.
 
-    Reference: Saas et al. (2017) -- CH score alongside silhouette and DB
-    for cluster selection.
+    Reference: Calinski & Harabasz (1974), "A dendrite method for cluster
+    analysis", Communications in Statistics 3(1).
 
     Args:
         features: (N, F) feature matrix.
@@ -147,9 +147,8 @@ def inertia_curve(
 ) -> Dict[int, Dict[str, float]]:
     """Compute MiniBatchKMeans inertia + three cluster quality metrics for a range of k.
 
-    Implements the multi-metric k selection from Saas et al. (2017):
-    evaluate inertia, silhouette (higher better), Davies-Bouldin (lower better),
-    and Calinski-Harabasz (higher better) across k to find the best k.
+    Evaluates, for each k, the inertia, the silhouette (higher better), Davies-Bouldin
+    (lower better) and Calinski-Harabasz (higher better), to choose k.
 
     Args:
         features:     (N, F) feature matrix.
@@ -191,7 +190,7 @@ def plot_elbow(
     output_path: Optional[str] = None,
     highlight_k: Optional[int] = None,
 ) -> None:
-    """Plot KMeans inertia vs. k with silhouette overlay (Saas et al. 2017).
+    """Plot KMeans inertia vs. k with silhouette overlay.
 
     Accepts either the legacy {k: float} format or the new
     {k: {"inertia": ..., "silhouette": ..., "db": ..., "ch": ...}} format.
@@ -239,7 +238,7 @@ def plot_elbow(
     ax.set_xlabel("Number of clusters k", fontsize=12)
     ax.set_ylabel("KMeans inertia", fontsize=12)
     ax.set_title("Elbow Curve -- Defect Group Clustering\n"
-                 "(Saas et al. 2017: inertia + silhouette overlay)", fontsize=11)
+                 "(inertia, with the silhouette overlaid)", fontsize=11)
     ax.set_xticks(ks)
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
@@ -261,12 +260,10 @@ def plot_dendrogram(
     """Ward hierarchical clustering dendrogram with optimal flat-cut marker.
 
     Theoretical basis:
-      - Saas et al. 2017 (1710.02268): Ward linkage minimises within-cluster
-        variance and is recommended for dense feature representations.
-      - NeurIPS 2019 "Flattening a Hierarchical Clustering through Active Learning"
-        (Vikram & Dasgupta): The dendrogram encodes all possible flat partitions;
-        the horizontal cut at height Z[-(k-1), 2] is the flat partition into k
-        clusters with maximum within-cluster homogeneity.
+      - Ward (1963): each merge joins the two clusters whose union least increases
+        the within-cluster sum of squares.
+      - Cutting the tree gives a flat partition: the cut just below the height of
+        the (k-1)-th last merge, Z[-(k-1), 2], leaves k clusters.
 
     The red dashed line marks the chosen cut (n_clusters). The gap between
     successive merge heights (largest gap = best k) is annotated.
@@ -318,7 +315,7 @@ def plot_dendrogram(
     ax.set_ylabel("Ward linkage distance", fontsize=9)
     ax.set_title(
         "Ward Hierarchical Dendrogram -- Defect Group Clustering\n"
-        "Saas et al. 2017 + NeurIPS 2019 flat-cut criterion  "
+        "Ward (1963) linkage  "
         f"  k = {n_clusters} selected",
         fontsize=10,
     )
@@ -440,7 +437,7 @@ def plot_2d_projection(
 
 
 # ---------------------------------------------------------------------------
-# Multi-algorithm comparison  (Saas 2017, Ren 2021, Asadi 2021)
+# Multi-algorithm comparison
 # ---------------------------------------------------------------------------
 
 def _compare_single(method_name, k, X, random_state):
@@ -557,8 +554,6 @@ def plot_algorithm_comparison(
 
     Produces a 3-row figure showing how each metric evolves with cluster count for
     each algorithm. A vertical dashed line marks the chosen k (highlight_k).
-
-    Motivated by Saas et al. 2017 -- multi-metric elbow analysis for algorithm selection.
 
     Args:
         comparison_df: Output of compare_algorithms().

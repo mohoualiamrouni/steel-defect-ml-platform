@@ -254,9 +254,6 @@ def _make_longitudinal_bow(rng: np.random.Generator, width: int, length: int) ->
 
     Profile is approximately uniform across the width but follows a
     parabolic arc along the length axis. May be concave or convex.
-
-    Reference: Saas et al. 2017 — longitudinal bow identified as a distinct
-    temporal pattern class in time-series clustering.
     """
     l_norm = np.linspace(-1.0, 1.0, length)
     # Parabolic shape along length: amplitude 10-35 I-units
@@ -283,9 +280,6 @@ def _make_complex_wave(rng: np.random.Generator, width: int, length: int) -> np.
 
     Physics: coils that start with edge elongation and develop centre tension
     during annealing can exhibit both signatures simultaneously.
-
-    Reference: Saas et al. 2017 — hard mixed-mode patterns stress the
-    cluster algorithm's discriminative ability.
     """
     alpha = rng.uniform(0.30, 0.70)   # mixing weight for center_wave
     center = _make_center_wave(rng, width, length)
@@ -301,8 +295,6 @@ def _make_herringbone_wave(rng: np.random.Generator, width: int, length: int) ->
     elongates asymmetrically left vs. right, producing a wave that switches
     direction periodically along the rolling direction.  Typical of tandem-mill
     interstand tension imbalance or roll-bending asymmetry.
-
-    Reference: Saas et al. 2017 — complex mode patterns stress cluster algorithms.
     """
     w_norm = np.linspace(-1.0, 1.0, width, dtype=np.float32)    # [-1, 1]
     l_norm = np.linspace(0.0, 1.0, length, dtype=np.float32)     # [0, 1]

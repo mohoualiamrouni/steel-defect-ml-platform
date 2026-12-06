@@ -508,7 +508,7 @@ def run_training(
     
     # 7. Quality Metrics
     
-    print("\n[train] === Step 7: Quality Metrics (Saas et al. 2017) ===")
+    print("\n[train] === Step 7: Quality Metrics ===")
 
     sil_score = compute_silhouette(features_scaled, labels)
     db_score = compute_davies_bouldin(features_scaled, labels)
@@ -523,7 +523,7 @@ def run_training(
         n_jobs=config.n_jobs, estimate=sil_score,
     )
 
-    print("\n[train] Cluster Quality Metrics (Saas et al. 2017):")
+    print("\n[train] Cluster Quality Metrics:")
     print(f"  {'Metric':<28}  {'Value':>10}  {'Direction'}")
     print(f"  {'-' * 52}")
     print(f"  {'Silhouette Score':<28}  {sil_score:>10.4f}  higher is better")

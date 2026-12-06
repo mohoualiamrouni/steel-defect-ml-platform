@@ -18,15 +18,10 @@ Defect classes — plant taxonomy:
     9  - orange_peel       : granular rough texture — excessive grain size after annealing
     10 - clean             : no defect — uniform cold-rolled stainless surface
 
-Each generator replicates the morphological and photometric signature of the
-defect as it appears under inspection line-scan lighting (diffuse backlight +
-directional specular illumination from the rolling direction).
-
-Physical references:
-    - Yun & Ko (2014) "Surface Defect Detection of Steel Strips Using
-      Lighting-Robust Dense U-Net" (Proc. ISIJ)
-    - Saas, Amirat, Ouahabi (2017) "Surface Defect Classification"
-    - Steel surface defect atlas (SEMass / WorldAutoSteel)
+Each generator draws a hand-designed approximation of the defect as it might look
+under inspection line-scan lighting (diffuse backlight + directional specular
+illumination from the rolling direction). Shapes, sizes and intensities were chosen by
+hand: they are not fitted to inspection images.
 
 Folder structure created:
     data/sample_images/<class_name>/image_XXXX.png   (classification)

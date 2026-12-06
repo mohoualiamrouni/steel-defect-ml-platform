@@ -180,7 +180,7 @@ def _header(fig, title: str, subtitle: str = "") -> None:
 def _footer(fig) -> None:
     fig.text(0.5, 0.008,
              f"Generated {datetime.now().strftime('%Y-%m-%d %H:%M')}  |  "
-             "Flatness Clustering — Saas et al. (2017) + Asadi & Regan (2021)",
+             "Flatness Clustering",
              ha="center", va="bottom", fontsize=7, color=_GREY)
 
 
@@ -295,8 +295,8 @@ def _page_cover(pdf, features, labels, metadata, k, sil, db, ch, run_tag):
 
     # Reference
     fig.text(0.5, 0.11,
-             "Clustering quality: Saas et al. (2017) — silhouette, Davies-Bouldin, Calinski-Harabász\n"
-             "Soft assignment:    Asadi & Regan (2021) — DEC Student-t kernel\n"
+             "Clustering quality: silhouette (Rousseeuw 1987), Davies-Bouldin (1979), Calinski-Harabász (1974)\n"
+             "Soft assignment:    Student-t kernel of DEC (Xie, Girshick & Farhadi 2016)\n"
              "Features:           105 statistical + 1000 ROCKET (Group E, 500 kernels, Dempster 2020)",
              ha="center", fontsize=8, color=_GREY, linespacing=1.8, style="italic")
 
@@ -314,7 +314,7 @@ def _page_quality_metrics(pdf, features, labels, sil, db, ch, inertia_data, k):
     fig, axes = plt.subplots(n_rows, 3 if not has_elbow else 1,
                               figsize=(8.27, 11.69 if has_elbow else 5.5))
     _header(fig, "Cluster Quality Metrics",
-            "Saas et al. (2017) — three complementary cluster evaluation indices")
+            "Three cluster evaluation indices: silhouette, Davies-Bouldin, Calinski-Harabász")
     _footer(fig)
     fig.subplots_adjust(top=0.88, bottom=0.10, hspace=0.40, wspace=0.35)
 
@@ -395,7 +395,7 @@ def _page_elbow_from_data(pdf, inertia_data, chosen_k, sil, db, ch):
     fig, axes = plt.subplots(nrows, 1 if not has_extra else 2,
                               figsize=(8.27, 8 if has_extra else 4.5))
     _header(fig, "Elbow Curve + Multi-Metric k Selection",
-            "Saas et al. (2017) — inertia (elbow) + silhouette / DB / CH overlays")
+            "Inertia (elbow), with the silhouette, Davies-Bouldin and Calinski-Harabász")
     _footer(fig)
     fig.subplots_adjust(top=0.88, bottom=0.10, hspace=0.45, wspace=0.40)
 
@@ -793,7 +793,7 @@ def _page_soft_assignments(pdf, features, labels, clusterer, k):
 
     fig, ax = plt.subplots(figsize=(8.27, 7))
     _header(fig, "DEC Soft Assignment Probabilities",
-            "Asadi & Regan (2021) — Student-t kernel   q_ij = (1+d²)^{-1} / Σ(1+d²)^{-1}")
+            "Xie, Girshick & Farhadi (2016) — Student-t kernel, α = 1:   q_ij = (1+d²)^{-1} / Σ(1+d²)^{-1}")
     _footer(fig)
     fig.subplots_adjust(top=0.88, bottom=0.12, left=0.12, right=0.92)
 
@@ -828,7 +828,7 @@ def _page_metric_trends(pdf, inertia_data, chosen_k):
 
     fig = plt.figure(figsize=(8.27, 11.69))
     _header(fig, "Cluster Quality Trends Across k",
-            "All metrics evaluated for each candidate k — Saas et al. (2017)")
+            "All metrics evaluated for each candidate k")
     _footer(fig)
 
     ax = fig.add_axes([0.06, 0.10, 0.88, 0.74])
@@ -1093,8 +1093,7 @@ def _page_algorithm_comparison(pdf, algorithm_comparison_path: str) -> None:
     fig, ax = plt.subplots(figsize=(8.27, 11.69))  # A4 portrait
     fig.subplots_adjust(top=0.93, bottom=0.05, left=0.05, right=0.95)
     _header(fig, "Clustering Algorithm Comparison",
-            "KMeans / GMM / Agglomerative (Ward) / MiniBatchKMeans  "
-            "(Saas 2017, Ren 2021, Asadi 2021)")
+            "KMeans / GMM / Agglomerative (Ward) / MiniBatchKMeans")
     _footer(fig)
 
     img = plt.imread(algorithm_comparison_path)
