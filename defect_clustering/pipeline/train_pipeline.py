@@ -44,7 +44,6 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
-import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
@@ -88,6 +87,7 @@ def run_training(
 
     # ── Imports from defect_clustering ────────────────────────────────────
     from defect_clustering.config import DefectClusteringConfig
+    from defect_clustering.pipeline.optional_steps import OptionalSteps
     from defect_clustering.data.defect_dataset import DefectDataset
     from defect_clustering.data.generate_synthetic_data import (
         generate_synthetic_defect_data,
@@ -147,6 +147,8 @@ def run_training(
     out = Path(config.output_dir)
     plots_dir = out / "plots"
     reports_dir = out / "reports"
+    # Figures, comparisons and reports may fail without stopping the run, never silently.
+    steps = OptionalSteps()
 
     print("[train] Clearing previous outputs...")
     for subdir in (plots_dir, reports_dir):
@@ -382,29 +384,23 @@ def run_training(
         k = gap_optimal_k
         print(f"[train] Using Gap Statistic optimal k = {k}")
 
-    try:
+    with steps.run("Gap statistic plot"):
         plot_gap_statistic(
             gap_result,
             output_path=str(plots_dir / "gap_statistic.png"),
         )
         print(f"[train] Gap statistic plot saved: {plots_dir / 'gap_statistic.png'}")
-    except Exception:
-        print("[train] Gap statistic plot failed:")
-        traceback.print_exc()
 
     # The inertia curve of step 3, with the k just chosen marked.
-    try:
+    with steps.run("Elbow plot"):
         plot_elbow(inertia_dict, output_path=str(plots_dir / "elbow.png"), highlight_k=k)
         print(f"[train] Elbow plot saved: {plots_dir / 'elbow.png'}")
-    except Exception:
-        print("[train] Elbow plot failed:")
-        traceback.print_exc()
 
     # Anchor-k silhouettes (independent of Gap optimum).
     # 28 = expert groups, 50 = midpoint of the extended k range.
     ANCHOR_KS = [28, 50]
     _sil_anchors: dict = {}
-    try:
+    with steps.run("Anchor-k silhouettes"):
         from sklearn.cluster import MiniBatchKMeans as _MBK
         for _ak in ANCHOR_KS:
             if _ak == k:
@@ -419,9 +415,6 @@ def run_training(
                 compute_silhouette(_features_pre, _lbl, max_samples=2000)
             )
             print(f"[train] Anchor k={_ak}: silhouette={_sil_anchors[_ak]:.4f}")
-    except Exception:
-        print("[train] Anchor-k evaluation failed:")
-        traceback.print_exc()
 
 
     # 5. Algorithm Comparison
@@ -431,7 +424,7 @@ def run_training(
     print(f"\n[train] === Step 5: Algorithm Comparison "
           f"(k={k_compare_min}..{k_compare_max}) ===")
     comparison_df = None
-    try:
+    with steps.run("Algorithm comparison"):
         comparison_df = compare_algorithms(
             fused_features,
             k_range=(k_compare_min, k_compare_max),
@@ -451,9 +444,6 @@ def run_training(
         if sort_keys:
             comparison_sorted = comparison_sorted.sort_values(sort_keys).reset_index(drop=True)
         comparison_sorted.to_csv(out / "algorithm_comparison.csv", index=False)
-    except Exception:
-        print("[train] Algorithm comparison failed:")
-        traceback.print_exc()
 
     
     # 6. Fit Main Clusterer
@@ -564,7 +554,7 @@ def run_training(
 
     # Near-merge warning -- check inter-centroid distances
     if clusterer.centroids_ is not None and len(clusterer.centroids_) > 1:
-        try:
+        with steps.run("Cluster-closeness check"):
             from scipy.spatial.distance import pdist, squareform
             centroids = clusterer.centroids_
             dists = squareform(pdist(centroids))
@@ -577,8 +567,6 @@ def run_training(
                     if nd < 0.4:
                         print(f"  [WARN] Clusters C{ci} and C{cj} are very close "
                               f"(normalised distance = {nd:.2f}). Consider merging.")
-        except Exception:
-            pass
 
     if gap_optimal_k != k:
         print(f"  [INFO] Gap Statistic suggests k={gap_optimal_k} vs chosen k={k}")
@@ -594,7 +582,7 @@ def run_training(
         print("[train] Methods: Isolation Forest + Local Outlier Factor")
         print(f"[train] Strategy: {getattr(config, 'outlier_strategy', 'union')} | "
               f"Contamination: {getattr(config, 'outlier_contamination', 0.05):.0%}")
-        try:
+        with steps.run("Outlier detection"):
             outlier_mask, outlier_info = detect_outliers_per_cluster(
                 features=features_scaled,
                 labels=labels,
@@ -623,9 +611,6 @@ def run_training(
             with open(out / "outlier_detection.json", "w") as f:
                 _json_ol.dump(outlier_info, f, indent=2)
 
-        except Exception:
-            print("[train] Outlier detection failed:")
-            traceback.print_exc()
 
 
     # 8. Consensus Clustering Comparison
@@ -635,7 +620,7 @@ def run_training(
     if not getattr(config, "enable_consensus", False):
         print("[train] Consensus clustering disabled (use --enable-consensus to turn on).")
     elif config.method != "consensus":
-        try:
+        with steps.run("Consensus clustering"):
             print("[train] Computing consensus clustering for comparison...")
             _cons_runs = 10 if config.fast_mode else 20
             consensus_labels, _ = consensus_clustering(
@@ -658,9 +643,6 @@ def run_training(
                 print(f"[train] NOTE: Consensus clustering outperforms "
                       f"{config.method} by {cons_sil - sil_score:.4f} "
                       f"silhouette points")
-        except Exception:
-            print("[train] Consensus clustering failed:")
-            traceback.print_exc()
 
     
     # 9. External Comparison with Expert Grouping
@@ -701,13 +683,11 @@ def run_training(
 
         # Adjusted Mutual Info — chance-corrected alternative to NMI that
         # handles imbalanced cluster sizes (Vinh, Epps, Bailey 2010).
-        try:
+        with steps.run("AMI against the expert groups"):
             from sklearn.metrics import adjusted_mutual_info_score
             ami_val = float(adjusted_mutual_info_score(expert_labels, labels))
             group_metrics["ami"] = ami_val
             print(f"  {'AMI (chance-corrected)':<28}  {ami_val:>10.4f}  {_quality(ami_val)}")
-        except Exception:
-            pass
     else:
         print(f"[train] WARNING: '{expert_col}' column not found in metadata -- "
               f"skipping external comparison.")
@@ -721,7 +701,7 @@ def run_training(
     ablation_df = None
 
     if expert_col in metadata.columns and defect_col in metadata.columns:
-        try:
+        with steps.run("Group analysis"):
             grouping_result = analyze_grouping(
                 labels_proposed=labels,
                 metadata=metadata,
@@ -776,13 +756,10 @@ def run_training(
                 for rec, cnt in rec_counts.items():
                     print(f"  {rec:<15s}: {cnt:>4d} defect types")
 
-        except Exception:
-            print("[train] Group analysis failed:")
-            traceback.print_exc()
 
         # Ablation: CNN-only vs seg-only vs combined
         print("\n[train] Running ablation study (CNN-only vs seg-only vs combined)...")
-        try:
+        with steps.run("Ablation study"):
             expert_labels_arr = metadata[expert_col].values
             ablation_df = run_ablation(
                 cnn_features=cnn_features,
@@ -798,9 +775,6 @@ def run_training(
             print(ablation_df.to_string(index=False))
             ablation_df.to_csv(out / "ablation_results.csv", index=False)
             print(f"[train] Ablation results saved: {out / 'ablation_results.csv'}")
-        except Exception:
-            print("[train] Ablation study failed:")
-            traceback.print_exc()
     else:
         print(f"[train] Skipping group analysis: need both '{defect_col}' and "
               f"'{expert_col}' columns in metadata.")
@@ -844,7 +818,7 @@ def run_training(
     print(f"\n[train] Metrics saved: {metrics_path}")
 
     if group_metrics is not None and expert_labels is not None:
-        try:
+        with steps.run("Imbalance report"):
             from scipy.optimize import linear_sum_assignment
             from sklearn.metrics import balanced_accuracy_score, confusion_matrix
 
@@ -886,8 +860,6 @@ def run_training(
             with open(imb_path, "w") as f:
                 json.dump(imbalance_report, f, indent=2)
             print(f"[train] Imbalance report saved: {imb_path}  (bal_acc={bal_acc:.4f})")
-        except Exception as e:
-            print(f"[train] imbalance_report skipped: {e}")
 
     # Save model
     clusterer_path = out / "clusterer.joblib"
@@ -916,9 +888,8 @@ def run_training(
             assignments_df = metadata_full.copy()
             assignments_df["cluster_id"] = labels_full
             print(f"[train] Predicted labels on full N={len(labels_full)}")
-        except Exception:
-            print("[train] Full-N predict failed, falling back to subsample:")
-            traceback.print_exc()
+        except Exception as exc:
+            steps.record("Full-N prediction (assignments fall back to the subsample)", exc)
             assignments_df = metadata.copy()
             assignments_df["cluster_id"] = labels
             if outlier_mask is not None:
@@ -946,30 +917,24 @@ def run_training(
     print("\n[train] === Step 11: Visualizations ===")
 
     # 11e. Confusion matrix (cluster vs expert group)
-    try:
+    with steps.run("Confusion matrix plot"):
         plot_cluster_confusion(
             labels=labels,
             metadata=metadata,
             output_path=str(plots_dir / "adv_cluster_confusion.png"),
             expert_col=expert_col,
         )
-    except Exception:
-        print("[train] Confusion matrix plot failed:")
-        traceback.print_exc()
 
     # 11g. Silhouette distribution
-    try:
+    with steps.run("Silhouette distribution plot"):
         plot_silhouette_distribution(
             features=features_scaled,
             labels=labels,
             output_path=str(plots_dir / "adv_silhouette_distribution.png"),
         )
-    except Exception:
-        print("[train] Silhouette distribution plot failed:")
-        traceback.print_exc()
 
     # 11j. Alluvial diagram (expert -> proposed)
-    try:
+    with steps.run("Alluvial diagram"):
         plot_alluvial_diagram(
             metadata=metadata,
             labels_proposed=labels,
@@ -977,9 +942,6 @@ def run_training(
             output_path=str(plots_dir / "alluvial_diagram.png"),
         )
         print(f"[train] Alluvial diagram saved: {plots_dir / 'alluvial_diagram.png'}")
-    except Exception:
-        print("[train] Alluvial diagram failed:")
-        traceback.print_exc()
 
     print(f"[train] All plots saved in: {plots_dir}")
 
@@ -1031,6 +993,10 @@ def run_training(
         result.update(group_metrics)
     if ablation_df is not None:
         result["ablation"] = ablation_df.to_dict(orient="records")
+    steps.write(out)
+    result["failed_steps"] = list(steps.failed)
+    if steps.failed:
+        print(f"[train] {len(steps.failed)} optional step(s) failed: see {out / 'failed_steps.json'}")
 
     return result
 
@@ -1156,7 +1122,9 @@ def main(argv=None) -> None:
         overrides["enable_consensus"] = True
     overrides["n_jobs"] = args.n_jobs
 
-    run_training(**overrides)
+    summary = run_training(**overrides)
+    from defect_clustering.pipeline.optional_steps import exit_on_failed_steps
+    exit_on_failed_steps(summary)
 
 
 if __name__ == "__main__":

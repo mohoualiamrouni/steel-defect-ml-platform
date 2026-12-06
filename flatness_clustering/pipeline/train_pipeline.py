@@ -66,6 +66,7 @@ def run_training(
         sys.path.insert(0, root)
 
     from flatness_clustering.clustering.coil_clusterer import CoilClusterer
+    from flatness_clustering.pipeline.optional_steps import OptionalSteps
     from flatness_clustering.clustering.metrics import (
         cluster_summary,
         compare_algorithms,
@@ -98,6 +99,8 @@ def run_training(
     out = Path(output_dir)
     plots_dir  = out / "plots"
     reports_dir = out / "reports"
+    # Figures, comparisons and reports may fail without stopping the run, never silently.
+    steps = OptionalSteps()
 
     # Clear all outputs from previous runs so no stale files survive
     print("[train] Clearing previous outputs...")
@@ -198,7 +201,7 @@ def run_training(
     # ------------------------------------------------------------------
     k_compare_max = max(12, n_clusters + 2)
     print(f"[train] Comparing clustering algorithms (k=3..{k_compare_max}) - KMeans / GMM / Agglomerative / MiniBatchKMeans...")
-    try:
+    with steps.run("Algorithm comparison"):
         comparison_df = compare_algorithms(features, k_range=(3, k_compare_max), random_state=random_state)
         plot_algorithm_comparison(
             comparison_df,
@@ -207,10 +210,6 @@ def run_training(
         )
         comparison_df.to_csv(out / "algorithm_comparison.csv", index=False)
         print(f"[train] Algorithm comparison saved: {plots_dir / 'algorithm_comparison.png'}")
-    except Exception as _exc:
-        import traceback
-        print(f"[train] Algorithm comparison skipped: {_exc}")
-        traceback.print_exc()
 
     # ------------------------------------------------------------------
     # 5. Fit clustering model
@@ -247,7 +246,7 @@ def run_training(
 
     # --- Optional: Consensus clustering comparison ---
     if method != "consensus":
-        try:
+        with steps.run("Consensus clustering"):
             print("[train] Computing consensus clustering for comparison...")
             consensus_labels, _ = consensus_clustering(
                 features_scaled, n_clusters=n_clusters,
@@ -260,10 +259,6 @@ def run_training(
             if cons_sil > sil_score + 0.01:
                 print(f"[train] NOTE: Consensus clustering outperforms {method} "
                       f"by {cons_sil - sil_score:.4f} silhouette points")
-        except Exception as _e:
-            import traceback
-            print(f"[train] Consensus clustering skipped: {_e}")
-            traceback.print_exc()
 
     print("\n[train] Cluster Quality Metrics (Saas et al. 2017):")
     print(f"  {'Metric':<28}  {'Value':>10}  {'Direction'}")
@@ -390,7 +385,7 @@ def run_training(
     # 7b. Ward dendrogram (Saas et al. 2017 + NeurIPS 2019 flat-cut)
     # ------------------------------------------------------------------
     print("[train] Generating Ward dendrogram...")
-    try:
+    with steps.run("Dendrogram"):
         from flatness_clustering.clustering.metrics import plot_dendrogram
         plot_dendrogram(
             features_scaled=features_scaled,
@@ -398,10 +393,6 @@ def run_training(
             n_clusters=n_clusters,
         )
         print(f"[train] Dendrogram saved: {plots_dir / 'dendrogram.png'}")
-    except Exception as _exc:
-        import traceback
-        print(f"[train] Dendrogram skipped: {_exc}")
-        traceback.print_exc()
 
     # ------------------------------------------------------------------
     # 8. Cluster heatmaps
@@ -497,7 +488,7 @@ def run_training(
     # 11. PDF report
     # ------------------------------------------------------------------
     print("[train] Generating PDF report...")
-    try:
+    with steps.run("PDF report"):
         from flatness_clustering.clustering.report import generate_clustering_report
         algo_cmp_path = str(plots_dir / "algorithm_comparison.png")
         report_path = generate_clustering_report(
@@ -515,8 +506,6 @@ def run_training(
             gap_result=gap_result,
         )
         print(f"[train] PDF report: {report_path}")
-    except Exception as _exc:
-        print(f"[train] PDF report skipped: {_exc}")
 
     # ------------------------------------------------------------------
     # Final summary
@@ -530,6 +519,9 @@ def run_training(
     print(f"  Davies-Bouldin      : {db_score:.4f}")
     print(f"  Calinski-Harabász   : {ch_score:.1f}")
     print(f"  Artifacts           : {out}")
+    steps.write(out)
+    if steps.failed:
+        print(f"[train] {len(steps.failed)} optional step(s) failed: see {out / 'failed_steps.json'}")
 
     return {
         "n_coils":              N,
@@ -539,6 +531,7 @@ def run_training(
         "davies_bouldin_index": db_score,
         "calinski_harabasz":    ch_score,
         "output_dir":           str(out),
+        "failed_steps":         list(steps.failed),
     }
 
 
@@ -563,13 +556,15 @@ def main(argv=None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     args = _parse(argv)
-    run_training(
+    summary = run_training(
         data_dir=args.data_dir,
         output_dir=args.output_dir,
         n_clusters=args.n_clusters,
         method=args.method,
         random_state=args.seed,
     )
+    from flatness_clustering.pipeline.optional_steps import exit_on_failed_steps
+    exit_on_failed_steps(summary)
 
 
 if __name__ == "__main__":
