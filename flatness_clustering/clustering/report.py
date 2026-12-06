@@ -47,12 +47,12 @@ import tempfile
 from datetime import datetime
 from typing import Dict, List, Optional
 
-import matplotlib
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 import pandas as pd
 
+from flatness_clustering.clustering.colors import categorical_colors
 from flatness_clustering.clustering.metrics import (
     compute_calinski_harabasz,
     compute_davies_bouldin,
@@ -157,11 +157,10 @@ _AMBER  = "#F9A825"
 _GREY   = "#546E7A"
 _LIGHT  = "#ECEFF1"
 _DARK   = "#212121"
-_CLUSTER_CMAP = "tab10"
 
 
 def _cluster_colors(k: int):
-    return matplotlib.colormaps[_CLUSTER_CMAP].resampled(max(k, 2))(np.linspace(0, 1, k))
+    return categorical_colors(k)
 
 
 def _header(fig, title: str, subtitle: str = "") -> None:
@@ -620,11 +619,10 @@ def _page_umap(pdf, features_sc, labels, metadata):
     reducer = umap.UMAP(n_components=2, n_neighbors=15, min_dist=0.1, random_state=42)
     emb = reducer.fit_transform(features_sc)
 
-    k = len(set(labels))
-    cmap = matplotlib.colormaps[_CLUSTER_CMAP].resampled(max(k, 2))
-
-    axes[0].scatter(emb[:, 0], emb[:, 1], c=labels,
-                    cmap=cmap, s=12, alpha=0.7, linewidths=0)
+    cluster_ids = np.unique(labels)
+    axes[0].scatter(emb[:, 0], emb[:, 1],
+                    c=categorical_colors(len(cluster_ids))[np.searchsorted(cluster_ids, labels)],
+                    s=12, alpha=0.7, linewidths=0)
     axes[0].set_title("Cluster labels", fontsize=9)
     axes[0].set_xlabel("UMAP dim 1"); axes[0].set_ylabel("UMAP dim 2")
 
@@ -636,10 +634,10 @@ def _page_umap(pdf, features_sc, labels, metadata):
             gt_int = np.array([unique_gt.index(v) for v in gt])
         else:
             gt_int = gt.astype(int)
-        k_gt = len(set(gt_int))
-        cmap_gt = matplotlib.colormaps["Set2"].resampled(max(k_gt, 2))
-        axes[1].scatter(emb[:, 0], emb[:, 1], c=gt_int,
-                        cmap=cmap_gt, s=12, alpha=0.7, linewidths=0)
+        gt_ids = np.unique(gt_int)
+        axes[1].scatter(emb[:, 0], emb[:, 1],
+                        c=categorical_colors(len(gt_ids))[np.searchsorted(gt_ids, gt_int)],
+                        s=12, alpha=0.7, linewidths=0)
         axes[1].set_title(f"Ground truth ({gt_col})", fontsize=9)
         axes[1].set_xlabel("UMAP dim 1"); axes[1].set_ylabel("UMAP dim 2")
 

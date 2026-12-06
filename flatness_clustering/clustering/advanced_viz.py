@@ -26,13 +26,13 @@ from __future__ import annotations
 
 import os
 
-import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import numpy as np
 import pandas as pd
 import seaborn as sns
 
+from flatness_clustering.clustering.colors import categorical_colors
 from flatness_clustering.features.statistical_features import feature_group_slices
 
 
@@ -40,7 +40,6 @@ from flatness_clustering.features.statistical_features import feature_group_slic
 # Shared constants
 # ---------------------------------------------------------------------------
 
-_CMAP   = "tab10"
 _DARK   = "#212121"
 _GREY   = "#546E7A"
 _DPI    = 150
@@ -53,7 +52,7 @@ _GROUPS = [(_GROUP_NAMES[g], cols) for g, cols in feature_group_slices()]
 
 
 def _cluster_colors(k: int) -> np.ndarray:
-    return matplotlib.colormaps[_CMAP].resampled(max(k, 2))(np.linspace(0, 1, k))
+    return categorical_colors(k)
 
 
 def _footer(fig) -> None:

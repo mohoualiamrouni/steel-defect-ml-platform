@@ -20,10 +20,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from flatness_clustering.clustering.colors import categorical_colors
 from sklearn.metrics import (
     silhouette_score as _sk_silhouette,
     davies_bouldin_score as _sk_davies_bouldin,
@@ -413,13 +413,12 @@ def plot_tsne(
         else [(labels, "")],
     ):
         unique_lbl = sorted(set(lbl))
-        n_colors = max(len(unique_lbl), 6)
-        cmap = matplotlib.colormaps["tab10" if n_colors <= 10 else "tab20"].resampled(n_colors)
+        colors = categorical_colors(len(unique_lbl))
         for i, uid in enumerate(unique_lbl):
             mask = lbl == uid
             ax.scatter(
                 embeddings_2d[mask, 0], embeddings_2d[mask, 1],
-                c=[cmap(i / n_colors)], s=40, alpha=0.80,
+                c=[colors[i]], s=40, alpha=0.80,
                 linewidths=0.3, edgecolors="white",
                 label=str(uid),
             )
@@ -532,8 +531,9 @@ def plot_algorithm_comparison(
         for i, (m, c) in enumerate(zip(methods, colors))
     }
 
-    fig, axes = plt.subplots(3, 1, figsize=(12, 9), sharex=True)
-    fig.subplots_adjust(hspace=0.45, top=0.90, bottom=0.10)
+    # Constrained layout reserves room for the two-line title and the shared
+    # legend, which used to sit on top of each other and on the first panel title.
+    fig, axes = plt.subplots(3, 1, figsize=(12, 9), sharex=True, layout="constrained")
     fig.suptitle(
         "Clustering Algorithm Comparison\n"
         "KMeans / GMM / Agglomerative (Ward) / MiniBatchKMeans",
@@ -559,11 +559,11 @@ def plot_algorithm_comparison(
         ax.grid(alpha=0.3)
         ax.tick_params(labelsize=10)
 
-    # Single shared legend at top of figure
+    # One legend for the three panels, under the last one (an outside legend at
+    # the top would be drawn over the title)
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=len(methods) + 1,
-              fontsize=10, framealpha=0.9,
-              bbox_to_anchor=(0.5, 0.955))
+    fig.legend(handles, labels, loc="outside lower center", ncol=len(methods) + 1,
+               fontsize=10, framealpha=0.9)
 
     axes[-1].set_xlabel("Number of clusters (k)", fontsize=11)
     k_vals = sorted(comparison_df["k"].unique())
@@ -721,9 +721,7 @@ def plot_umap(
     embedding = reducer.fit_transform(features.astype(np.float32))
 
     unique_labels = sorted(set(labels))
-    cmap = plt.get_cmap("tab10" if len(unique_labels) <= 10 else "tab20")
-    n_colors = max(10, len(unique_labels))
-    colors = [cmap(i / n_colors) for i in range(len(unique_labels))]
+    colors = categorical_colors(len(unique_labels))
 
     fig, ax = plt.subplots(figsize=(8, 6))
     for idx, lbl in enumerate(unique_labels):

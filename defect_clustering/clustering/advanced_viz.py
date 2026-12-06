@@ -30,19 +30,19 @@ from __future__ import annotations
 import os
 from typing import Optional, Sequence, Tuple
 
-import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import numpy as np
 import pandas as pd
 import seaborn as sns
 
+from defect_clustering.clustering.colors import categorical_colors
+
 
 # ---------------------------------------------------------------------------
 # Shared constants
 # ---------------------------------------------------------------------------
 
-_CMAP   = "tab10"
 _DARK   = "#212121"
 _GREY   = "#546E7A"
 _DPI    = 150
@@ -60,7 +60,7 @@ _GROUPS = [
 
 
 def _cluster_colors(k: int) -> np.ndarray:
-    return matplotlib.colormaps[_CMAP].resampled(max(k, 2))(np.linspace(0, 1, k))
+    return categorical_colors(k)
 
 
 def _footer(fig) -> None:
@@ -733,10 +733,8 @@ def plot_alluvial_diagram(
     right_pos = _compute_positions(right_sizes, gap_frac)
 
     # Colors: one distinct color per expert group
-    cmap_left = matplotlib.colormaps["Set2"].resampled(max(n_left, 3))
-    cmap_right = matplotlib.colormaps["tab10"].resampled(max(n_right, 3))
-    left_colors = [cmap_left(i / max(n_left, 1)) for i in range(n_left)]
-    right_colors = [cmap_right(i / max(n_right, 1)) for i in range(n_right)]
+    left_colors = categorical_colors(n_left)
+    right_colors = categorical_colors(n_right)
 
     # Draw left bars (expert groups)
     for i, (name, (y0, y1)) in enumerate(zip(unique_experts, left_pos)):
