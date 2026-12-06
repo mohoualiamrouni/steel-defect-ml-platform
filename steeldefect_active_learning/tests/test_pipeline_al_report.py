@@ -6,6 +6,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+import numpy as np
+import pandas as pd
 import pytest
 import torch
 from torch import nn
@@ -59,6 +61,53 @@ def test_beta_history_plot_renders(tmp_path):
     out = tmp_path / "beta_history.png"
     learner.plot_beta_history(output_path=str(out))
     assert out.stat().st_size > 0
+
+
+def test_history_by_cycle_lines_up_beta_certainty_and_selections():
+    learner = _learner(2)
+    _run_cycles(learner, 3)                     # a selection, then a step, three times
+    learner.select_candidates(DataLoader(_Images(), batch_size=4), budget=2)
+    history = learner.history_by_cycle()
+
+    assert history["cycle"].tolist() == [0, 1, 2, 3]
+    # Every certainty, the last one included, at the cycle that measured it.
+    np.testing.assert_array_equal(history.loc[1:, ["U_0", "U_1"]].to_numpy(),
+                                  np.array(learner.U_history))
+    assert history.loc[0, ["U_0", "U_1"]].isna().all()
+    # The first step only records U: the weights after 0 and 1 cycles are the initial ones.
+    np.testing.assert_array_equal(history[["beta_0", "beta_1"]].to_numpy(),
+                                  np.array([learner.beta_history[0], *learner.beta_history]))
+    np.testing.assert_array_equal(history.loc[2:, ["delta_0", "delta_1"]].to_numpy(),
+                                  np.array(learner.delta_history))
+    # Each selection sits at the number of cycles that came before it.
+    assert [s["after_cycles"] for s in learner.score_history] == [0, 1, 2, 3]
+    assert history["selection_mean"].tolist() == [s["mean"] for s in learner.score_history]
+
+
+def test_the_exported_history_keeps_the_last_certainty(tmp_path):
+    learner = _learner(2)
+    _run_cycles(learner, 3)
+    learner.save_history(str(tmp_path / "history.csv"))
+    table = pd.read_csv(tmp_path / "history.csv")
+    last = table[table["cycle"] == 3].sort_values("stage")
+    np.testing.assert_allclose(last["certainty_U"], learner.U_history[-1])
+    np.testing.assert_allclose(last["beta"], learner.beta)
+
+
+def test_the_report_fits_many_stages(tmp_path):
+    learner = _learner(12)
+    _run_cycles(learner, 2)
+    out = tmp_path / "many_stages.pdf"
+    learner.generate_report(str(out))
+    assert out.stat().st_size > 0
+
+
+@pytest.mark.parametrize("n", [1, 3, 10, 11, 20, 21, 30])
+def test_stage_colours_are_distinct(n):
+    from steeldefect_active_learning.active_learning.pipeline_al import _stage_colors
+
+    colours = [tuple(np.round(c[:3], 6)) for c in _stage_colors(n)]
+    assert len(colours) == n == len(set(colours))
 
 
 @pytest.mark.parametrize("n_cycles", [0, 1, 3])
