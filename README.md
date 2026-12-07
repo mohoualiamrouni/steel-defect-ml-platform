@@ -79,8 +79,9 @@ To reproduce: download the official NEU-DET archive, which is flat (`IMAGES/`,
 `steeldefect_ssl/data/neu_det/raw/`, named after the file-name prefix (`crazing`,
 `inclusion`, `patches`, `pitted_surface`, `rolled-in_scale`, `scratches`). Install
 `opencv-python-headless`, used for the Otsu masks and not yet in `requirements.txt`, then
-run `python run_neu_p1p2.py`. P1 and P2 use all 1,800 images; the split manifests in that
-folder define the P4 open-set splits. NEU-DET has no published license: cite the three
+run `python run_neu_p1p2.py`. P1 and P2 use all 1,800 images; P4 splits them into its
+open-set pools from the seed and the sizes of its configuration, and writes the split in
+that folder. NEU-DET has no published license: cite the three
 works its authors list, K. Song and Y. Yan (Applied Surface Science, 2013), Y. He et al.
 (IEEE Transactions on Instrumentation and Measurement, 2020) and Y. Bao et al. (IEEE
 Transactions on Instrumentation and Measurement, 2021), and do not redistribute the
@@ -181,8 +182,6 @@ Known limitations, not fixed yet:
 - P2's online regrouping script (`defect_clustering/databricks/03_online_regroup.py`, in
   the jobs DAG but not in the bundle) fits a new fusion on each incoming batch instead of
   applying the trained one, and loads the model by stage rather than by alias.
-- P4 reuses an existing image pool whenever its classes match, whatever its size, seed or
-  image size: a `--full` run after a default one trains on the smaller pool.
 - The P1 command-line run of the pipeline active learner does not retrain its models
   between cycles, so its stage weights stop moving by construction; notebook 3 runs the
   loop with retraining.

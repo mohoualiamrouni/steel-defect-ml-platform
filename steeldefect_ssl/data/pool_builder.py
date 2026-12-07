@@ -16,6 +16,8 @@ Crops are saved as 1-channel 64x64 PNGs. Deterministic (seed 42). All rows carry
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import sys
 from pathlib import Path
@@ -41,6 +43,9 @@ from steeldefect_ssl import SOURCE_NEU, SOURCE_SYNTHETIC  # noqa: E402
 
 POOLS = ("unlabeled", "labeled", "eval", "stream")
 
+#: The record, next to the synthetic pools' metadata, of what they were drawn with.
+PARAMS_FILE = "pools_params.json"
+
 
 def known_classes(novel_classes) -> List[str]:
     """All taxonomy classes except the held-out novel families (sorted, stable)."""
@@ -59,22 +64,62 @@ def _save_gray(arr: np.ndarray, path: Path) -> str:
     return str(path.resolve())
 
 
+def _code_fingerprint() -> str:
+    """A hash of the code that draws the synthetic pools: the P1 image generators (with
+    the class prior) and this module."""
+    import steeldefect_active_learning.data.generate_sample_data as generators
+
+    h = hashlib.blake2b(digest_size=12)
+    for module in (generators, sys.modules[__name__]):
+        try:
+            h.update(Path(module.__file__).read_bytes())
+        except (OSError, TypeError, AttributeError):   # no source shipped
+            h.update(module.__name__.encode("utf-8"))
+    return h.hexdigest()
+
+
+def synthetic_pool_params(cfg) -> Dict:
+    """What the synthetic pools depend on: their sizes, the held-out families, the seed,
+    the image size and the drawing code. ``cfg`` is a ``DataConfig``."""
+    novel = [cfg.novel_classes] if isinstance(cfg.novel_classes, str) else list(cfg.novel_classes)
+    return {
+        "image_size": int(cfg.image_size),
+        "n_total_unlabeled": int(cfg.n_total_unlabeled),
+        "n_labeled_per_class": int(cfg.n_labeled_per_class),
+        "n_eval_per_class": int(cfg.n_eval_per_class),
+        "stream_n": int(cfg.stream_n),
+        "novel_frac_in_stream": float(cfg.novel_frac_in_stream),
+        "novel_classes": novel,
+        "seed": int(cfg.seed),
+        "code": _code_fingerprint(),
+    }
+
+
 def build_pools(cfg) -> Dict[str, pd.DataFrame]:
-    """Generate (or load cached) the four pools. ``cfg`` is a ``DataConfig``."""
+    """Draw the four synthetic pools, or load the ones drawn with the same parameters.
+
+    ``cfg`` is a ``DataConfig``. The pools are reused when ``pools_params.json``, next to
+    their metadata, records the parameters of :func:`synthetic_pool_params` and their
+    images are still on disk; ``cfg.regenerate`` draws them again regardless. The cache
+    used to be reused whenever its known and novel class sets matched: a run asking
+    for 4,500 unlabeled crops after a default run got the default run's 1,506.
+    """
     out = Path(cfg.image_dir)
     meta = {p: out / f"{p}_metadata.csv" for p in POOLS}
+    manifest = out / PARAMS_FILE
+    params = synthetic_pool_params(cfg)
 
-    if not cfg.regenerate and all(m.exists() for m in meta.values()):
-        cached = {p: pd.read_csv(m) for p, m in meta.items()}
-        # Guard: only reuse the cache if its novel/known sets match the config,
-        # else the held-out families silently mismatch (stale-cache corruption).
-        want_novel = {cfg.novel_classes} if isinstance(cfg.novel_classes, str) else set(cfg.novel_classes)
-        want_known = set(known_classes(cfg.novel_classes))
-        cached_novel = set(cached["stream"].loc[cached["stream"]["is_novel"] == True, "class_name"])  # noqa: E712
-        cached_known = set(cached["unlabeled"]["class_name"])
-        if cached_novel == want_novel and cached_known == want_known:
-            return cached
-        # else: fall through to regenerate with the current config
+    if not cfg.regenerate and manifest.is_file() and all(m.exists() for m in meta.values()):
+        try:
+            recorded = json.loads(manifest.read_text(encoding="utf-8"))
+        except ValueError:
+            recorded = None                     # an unreadable record: draw again
+        if recorded == params:
+            cached = {p: pd.read_csv(m) for p, m in meta.items()}
+            if all(Path(path).exists() for df in cached.values() for path in df["path"].head(1)):
+                return cached
+    if manifest.exists():
+        manifest.unlink()                       # until the new pools are complete
 
     known = known_classes(cfg.novel_classes)
     lmap = label_map(cfg.novel_classes)
@@ -133,6 +178,7 @@ def build_pools(cfg) -> Dict[str, pd.DataFrame]:
         df["source_version"] = SOURCE_SYNTHETIC
         df.to_csv(meta[p], index=False)
         pools[p] = df
+    manifest.write_text(json.dumps(params, indent=2), encoding="utf-8")
     return pools
 
 
@@ -172,6 +218,12 @@ def load_real_pools(cfg) -> Dict[str, pd.DataFrame]:
     ``novel_frac_in_stream``. ``stream_n`` is not used here (stream size follows
     the held-out data). Rows carry ``source_version=SOURCE_NEU``; ``path`` points
     at the ORIGINAL files (no copy). Deterministic (``cfg.seed``).
+
+    The split is computed on every call, from the files in the class folders, the seed
+    and the sizes; it costs a listing. It used to be read back from the CSVs of an
+    earlier call whenever their class sets matched, whatever seed, sizes or files had
+    produced them. The CSVs are still written next to the class folders, as the
+    record of the split.
     """
     root = Path(cfg.image_dir)
     if not root.is_dir():
@@ -180,13 +232,6 @@ def load_real_pools(cfg) -> Dict[str, pd.DataFrame]:
     novel_list = ([cfg.novel_classes] if isinstance(cfg.novel_classes, str)
                   else list(cfg.novel_classes))
     novel = set(novel_list)
-
-    if not cfg.regenerate and all(m.exists() for m in meta.values()):
-        cached = {p: pd.read_csv(m) for p, m in meta.items()}
-        cached_known = set(cached["unlabeled"]["class_name"])
-        cached_novel = set(cached["stream"].loc[cached["stream"]["is_novel"] == True, "class_name"])  # noqa: E712
-        if cached_known == set(real_known_classes(cfg)) and cached_novel == novel:
-            return cached
 
     known = real_known_classes(cfg)
     if not known:
