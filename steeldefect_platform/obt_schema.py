@@ -268,12 +268,19 @@ COMPANION_DDL: Dict[str, str] = {
         " champion_before INT, champion_after INT, promoted_model_uri STRING,"
         " verdict_json STRING, diagnostics_json STRING, job_json STRING) USING DELTA"
     ),
+    # One row per segmentation and model version (defect_clustering/serving.py): the
+    # training rows of a version (source 'training', with its run's H2 measures) and the
+    # rows it assigned later (source 'online'). Cluster ids of two versions are unrelated,
+    # so every row names its version. A row that could not be assigned keeps no cluster
+    # and its error.
     "steeldefect.defect_regrouping": (
         "CREATE TABLE IF NOT EXISTS steeldefect.defect_regrouping ("
         " run_id STRING, segmentation_id STRING, expert_group STRING,"
         " cluster_id INT, proposed_group_id INT, confidence DOUBLE,"
-        " is_outlier BOOLEAN, nmi_cnn_only DOUBLE, nmi_fusion DOUBLE, ari DOUBLE,"
-        " fusion_method STRING, model_uri STRING, created_ts TIMESTAMP)"
+        " is_outlier BOOLEAN, error STRING,"
+        " nmi_cnn_only DOUBLE, nmi_fusion DOUBLE, ari DOUBLE,"
+        " fusion_method STRING, model_name STRING, model_version INT, model_uri STRING,"
+        " source STRING, created_ts TIMESTAMP)"
         " USING DELTA PARTITIONED BY (run_id)"
     ),
     "steeldefect.cutting_plans": (

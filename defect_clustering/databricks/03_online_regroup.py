@@ -1,77 +1,177 @@
-"""Databricks job (Subject 2) — online assignment of new OBT rows.
+"""
+Databricks Script 3 — Online Regrouping
+=======================================
 
-Structured-streaming counterpart of ``02_regroup_train``: as new segmentations
-land in the OBT, assign each to its nearest re-grouping cluster using the
-MLflow-registered ``steeldefect_defect_clusterer`` and append the assignment to
-``steeldefect.defect_regrouping``.  Mirrors the streaming block of
-``flatness_clustering/databricks/03_online_assignment.py`` (availableNow trigger,
-foreachBatch, MLflow Model Registry load).
+Assigns OBT rows to the clusters of the served regrouping model and appends the
+assignments. The contract is defined in ``defect_clustering/serving.py``.
 
-    run:  run_online_regroup(spark, mode="streaming")
+Input:
+    * steeldefect.obt_segmentations: the defects with a CNN vector (``serving.ASSIGNABLE``).
+    * The served model: the version that the registry alias (default ``@champion``) of the
+      regrouping model points at when the run starts. Training never sets that alias (see
+      ``02_regroup_train.py``); without it the run stops before reading any row. The job
+      used to load the deprecated ``Production`` stage when no alias was set.
+
+Output:
+    steeldefect.defect_regrouping, appended: one row per OBT row with ``source = 'online'``,
+    the model name and the version that assigned it. Each row goes through the fusion fitted
+    on the version's training rows; the job used to fit a new fusion on every batch, which
+    put a batch's rows in another space than the clusters'. A row whose features are
+    missing or invalid keeps its row, without a cluster and with its ``error``. When more
+    than ``max_failure_fraction`` of the run's rows fail, the run fails after its rows are
+    written.
+
+Modes:
+    * ``batch``: every assignable row of the OBT, once: a backfill.
+    * ``incremental``: the rows that arrived since the last run, read as a Delta stream with
+      ``trigger(availableNow=True)``: the run processes what is there, then stops; it is
+      meant to be scheduled. ``checkpoint_path`` remembers what was processed; the first run
+      processes every row already there. The OBT also receives commits that rewrite rows (the
+      severity write-back, the labelling of the active-learning pool), on which a Delta
+      stream fails: the stream skips them (``skipChangeCommits``) and sees the ingestion's
+      inserts, which add rows without rewriting any. A row that arrives without a CNN vector
+      is therefore not assigned, then or later. Each micro-batch is written with Delta's
+      idempotent-write options (``txnAppId``, ``txnVersion``), so a micro-batch replayed
+      after a failure is not appended twice.
+
+The model is loaded once, on the driver, and travels to the workers inside the
+``mapInPandas`` function; each task assigns its rows batch by batch. The job used to collect
+each batch on the driver.
+
+Entry point: ``main(spark, ...)``, called by ``steeldefect_platform/run_task.py`` as the
+``online_regroup`` task of the bundle.
 """
 
 from __future__ import annotations
 
-import datetime as _dt
+import hashlib
 import os
 import sys
+from typing import Optional
 
 OBT_TABLE = "steeldefect.obt_segmentations"
 REGROUP_TABLE = "steeldefect.defect_regrouping"
+MODEL_NAME = "steeldefect_defect_clusterer"   # steeldefect_platform.mlflow_registry.DEFECT_CLUSTERER
+MODES = ("batch", "incremental")
+
+
+def _repo_root() -> str:
+    """``STEELDEFECT_WORKSPACE_ROOT`` when set (as ``jobs._load_script`` reads it), else the
+    checkout that holds this script."""
+    return (os.environ.get("STEELDEFECT_WORKSPACE_ROOT")
+            or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
 def _bootstrap_path() -> None:
-    root = os.environ.get("STEELDEFECT_WORKSPACE_ROOT", "/Workspace/Repos/steel-defect-ml-platform")
+    root = _repo_root()
     if root not in sys.path:
         sys.path.insert(0, root)
 
 
-def _assign_batch(spark, batch_df, model, run_id):
-    import numpy as np
+def load_served_model(model_name: str, alias: str):
+    """(version, model) of the version that ``@alias`` of ``model_name`` points at."""
+    import mlflow
+
+    from steeldefect_platform.mlflow_registry import alias_version
+
+    version = alias_version(model_name, alias)
+    if version is None:
+        raise RuntimeError(
+            f"@{alias} of {model_name} is not set: no version is served. Train with "
+            f"02_regroup_train.py, read the run, then set the alias on the version to serve "
+            f"(DEPLOY_RUNBOOK.md).")
+    return version, mlflow.sklearn.load_model(f"models:/{model_name}/{version}")
+
+
+def now_utc():
+    """The run's ``created_ts``: now, in UTC, to the microsecond Delta stores."""
     import pandas as pd
-    from steeldefect_platform.obt_schema import MORPHO_NAMES
-
-    pdf = batch_df.select("segmentation_id", "expert_group", "cnn_vector",
-                          *MORPHO_NAMES).toPandas()
-    if pdf.empty:
-        return
-    cnn = np.stack(pdf["cnn_vector"].apply(lambda v: np.asarray(v, np.float32)))
-    morpho = pdf[MORPHO_NAMES].to_numpy(np.float32)
-    from defect_clustering.features.feature_fusion import fuse_features
-    fused, _ = fuse_features(cnn, np.hstack([morpho, morpho]),
-                             method="concat_scale", pca_variance=0.95)
-    labels = model.predict(fused)
-    out = pd.DataFrame({
-        "run_id": run_id,
-        "segmentation_id": pdf["segmentation_id"].values,
-        "expert_group": pdf["expert_group"].values,
-        "cluster_id": labels.astype(int),
-        "created_ts": _dt.datetime.utcnow().isoformat(),
-    })
-    (spark.createDataFrame(out).write.format("delta")
-        .mode("append").saveAsTable(REGROUP_TABLE))
+    return pd.Timestamp.now(tz="UTC").floor("us")
 
 
-def run_online_regroup(spark, mode: str = "batch",
-                       checkpoint_path: str = None, run_id: str = "online") -> None:
+def assign(df, model, model_name: str, version: int, created_ts, run_id: str):
+    """The assignments of the OBT rows of ``df``."""
+    from defect_clustering import serving
+    return df.select(*serving.INPUT_COLUMNS).mapInPandas(
+        serving.regroup_assigner(model, model_name, version, created_ts, run_id),
+        schema=serving.regroup_schema())
+
+
+def check_failures(spark, regroup_table: str, model_name: str, version: int, created_ts,
+                   max_failure_fraction: float) -> dict:
+    """Count the rows that one run (or micro-batch) appended, and fail on too many errors."""
+    from pyspark.sql import functions as F
+
+    rows = (spark.table(regroup_table)
+            .filter((F.col("source") == "online") & (F.col("model_name") == model_name)
+                    & (F.col("model_version") == int(version))
+                    & (F.col("created_ts") == F.lit(created_ts.to_pydatetime())))
+            .agg(F.count(F.lit(1)).alias("n"), F.count("error").alias("n_failed"))
+            .collect()[0])
+    n, n_failed = int(rows["n"]), int(rows["n_failed"])
+    print(f"[online_regroup] {n} rows assigned by v{version}, {n_failed} failed")
+    if n_failed > max_failure_fraction * n:
+        raise RuntimeError(
+            f"{n_failed} of {n} rows could not be assigned, more than "
+            f"{max_failure_fraction:.1%}: see the error column of {regroup_table} for "
+            f"created_ts = {created_ts.isoformat()}")
+    return {"n_rows": n, "n_failed": n_failed}
+
+
+def main(spark, obt_table: str = OBT_TABLE, regroup_table: str = REGROUP_TABLE,
+         model_name: str = MODEL_NAME, alias: str = "champion", mode: str = "batch",
+         checkpoint_path: Optional[str] = None, registry_uri: Optional[str] = None,
+         max_failure_fraction=0.01, run_id: str = "online") -> dict:
+    """Assign the defects of ``obt_table`` with the version ``@alias`` serves.
+
+    ``incremental`` mode needs ``checkpoint_path``, a location that persists between runs (a
+    Unity Catalog volume, for instance). ``run_id`` is the rows' ``run_id``, the table's
+    partition. Returns the served version and, in batch mode, the counts of the run.
+    """
     _bootstrap_path()
-    from steeldefect_platform import mlflow_registry
-    model = mlflow_registry.load_production(mlflow_registry.DEFECT_CLUSTERER)
+    from defect_clustering import serving
+    from steeldefect_platform.mlflow_registry import use_registry
+
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+    if mode == "incremental" and not checkpoint_path:
+        raise ValueError("incremental mode needs a checkpoint_path that persists between runs")
+    max_failure_fraction = serving.as_fraction(max_failure_fraction, "max_failure_fraction")
+    if registry_uri:
+        use_registry(registry_uri)
+    version, model = load_served_model(model_name, alias)
+    print(f"[online_regroup] serving {model_name} v{version} (@{alias}), {mode} mode")
 
     if mode == "batch":
-        df = spark.table(OBT_TABLE).where("cnn_vector IS NOT NULL")
-        _assign_batch(spark, df, model, run_id)
-        print("[online_regroup] batch assignment complete")
-    elif mode == "streaming":
-        if checkpoint_path is None:
-            root = os.environ.get("STEELDEFECT_DBFS_ROOT", "/dbfs/steeldefect/defect_clustering")
-            checkpoint_path = f"{root}/checkpoints/regroup"
-        stream = spark.readStream.format("delta").table(OBT_TABLE)
-        q = (stream.writeStream
+        created_ts = now_utc()
+        rows = spark.table(obt_table).where(serving.ASSIGNABLE)
+        (assign(rows, model, model_name, version, created_ts, run_id)
+         .write.format("delta").mode("append").saveAsTable(regroup_table))
+        counts = check_failures(spark, regroup_table, model_name, version, created_ts,
+                                max_failure_fraction)
+        return {"model_name": model_name, "model_version": version, "mode": mode, **counts}
+
+    # A fixed id per (checkpoint, table) pair: Delta skips a (txnAppId, txnVersion) pair it
+    # has already committed, so a replayed micro-batch is not appended twice.
+    app_id = "online_regroup_" + hashlib.sha256(
+        f"{checkpoint_path}|{regroup_table}".encode("utf-8")).hexdigest()[:16]
+
+    def write_batch(batch_df, batch_id: int) -> None:
+        created_ts = now_utc()
+        (assign(batch_df, model, model_name, version, created_ts, run_id)
+         .write.format("delta").mode("append")
+         .option("txnAppId", app_id).option("txnVersion", int(batch_id))
+         .saveAsTable(regroup_table))
+        check_failures(batch_df.sparkSession, regroup_table, model_name, version, created_ts,
+                       max_failure_fraction)
+
+    stream = (spark.readStream.option("skipChangeCommits", "true").table(obt_table)
+              .where(serving.ASSIGNABLE))
+    query = (stream.writeStream
              .option("checkpointLocation", checkpoint_path)
-             .foreachBatch(lambda bdf, bid: _assign_batch(spark, bdf, model, run_id))
-             .trigger(availableNow=True).start())
-        q.awaitTermination()
-        print("[online_regroup] streaming assignment complete")
-    else:
-        raise ValueError(f"mode must be 'batch' or 'streaming', got '{mode}'")
+             .foreachBatch(write_batch)
+             .trigger(availableNow=True)
+             .start())
+    query.awaitTermination()
+    print("[online_regroup] incremental run done: every available row processed")
+    return {"model_name": model_name, "model_version": version, "mode": mode}
