@@ -747,6 +747,7 @@ def run_training(
                 random_state=config.random_state,
                 n_bootstrap=getattr(config, "ablation_n_bootstrap", 1000),
                 fusion_pca_variance=getattr(config, "fusion_pca_variance", 0.95),
+                cnn_pca_components=config.cnn_pca_components,
                 n_seeds=getattr(config, "ablation_n_seeds", 20),
             )
             print("\n[train] Ablation Results:")

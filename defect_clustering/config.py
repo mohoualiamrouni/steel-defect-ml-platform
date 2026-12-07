@@ -152,7 +152,9 @@ class DefectClusteringConfig:
     fast_mode: bool = True  # Default to fast path; flip off with --full for paper-grade
     subsample_n: int = 8000  # Cap applied once at Step 1 (stratified on expert_group). 0 = keep all.
     enable_consensus: bool = False  # Step 8 consensus clustering is costly; off by default.
-    cnn_pca_components: int = 50    # PCA front-end for cnn_only fusion. 0 = no PCA.
+    cnn_pca_components: int = 50    # PCA of the H2 ablation's cnn_only row (it was not passed
+                                    # on: the ablation used its default, also 50). The
+                                    # pipeline's CNN-only mode uses pca_components / pca_variance.
     n_jobs: int = 4          # Capped default: loky pickles full feature matrix per worker;
                              # 4 workers is a safe upper bound on 16 GB RAM machines.
                              # Override with --n-jobs on high-memory boxes.
