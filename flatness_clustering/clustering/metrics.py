@@ -458,8 +458,11 @@ def compare_algorithms(
         random_state: Random seed for reproducibility.
 
     Returns:
-        DataFrame with columns: method, k, silhouette, davies_bouldin, calinski_harabasz.
-        Rows are sorted by (method, k).
+        DataFrame with columns: method, k, silhouette, davies_bouldin, calinski_harabasz,
+        error. A (method, k) the data cannot support (scikit-learn raises ValueError: more
+        clusters than coils, a mixture whose covariance collapses) has NaN metrics and its
+        error; it used to get 0.0 for all three, a perfect Davies-Bouldin score. The others
+        have error None, and any other error raises. Rows are sorted by (method, k).
     """
     from sklearn.cluster import KMeans, AgglomerativeClustering, MiniBatchKMeans
     from sklearn.preprocessing import StandardScaler
@@ -485,15 +488,20 @@ def compare_algorithms(
                 sil = compute_silhouette(X, labels)
                 db  = compute_davies_bouldin(X, labels)
                 ch  = compute_calinski_harabasz(X, labels)
-            except Exception as exc:
+            except ValueError as exc:
                 print(f"[compare_algorithms] {method_name} k={k} failed: {exc}")
-                sil, db, ch = 0.0, 0.0, 0.0
+                nan = float("nan")
+                rows.append({"method": method_name, "k": k, "silhouette": nan,
+                             "davies_bouldin": nan, "calinski_harabasz": nan,
+                             "error": f"{type(exc).__name__}: {exc}"})
+                continue
             rows.append({
                 "method": method_name,
                 "k": k,
                 "silhouette": round(sil, 4),
                 "davies_bouldin": round(db, 4),
                 "calinski_harabasz": round(ch, 1),
+                "error": None,
             })
 
     return pd.DataFrame(rows).sort_values(["method", "k"]).reset_index(drop=True)
@@ -634,7 +642,7 @@ def bootstrap_silhouette(
             continue
         try:
             scores.append(float(_sk_silhouette(X[idx], y[idx])))
-        except Exception:
+        except ValueError:   # as many clusters as items: n_subsets counts the others
             pass
     out.update(n_subsets=len(scores), scores_list=scores)
     if len(scores) < 3:

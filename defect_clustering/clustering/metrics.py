@@ -440,11 +440,22 @@ def plot_2d_projection(
 # Multi-algorithm comparison
 # ---------------------------------------------------------------------------
 
+_COMPARED_METHODS = ("kmeans", "gmm", "agglomerative", "minibatch_kmeans")
+
+
 def _compare_single(method_name, k, X, random_state):
-    """Fit one (method, k) pair and return metrics (helper for parallelism)."""
+    """Fit one (method, k) pair and return metrics (helper for parallelism).
+
+    A fit the data cannot support (scikit-learn raises ValueError: more clusters than
+    points, a mixture whose covariance collapses) gives NaN metrics and its ``error``.
+    It used to give 0.0 for all three, which ranks a failed method as a perfect
+    Davies-Bouldin score; any other error raises.
+    """
     from sklearn.cluster import KMeans, AgglomerativeClustering, MiniBatchKMeans
     from sklearn.mixture import GaussianMixture
 
+    if method_name not in _COMPARED_METHODS:
+        raise ValueError(f"Unknown method: {method_name}")
     try:
         if method_name == "kmeans":
             # Sweep n_init=3 (final fit in clusterer.py uses full n_init=10)
@@ -474,25 +485,26 @@ def _compare_single(method_name, k, X, random_state):
             ch = compute_calinski_harabasz(X_agglo, labels_agglo)
             return {"method": method_name, "k": k,
                     "silhouette": round(sil, 4), "davies_bouldin": round(db, 4),
-                    "calinski_harabasz": round(ch, 1)}
-        elif method_name == "minibatch_kmeans":
+                    "calinski_harabasz": round(ch, 1), "error": None}
+        else:   # minibatch_kmeans
             labels = MiniBatchKMeans(
                 n_clusters=k, random_state=random_state,
                 batch_size=min(1024, len(X)), n_init=3,
             ).fit_predict(X)
-        else:
-            raise ValueError(f"Unknown method: {method_name}")
         sil = compute_silhouette(X, labels, max_samples=2000)
         db = compute_davies_bouldin(X, labels)
         ch = compute_calinski_harabasz(X, labels)
-    except Exception as exc:
+    except ValueError as exc:
         print(f"[compare_algorithms] {method_name} k={k} failed: {exc}")
-        sil, db, ch = 0.0, 0.0, 0.0
+        nan = float("nan")
+        return {"method": method_name, "k": k, "silhouette": nan, "davies_bouldin": nan,
+                "calinski_harabasz": nan, "error": f"{type(exc).__name__}: {exc}"}
     return {
         "method": method_name, "k": k,
         "silhouette": round(sil, 4),
         "davies_bouldin": round(db, 4),
         "calinski_harabasz": round(ch, 1),
+        "error": None,
     }
 
 
@@ -518,8 +530,9 @@ def compare_algorithms(
         n_jobs:       Number of parallel jobs (-1 = all cores).
 
     Returns:
-        DataFrame with columns: method, k, silhouette, davies_bouldin, calinski_harabasz.
-        Rows are sorted by (method, k).
+        DataFrame with columns: method, k, silhouette, davies_bouldin, calinski_harabasz,
+        error. A (method, k) the data cannot support has NaN metrics and its error; the
+        others have error None. Rows are sorted by (method, k).
     """
     from sklearn.preprocessing import StandardScaler
 
@@ -534,11 +547,10 @@ def compare_algorithms(
         print(f"[compare_algorithms] Subsampled to {_MAX_COMPARE} for comparison")
 
     k_min, k_max = k_range
-    method_names = ["kmeans", "gmm", "agglomerative", "minibatch_kmeans"]
 
     # Run sequentially to avoid memory multiplication across workers
     rows = []
-    for method_name in method_names:
+    for method_name in _COMPARED_METHODS:
         for k in range(k_min, k_max + 1):
             rows.append(_compare_single(method_name, k, X, random_state))
 
@@ -618,14 +630,17 @@ def plot_algorithm_comparison(
 # ---------------------------------------------------------------------------
 
 def _single_bootstrap(features, labels, sample_size, seed):
-    """The silhouette of one random subset, drawn without replacement (for joblib)."""
+    """The silhouette of one random subset, drawn without replacement (for joblib).
+
+    None when the subset holds fewer than two clusters, or as many clusters as items
+    (scikit-learn's ValueError); n_subsets counts the others. Any other error raises."""
     rng = np.random.default_rng(seed)
     idx = rng.choice(len(features), size=sample_size, replace=False)
     if len(set(labels[idx])) < 2:
         return None
     try:
         return float(_sk_silhouette(features[idx], labels[idx]))
-    except Exception:
+    except ValueError:
         return None
 
 
@@ -953,8 +968,14 @@ def gap_statistic(
 # Consensus Clustering
 # ---------------------------------------------------------------------------
 
+_CONSENSUS_ALGORITHMS = ("kmeans", "agglomerative", "gmm")
+
+
 def _consensus_single_run(algo_name, n_clusters, features, seed):
-    """Fit one clustering run for consensus (for joblib parallelism)."""
+    """Fit one clustering run for consensus (for joblib parallelism).
+
+    None for a GMM run whose fit fails on the data (scikit-learn's ValueError, a
+    collapsed covariance); the caller counts those. Any other error raises."""
     from sklearn.cluster import MiniBatchKMeans, AgglomerativeClustering
     from sklearn.mixture import GaussianMixture
 
@@ -966,20 +987,18 @@ def _consensus_single_run(algo_name, n_clusters, features, seed):
     elif algo_name == "agglomerative":
         model = AgglomerativeClustering(n_clusters=n_clusters, linkage="ward")
         return model.fit_predict(features)
-    elif algo_name == "gmm":
-        try:
-            model = GaussianMixture(
-                n_components=n_clusters,
-                covariance_type="diag",
-                reg_covar=1e-3,
-                max_iter=200,
-                n_init=1,
-                random_state=seed,
-            )
-            return model.fit_predict(features.astype(np.float64))
-        except Exception:
-            return None
-    return None
+    model = GaussianMixture(
+        n_components=n_clusters,
+        covariance_type="diag",
+        reg_covar=1e-3,
+        max_iter=200,
+        n_init=1,
+        random_state=seed,
+    )
+    try:
+        return model.fit_predict(features.astype(np.float64))
+    except ValueError:
+        return None
 
 
 def consensus_clustering(
@@ -1021,7 +1040,11 @@ def consensus_clustering(
     from joblib import Parallel, delayed
 
     if algorithms is None:
-        algorithms = ["kmeans", "agglomerative", "gmm"]
+        algorithms = list(_CONSENSUS_ALGORITHMS)
+    unknown = sorted(set(algorithms) - set(_CONSENSUS_ALGORITHMS))
+    if unknown:   # they used to add no run, without a word
+        raise ValueError(f"Unknown consensus algorithms {unknown}; "
+                         f"supported: {list(_CONSENSUS_ALGORITHMS)}")
 
     N = features.shape[0]
 
@@ -1061,7 +1084,13 @@ def consensus_clustering(
                 idx = np.ix_(members, members)
                 co_assoc[idx] += 1
 
-    co_assoc /= max(total_runs, 1)
+    n_failed = len(all_labels) - total_runs
+    if total_runs == 0:
+        raise ValueError(f"Consensus clustering: all {len(all_labels)} runs failed")
+    if n_failed:
+        print(f"[metrics] Consensus clustering: {n_failed} of {len(all_labels)} GMM runs "
+              f"failed on the data and are left out")
+    co_assoc /= total_runs
 
     # Final clustering on the co-association distance matrix
     distance = 1.0 - co_assoc
