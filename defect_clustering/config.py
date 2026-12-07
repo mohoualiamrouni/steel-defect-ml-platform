@@ -86,6 +86,17 @@ class DefectClusteringConfig:
     metadata_csv: Optional[str] = "defect_clustering/data/synthetic/metadata.csv"
     output_dir: str = "defect_clustering/outputs"
 
+    # -- Synthetic data ------------------------------------------------------
+    # Generated into synthetic_dir when cnn_features_pickle is that directory's
+    # cnn_features.pkl and the files are missing or were generated with other
+    # parameters (kept in generation_params.json).
+    synthetic_dir: str = "defect_clustering/data/synthetic"
+    synthetic_n_total: int = 20_000
+    synthetic_n_groups: int = 28
+    synthetic_cnn_dim: int = 960
+    synthetic_mask_size: int = 64
+    synthetic_random_state: int = 42  # the data's seed, apart from random_state
+
     # -- Feature extraction --------------------------------------------------
     use_cnn_features: bool = True
     use_segmentation_features: bool = True
@@ -141,7 +152,9 @@ class DefectClusteringConfig:
     fast_mode: bool = True  # Default to fast path; flip off with --full for paper-grade
     subsample_n: int = 8000  # Cap applied once at Step 1 (stratified on expert_group). 0 = keep all.
     enable_consensus: bool = False  # Step 8 consensus clustering is costly; off by default.
-    cnn_pca_components: int = 50    # PCA front-end for cnn_only fusion. 0 = no PCA.
+    cnn_pca_components: int = 50    # PCA of the H2 ablation's cnn_only row (it was not passed
+                                    # on: the ablation used its default, also 50). The
+                                    # pipeline's CNN-only mode uses pca_components / pca_variance.
     n_jobs: int = 4          # Capped default: loky pickles full feature matrix per worker;
                              # 4 workers is a safe upper bound on 16 GB RAM machines.
                              # Override with --n-jobs on high-memory boxes.

@@ -34,9 +34,17 @@ Reference:
 
 Distance Metric
 ---------------
-    "euclidean" (default) -- standard L2 distance in scaled feature space.
-    "cosine"              -- cosine distance = 1 - cosine_similarity.
-                            Better for high-dimensional feature spaces.
+    "euclidean" (default) -- clusters fitted on the standardised features.
+    "cosine"              -- each standardised row is scaled to unit length first,
+                            so Euclidean distances between rows order them as the
+                            cosine distance does. Better for high-dimensional
+                            feature spaces.
+    Either way, new points are assigned in that space with the rule the clusters were
+    fitted with: Euclidean distance to the nearest centre for "kmeans" and
+    "minibatch_kmeans", the mixture's own prediction for "gmm". The other methods
+    (spectral, agglomerative, HDBSCAN, bisecting_merge, DP-GMM, DeepDPM) have no such
+    rule for new points: the nearest centroid stands in, and may differ from a fitted
+    point's label.
 
 Outlier Detection
 -----------------
@@ -142,10 +150,7 @@ class DefectClusterer:
         Returns:
             self (for chaining)
         """
-        X = self._scaler.fit_transform(features.astype(np.float64))
-        if self.distance_metric == "cosine":
-            from sklearn.preprocessing import normalize as _l2norm
-            X = _l2norm(X, norm="l2", axis=1)
+        X = self._prepare(features, fit=True)
 
         if self.method == "kmeans":
             self._model = self._fit_kmeans(X)
@@ -414,16 +419,28 @@ class DefectClusterer:
         """
         self._check_fitted()
         single = features.ndim == 1
-        X = self._scaler.transform(
-            features.reshape(1, -1).astype(np.float64) if single
-            else features.astype(np.float64)
-        )
+        X = self.transform(features.reshape(1, -1) if single else features)
+        if self.method == "gmm":
+            # The mixture's own rule, as in predict_with_confidence (it used to take
+            # the nearest mean, which ignores the covariances and the weights).
+            labels = self._model.predict(X)
+        else:
+            labels = self._distances_to_all_centroids(X).argmin(axis=1)
+        return int(labels[0]) if single else labels
+
+    def transform(self, features: np.ndarray) -> np.ndarray:
+        """The features in the space the clusters were fitted in: standardised, and
+        with each row scaled to unit length when ``distance_metric`` is 'cosine'."""
+        self._check_fitted()
+        return self._prepare(features)
+
+    def _prepare(self, features: np.ndarray, fit: bool = False) -> np.ndarray:
+        X = features.astype(np.float64)
+        X = self._scaler.fit_transform(X) if fit else self._scaler.transform(X)
         if self.distance_metric == "cosine":
             from sklearn.preprocessing import normalize as _l2norm
             X = _l2norm(X, norm="l2", axis=1)
-        dists = self._distances_to_all_centroids(X)   # (N, K)
-        labels = dists.argmin(axis=1)
-        return int(labels[0]) if single else labels
+        return X
 
     def distance_to_all_clusters(self, feature: np.ndarray) -> np.ndarray:
         """Return distance from one sample to every cluster centroid.
@@ -435,11 +452,7 @@ class DefectClusterer:
             Distance array of shape (K,).
         """
         self._check_fitted()
-        X = self._scaler.transform(feature.reshape(1, -1).astype(np.float64))
-        if self.distance_metric == "cosine":
-            from sklearn.preprocessing import normalize as _l2norm
-            X = _l2norm(X, norm="l2", axis=1)
-        return self._distances_to_all_centroids(X)[0]
+        return self._distances_to_all_centroids(self.transform(feature.reshape(1, -1)))[0]
 
     def predict_with_confidence(self, feature: np.ndarray) -> Dict:
         """Assign a defect sample and return rich assignment metadata using DEC soft assignment.
@@ -461,7 +474,9 @@ class DefectClusterer:
                 is_outlier       : bool -- True if flagged as outlier
         """
         self._check_fitted()
-        X = self._scaler.transform(feature.reshape(1, -1).astype(np.float64))
+        # The fitted space: with 'cosine', the GMM and the Mahalanobis covariances were
+        # fitted on unit rows, which this method used to skip.
+        X = self.transform(feature.reshape(1, -1))
         distances = self._distances_to_all_centroids(X)[0]   # (K,)
 
         # GMM provides native soft assignments via predict_proba
@@ -543,22 +558,24 @@ class DefectClusterer:
     # ------------------------------------------------------------------
 
     def _distances_to_all_centroids(self, X: np.ndarray) -> np.ndarray:
-        """Distance from each row in X to each centroid. Shape: (N, K).
+        """Euclidean distance from each row of X, in the fitted space, to each centroid.
+        Shape: (N, K).
 
-        Delegates to sklearn's batched ``pairwise_distances``; both branches
-        avoid the (N, K, F) broadcast that OOMs on wide CNN features.
+        Euclidean whatever ``distance_metric``: with 'cosine' the rows are already unit
+        length, and the clusterers (k-means and its variants, Ward) fitted their
+        partitions with Euclidean distances there. The cosine distance to the
+        centroids, used before, ranks the centroids differently once their norms
+        differ, so predict() did not return the fitted labels (1.3 % of the fitted
+        images in a fused training run on 1,211 synthetic images, 0 after the change).
+        Batched by sklearn: no (N, K, F) broadcast.
         """
         from sklearn.metrics import pairwise_distances
-        return pairwise_distances(
-            X, self.centroids_, metric=self.distance_metric,
-        )
+        return pairwise_distances(X, self.centroids_, metric="euclidean")
 
     def _distances_to_nearest_centroid(self, X: np.ndarray) -> np.ndarray:
         """Minimum distance to any centroid for each point. Shape: (N,)."""
         from sklearn.metrics import pairwise_distances_argmin_min
-        _, dmin = pairwise_distances_argmin_min(
-            X, self.centroids_, metric=self.distance_metric,
-        )
+        _, dmin = pairwise_distances_argmin_min(X, self.centroids_, metric="euclidean")
         return dmin
 
     def _fit_mahalanobis(self, X: np.ndarray) -> None:

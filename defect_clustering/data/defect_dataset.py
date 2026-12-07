@@ -1,9 +1,10 @@
 """Coordinate loading of CNN features, segmentation masks, and metadata.
 
 ``DefectDataset`` is the single entry-point for obtaining a consistent,
-aligned view of every data source the pipeline consumes.  It gracefully
-degrades when masks or metadata are missing and can auto-generate
-synthetic data for quick experimentation.
+aligned view of every data source the pipeline consumes. Without masks it
+returns no segmentation features; missing CNN features or metadata are errors.
+The synthetic set is generated beforehand, by
+:func:`defect_clustering.data.generate_synthetic_data.ensure_synthetic_data`.
 """
 
 from __future__ import annotations
@@ -108,15 +109,10 @@ def _extract_seg_features_from_mask(
         Feature vector of shape ``(48,)`` for ``"mean"`` or ``(48,)`` for
         ``"mean_max"`` (mean and max are blended per feature, not doubled).
     """
-    try:
-        from scipy import ndimage
-        from skimage import measure, morphology  # type: ignore[import-untyped]
-    except ImportError:
-        logger.warning(
-            "scikit-image / scipy not installed — returning zero vector for "
-            "segmentation features."
-        )
-        return np.zeros(len(_SEG_FEATURE_NAMES), dtype=np.float32)
+    # scikit-image and scipy are declared dependencies; without them the descriptors
+    # cannot be computed (they used to come back as zero vectors, with a warning).
+    from scipy import ndimage
+    from skimage import measure, morphology  # type: ignore[import-untyped]
 
     # Normalise mask to binary {0, 1}.
     if mask.max() > 1:
@@ -260,6 +256,21 @@ def _extract_seg_features_from_mask(
         raise ValueError(f"Unknown seg_aggregation: {aggregation!r}")
 
 
+def _code_of(func) -> str:
+    """The source of *func*, or its bytecode when the source is not shipped."""
+    import inspect
+
+    try:
+        return inspect.getsource(func)
+    except (OSError, TypeError):
+        return func.__code__.co_code.hex()
+
+
+#: Part of the descriptor cache's key: cached descriptors are recomputed when the
+#: extraction code changes. Taken once, at import.
+_EXTRACTOR_CODE = _code_of(_extract_seg_features_from_mask)
+
+
 # ---------------------------------------------------------------------------
 # Main dataset class
 # ---------------------------------------------------------------------------
@@ -272,8 +283,9 @@ class DefectDataset:
 
     * **Full data** — pickle + masks + metadata CSV.
     * **CNN features only** — pickle + metadata CSV, no masks.
-    * **Synthetic data** — auto-generated when the specified paths do not
-      exist (handy for testing and demos).
+
+    A missing pickle or metadata CSV raises; the loader no longer invents random
+    features or labels in their place.
 
     Parameters
     ----------
@@ -317,18 +329,15 @@ class DefectDataset:
                 List of *N* ndarrays, or ``None`` if masks are unavailable.
         """
         # 1. CNN features ---------------------------------------------------
+        # Missing inputs are errors: the loader used to substitute 500 random
+        # Gaussian vectors for missing CNN features, and random defect types and
+        # expert groups for missing metadata, with a warning in the log.
         cnn_path = self.config.cnn_features_pickle
-        if os.path.isfile(cnn_path):
-            logger.info("Loading CNN features from %s", cnn_path)
-            with open(cnn_path, "rb") as fh:
-                cnn_data = pickle.load(fh)
-        else:
-            logger.warning(
-                "CNN features pickle not found at %s — generating synthetic "
-                "features.",
-                cnn_path,
-            )
-            cnn_data = self._generate_synthetic_cnn_features()
+        if not os.path.isfile(cnn_path):
+            raise FileNotFoundError(f"CNN features pickle not found: {cnn_path}")
+        logger.info("Loading CNN features from %s", cnn_path)
+        with open(cnn_path, "rb") as fh:
+            cnn_data = pickle.load(fh)
 
         # cnn_data may be:
         #   - dict  {image_id: np.ndarray}
@@ -338,19 +347,18 @@ class DefectDataset:
 
         # 2. Metadata -------------------------------------------------------
         meta_path = self.config.metadata_csv
-        if meta_path and os.path.isfile(meta_path):
-            logger.info("Loading metadata from %s", meta_path)
-            metadata = pd.read_csv(meta_path)
-            if "image_id" not in metadata.columns:
-                raise ValueError(
-                    "Metadata CSV must contain an 'image_id' column."
-                )
-            metadata["image_id"] = metadata["image_id"].astype(str)
-        else:
-            logger.warning(
-                "Metadata CSV not found — creating synthetic metadata."
+        if not meta_path:
+            raise ValueError("metadata_csv is required: the pipeline stratifies and "
+                             "evaluates on the expert groups it maps each image_id to.")
+        if not os.path.isfile(meta_path):
+            raise FileNotFoundError(f"Metadata CSV not found: {meta_path}")
+        logger.info("Loading metadata from %s", meta_path)
+        metadata = pd.read_csv(meta_path)
+        if "image_id" not in metadata.columns:
+            raise ValueError(
+                "Metadata CSV must contain an 'image_id' column."
             )
-            metadata = self._generate_synthetic_metadata(cnn_ids)
+        metadata["image_id"] = metadata["image_id"].astype(str)
 
         # 3. Align by image_id ---------------------------------------------
         common_ids = self._align_ids(cnn_ids, metadata)
@@ -376,7 +384,7 @@ class DefectDataset:
             logger.info("Loading masks from %s", self.config.masks_dir)
             masks = self._load_masks(common_ids)
             if masks is not None:
-                seg_features = self._compute_seg_features(masks)
+                seg_features = self._compute_seg_features(masks, common_ids)
         else:
             if self.config.use_segmentation_features:
                 logger.info(
@@ -549,28 +557,30 @@ class DefectDataset:
     def _compute_seg_features(
         self,
         masks: List[np.ndarray],
+        image_ids: List[str],
     ) -> np.ndarray:
         """Extract segmentation features from a list of masks.
 
-        Uses a cache file to avoid re-extracting on subsequent runs.
+        The descriptors are cached next to the masks under a key computed from what they
+        depend on (:func:`_seg_cache_key`). The cache used to be reused whenever its
+        shape matched, whatever masks, image order or aggregation produced it.
         """
-        # Check for cached features (saved alongside masks, not in outputs)
+        aggregation = self.config.seg_aggregation
+        key = _seg_cache_key(image_ids, masks, aggregation)
         cache_path = Path(self.config.masks_dir) / ".seg_features_cache.npz"
         if cache_path.exists():
-            cached = np.load(cache_path)
-            # Validate BOTH N and D — D changes when _SEG_FEATURE_NAMES changes.
-            if (cached["features"].shape[0] == len(masks)
-                    and cached["features"].shape[1] == len(_SEG_FEATURE_NAMES)):
-                logger.info("Loaded cached segmentation features from %s", cache_path)
-                return cached["features"]
-            logger.info(
-                "Seg-feature cache stale (shape=%s, expected (%d, %d)) — recomputing",
-                cached["features"].shape, len(masks), len(_SEG_FEATURE_NAMES),
-            )
+            try:
+                with np.load(cache_path, allow_pickle=False) as cached:
+                    if "key" in cached.files and str(cached["key"]) == key:
+                        logger.info("Loaded cached segmentation features from %s",
+                                    cache_path)
+                        return cached["features"]
+            except (OSError, ValueError):
+                pass        # an unreadable cache is recomputed
+            logger.info("Seg-feature cache made from other inputs — recomputing")
 
         from joblib import Parallel, delayed
 
-        aggregation = self.config.seg_aggregation
         n = len(masks)
         # threading backend: avoids pickling large mask arrays to loky workers
         # (scikit-image regionprops/GLCM release the GIL during the heavy C loops)
@@ -583,51 +593,35 @@ class DefectDataset:
 
         # Cache for future runs
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(cache_path, features=result)
+        np.savez_compressed(cache_path, features=result, key=np.array(key))
         logger.info("Cached segmentation features to %s", cache_path)
         return result
 
-    # -----------------------------------------------------------------
-    # Synthetic data generators (for testing / demos)
-    # -----------------------------------------------------------------
 
-    def _generate_synthetic_cnn_features(
-        self,
-        n_samples: int = 500,
-        n_features: int = 960,
-    ) -> Dict[str, np.ndarray]:
-        """Create random CNN-like feature vectors."""
-        rng = np.random.default_rng(self.config.random_state)
-        ids = [f"img_{i:05d}" for i in range(n_samples)]
-        features = rng.standard_normal((n_samples, n_features)).astype(
-            np.float32
-        )
-        return dict(zip(ids, features))
+def _seg_cache_key(
+    image_ids: List[str],
+    masks: List[np.ndarray],
+    aggregation: str,
+) -> str:
+    """Hash of what the segmentation descriptors depend on.
 
-    def _generate_synthetic_metadata(
-        self,
-        image_ids: List[str],
-    ) -> pd.DataFrame:
-        """Create synthetic metadata with defect types and expert groups."""
-        rng = np.random.default_rng(self.config.random_state)
-        n = len(image_ids)
+    The image ids in order, each mask's dtype, shape and bytes, the aggregation, the
+    descriptor names, the extraction code, and the scikit-image and scipy versions.
+    The key took 0.26 s for 20,000 masks of 64 x 64 on a laptop, against about 5 ms per
+    mask for the descriptors.
+    """
+    import hashlib
 
-        defect_types = [f"type_{i}" for i in range(20)]
-        expert_groups = [f"group_{i}" for i in range(8)]
+    import scipy
+    import skimage
 
-        # Assign each defect type to an expert group (deterministically).
-        type_to_group = {
-            dt: expert_groups[i % len(expert_groups)]
-            for i, dt in enumerate(defect_types)
-        }
-
-        chosen_types = rng.choice(defect_types, size=n)
-        chosen_groups = [type_to_group[dt] for dt in chosen_types]
-
-        return pd.DataFrame(
-            {
-                "image_id": image_ids,
-                self.config.defect_type_col: chosen_types,
-                self.config.expert_group_col: chosen_groups,
-            }
-        )
+    h = hashlib.blake2b(digest_size=16)
+    for part in (aggregation, ",".join(_SEG_FEATURE_NAMES), _EXTRACTOR_CODE,
+                 skimage.__version__, scipy.__version__):
+        h.update(part.encode("utf-8"))
+        h.update(b"\0")
+    for img_id, mask in zip(image_ids, masks):
+        a = np.ascontiguousarray(mask)
+        h.update(f"{img_id}|{a.dtype.str}|{a.shape}".encode("utf-8"))
+        h.update(a.tobytes())
+    return h.hexdigest()

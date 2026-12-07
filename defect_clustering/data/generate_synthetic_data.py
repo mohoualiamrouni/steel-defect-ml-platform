@@ -17,6 +17,7 @@ Or from Python::
 
 from __future__ import annotations
 
+import json
 import pickle
 from pathlib import Path
 from typing import Any
@@ -544,6 +545,59 @@ def generate_synthetic_defect_data(
         "n_types": n_types,
         "n_groups": len(group_names),
     }
+
+
+def ensure_synthetic_data(config) -> bool:
+    """Generate the synthetic set where the run reads its data, unless data generated
+    with the same parameters is already there.
+
+    The set is generated only when ``config.cnn_features_pickle`` is the
+    ``cnn_features.pkl`` of ``config.synthetic_dir``; its metadata and masks must then be
+    read from the same directory. A run pointed at other data that is missing raises
+    FileNotFoundError rather than running on something else. The parameters are kept in
+    ``generation_params.json``, written once the files are. The training used to
+    generate the default set into the default directory whenever the configured pickle
+    was missing, whatever the configuration read, and to reuse any existing pickle
+    whatever parameters it was generated with. Returns True when the set was
+    (re)generated.
+    """
+    syn = Path(config.synthetic_dir)
+    pickle_path = Path(config.cnn_features_pickle)
+    if pickle_path.resolve() != (syn / "cnn_features.pkl").resolve():
+        if not pickle_path.is_file():
+            raise FileNotFoundError(
+                f"CNN features not found: {pickle_path}. Point cnn_features_pickle at "
+                f"existing features, or at {syn / 'cnn_features.pkl'} to generate the "
+                "synthetic set.")
+        return False
+    if config.metadata_csv is None or \
+            Path(config.metadata_csv).resolve() != (syn / "metadata.csv").resolve():
+        raise ValueError(f"The synthetic set's metadata is {syn / 'metadata.csv'}, "
+                         f"not {config.metadata_csv}.")
+    if config.masks_dir is not None and \
+            Path(config.masks_dir).resolve() != (syn / "masks").resolve():
+        raise ValueError(f"The synthetic set's masks are in {syn / 'masks'}, "
+                         f"not {config.masks_dir}.")
+    params = {
+        "n_total": int(config.synthetic_n_total),
+        "n_groups": int(config.synthetic_n_groups),
+        "cnn_dim": int(config.synthetic_cnn_dim),
+        "mask_size": int(config.synthetic_mask_size),
+        "random_state": int(config.synthetic_random_state),
+    }
+    manifest = syn / "generation_params.json"
+    present = all(p.exists() for p in (pickle_path, syn / "metadata.csv", syn / "masks"))
+    if present and manifest.is_file():
+        try:
+            if json.loads(manifest.read_text(encoding="utf-8")) == params:
+                return False
+        except ValueError:
+            pass        # an unreadable manifest: generate again
+    if manifest.exists():
+        manifest.unlink()   # until the new files are complete
+    generate_synthetic_defect_data(output_dir=str(syn), **params)
+    manifest.write_text(json.dumps(params, indent=2), encoding="utf-8")
+    return True
 
 
 # ---------------------------------------------------------------------------

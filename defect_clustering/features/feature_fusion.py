@@ -22,7 +22,7 @@ _VALID_METHODS = {"concat_scale", "pca", "weighted", "cnn_only"}
 
 def fuse_features(
     cnn_features: np.ndarray,
-    seg_features: np.ndarray,
+    seg_features: Optional[np.ndarray],
     method: str = "concat_scale",
     pca_components: Optional[int] = None,
     pca_variance: float = 0.95,
@@ -37,8 +37,9 @@ def fuse_features(
     cnn_features : np.ndarray
         ``(N, D_cnn)`` array, typically ``(N, 960)`` from the inspection CNN
         (``(N, 1280)`` for the EfficientNet-B0 used on NEU-DET).
-    seg_features : np.ndarray
+    seg_features : np.ndarray or None
         ``(N, D_seg)`` array, typically ``(N, 48)`` segmentation statistics.
+        Ignored, and may be None, for ``"cnn_only"``.
     method : str
         Fusion strategy.  One of:
 
@@ -47,6 +48,9 @@ def fuse_features(
         * ``"pca"`` -- alias for ``"concat_scale"`` with PCA always enabled.
         * ``"weighted"`` -- alias for ``"concat_scale"`` using explicit
           *cnn_weight* / *seg_weight* and **no** PCA.
+        * ``"cnn_only"`` -- scale the CNN block, then PCA-reduce it to
+          *pca_components* when it has more columns, or to *pca_variance* of the
+          variance when *pca_components* is None.
     pca_components : int or None
         Number of PCA components to keep after concatenation.  When ``None``
         and ``pca_variance < 1.0``, variance-based auto-selection is used
@@ -86,22 +90,39 @@ def fuse_features(
     # Short-circuit: cnn_only skips seg block entirely
     # ------------------------------------------------------------------
     if method == "cnn_only":
+        # Scale, then PCA: to pca_components when the CNN block has more columns,
+        # or to pca_variance of the variance when pca_components is None. The
+        # training pipeline's CNN-only mode used to do this inline, without keeping
+        # the fitted scaler and PCA, while this method only scaled: one name, two
+        # representations, and nothing to transform the images left out of a
+        # subsample with.
+        if cnn_features.ndim != 2 or cnn_features.shape[0] == 0:
+            raise ValueError(f"cnn_features must be 2-D and not empty, got {cnn_features.shape}")
         cnn_scaler_only = StandardScaler()
         scaled = cnn_scaler_only.fit_transform(
             cnn_features.astype(np.float64)
         ).astype(np.float32)
+        pca_model = None
+        if pca_components is not None and scaled.shape[1] > pca_components:
+            pca_model = PCA(n_components=min(pca_components, scaled.shape[0]),
+                            random_state=random_state)
+        elif pca_components is None and pca_variance < 1.0:
+            pca_model = PCA(n_components=pca_variance, random_state=random_state)
+        if pca_model is not None:
+            scaled = pca_model.fit_transform(scaled).astype(np.float32)
         info = {
             "method": "cnn_only",
             "n_samples": cnn_features.shape[0],
             "n_features": int(scaled.shape[1]),
             "cnn_dim": int(cnn_features.shape[1]),
-            "seg_dim": int(seg_features.shape[1]) if seg_features is not None else 0,
+            "seg_dim": 0,
             "cnn_weight": 1.0,
             "seg_weight": 0.0,
             "cnn_scaler": cnn_scaler_only,
             "seg_scaler": None,
-            "pca": None,
-            "pca_variance_explained": None,
+            "pca": pca_model,
+            "pca_variance_explained": (float(np.sum(pca_model.explained_variance_ratio_))
+                                       if pca_model is not None else None),
         }
         logger.info(
             "Fusion (cnn_only): (%d, %d)", scaled.shape[0], scaled.shape[1],
@@ -257,7 +278,7 @@ def fuse_features(
 
 def transform_features(
     cnn_features: np.ndarray,
-    seg_features: np.ndarray,
+    seg_features: Optional[np.ndarray],
     info: dict,
 ) -> np.ndarray:
     """Apply a previously fitted fusion pipeline to new data.
@@ -270,8 +291,9 @@ def transform_features(
     ----------
     cnn_features : np.ndarray
         ``(M, D_cnn)`` new CNN features.
-    seg_features : np.ndarray
-        ``(M, D_seg)`` new segmentation features.
+    seg_features : np.ndarray or None
+        ``(M, D_seg)`` new segmentation features; ignored (and may be None) when
+        *info* comes from the ``cnn_only`` method.
     info : dict
         The *info* dict returned by :func:`fuse_features`.
 
@@ -280,13 +302,20 @@ def transform_features(
     np.ndarray
         ``(M, F)`` float32 transformed features.
     """
-    _validate_inputs(cnn_features, seg_features, info["method"])
-
     if cnn_features.shape[1] != info["cnn_dim"]:
         raise ValueError(
             f"CNN feature dimension mismatch: expected {info['cnn_dim']}, "
             f"got {cnn_features.shape[1]}"
         )
+    if info["method"] == "cnn_only":
+        scaled = info["cnn_scaler"].transform(
+            cnn_features.astype(np.float64)
+        ).astype(np.float32)
+        if info["pca"] is not None:
+            scaled = info["pca"].transform(scaled)
+        return scaled.astype(np.float32)
+
+    _validate_inputs(cnn_features, seg_features, info["method"])
     if seg_features.shape[1] != info["seg_dim"]:
         raise ValueError(
             f"Seg feature dimension mismatch: expected {info['seg_dim']}, "
