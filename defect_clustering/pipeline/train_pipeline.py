@@ -496,10 +496,10 @@ def run_training(
                 for h in history[-5:]:
                     print(f"  - {h}")
 
-    # Extract StandardScaler-transformed space for consistent metrics
-    features_scaled = clusterer._scaler.transform(
-        fused_features.astype(np.float64)
-    ).astype(np.float32)
+    # The quality metrics are computed in the space the clusters were fitted in:
+    # standardised, with unit rows under the cosine metric (the default). They used to
+    # skip the unit-length step.
+    features_scaled = clusterer.transform(fused_features).astype(np.float32)
 
     print(f"[train] Clustering complete: {len(np.unique(labels))} clusters found")
     unique_labels, label_counts = np.unique(labels, return_counts=True)
