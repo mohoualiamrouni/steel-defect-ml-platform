@@ -44,29 +44,38 @@ def _log():
 
 
 def load_production(model_name: str, alias: str = PROD_ALIAS,
-                    stage: str = "Production"):
-    """Load the served model by registry **alias** (e.g. ``@champion``).
+                    stage: str = "Production", client: Optional[Any] = None):
+    """Load the served model: the version the registry **alias** (``@champion``) points at.
 
-    Falls back to the deprecated stage URI for models registered before the
-    alias migration, then raises a clear ``RuntimeError`` if neither resolves.
+    Only when the alias is unset does it load the deprecated ``stage``, for a model
+    registered before the alias migration, and it logs that it did. Any error while
+    reading the registry or loading the alias's version raises: it used to send the
+    loader on to the stage, which may hold another version than the champion, so a
+    transient error could serve an older model. The flavor comes from the model's
+    metadata (scikit-learn when it has one, else pyfunc) instead of a failed load.
+
+    Raises ``RuntimeError`` when MLflow is missing or neither the alias nor the stage
+    names a version. ``client`` is an ``MlflowClient`` (default: one on the configured
+    registry).
     """
     try:
         mlflow = _mlflow()
-    except Exception as exc:  # pragma: no cover - environment dependent
+    except ImportError as exc:
         raise RuntimeError(f"MLflow is not available: {exc}") from exc
+    client = client if client is not None else mlflow.tracking.MlflowClient()
 
-    for uri in (f"models:/{model_name}@{alias}", f"models:/{model_name}/{stage}"):
-        try:
-            try:
-                return mlflow.sklearn.load_model(uri)
-            except Exception:
-                return mlflow.pyfunc.load_model(uri)
-        except Exception as exc:
-            _log().warning("could not load '%s' (%s); trying next resolver", uri, exc)
-    raise RuntimeError(
-        f"Could not load model '{model_name}' by alias @{alias} or stage {stage}. "
-        "Ensure the training/promotion job ran and registered the model."
-    )
+    if alias_version(model_name, alias, client) is not None:
+        uri = f"models:/{model_name}@{alias}"
+    elif client.get_latest_versions(model_name, stages=[stage]):
+        _log().warning("@%s of %s is unset: loading the deprecated stage %s",
+                       alias, model_name, stage)
+        uri = f"models:/{model_name}/{stage}"
+    else:
+        raise RuntimeError(
+            f"No version of model '{model_name}' is @{alias} or in stage {stage}. "
+            "Ensure the training/promotion job ran and registered the model.")
+    flavors = mlflow.models.get_model_info(uri).flavors
+    return (mlflow.sklearn if "sklearn" in flavors else mlflow.pyfunc).load_model(uri)
 
 
 def register(run, model, model_name: str, flavor: str = "sklearn") -> str:
@@ -170,20 +179,3 @@ def promote_if_champion(model_name: str, version: int, expected_champion: Option
     return {"applied": True, "champion_before": before, "champion_after": after,
             "detail": (f"@{alias} of {model_name}: "
                        f"{'unset' if before is None else f'v{before}'} -> v{after}")}
-
-
-def latest_uri(model_name: str, alias: str = PROD_ALIAS,
-               stage: str = "Production") -> Optional[str]:
-    """Return the ``models:/`` URI of the served version (alias, then stage), or None."""
-    try:
-        mlflow = _mlflow()
-        client = mlflow.tracking.MlflowClient()
-        try:
-            client.get_model_version_by_alias(model_name, alias)
-            return f"models:/{model_name}@{alias}"
-        except Exception:
-            versions = client.get_latest_versions(model_name, stages=[stage])
-            return f"models:/{model_name}/{stage}" if versions else None
-    except Exception as exc:
-        _log().warning("latest_uri('%s') unavailable: %s", model_name, exc)
-        return None
