@@ -42,7 +42,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import os
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
@@ -89,9 +88,7 @@ def run_training(
     from defect_clustering.config import DefectClusteringConfig
     from defect_clustering.pipeline.optional_steps import OptionalSteps
     from defect_clustering.data.defect_dataset import DefectDataset
-    from defect_clustering.data.generate_synthetic_data import (
-        generate_synthetic_defect_data,
-    )
+    from defect_clustering.data.generate_synthetic_data import ensure_synthetic_data
     from defect_clustering.features.feature_fusion import fuse_features
     from defect_clustering.clustering.clusterer import DefectClusterer
     from defect_clustering.clustering.metrics import (
@@ -168,12 +165,10 @@ def run_training(
     print(f"[train] Masks directory     : {config.masks_dir}")
     print(f"[train] Metadata CSV        : {config.metadata_csv}")
 
-    # If synthetic data doesn't exist yet, generate it
-    if not os.path.isfile(config.cnn_features_pickle):
-        print("[train] CNN features pickle not found -- generating synthetic data...")
-        syn_info = generate_synthetic_defect_data()
-        print(f"[train] Synthetic data generated: {syn_info['n_images']} images, "
-              f"{syn_info['n_types']} types, {syn_info['n_groups']} groups")
+    # The synthetic set is generated where the run reads it, with the configured
+    # parameters, unless it is there already; other missing data is an error.
+    if ensure_synthetic_data(config):
+        print(f"[train] Synthetic data generated in {config.synthetic_dir}")
 
     dataset = DefectDataset(config)
     data = dataset.load()

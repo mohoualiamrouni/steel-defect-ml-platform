@@ -86,6 +86,17 @@ class DefectClusteringConfig:
     metadata_csv: Optional[str] = "defect_clustering/data/synthetic/metadata.csv"
     output_dir: str = "defect_clustering/outputs"
 
+    # -- Synthetic data ------------------------------------------------------
+    # Generated into synthetic_dir when cnn_features_pickle is that directory's
+    # cnn_features.pkl and the files are missing or were generated with other
+    # parameters (kept in generation_params.json).
+    synthetic_dir: str = "defect_clustering/data/synthetic"
+    synthetic_n_total: int = 20_000
+    synthetic_n_groups: int = 28
+    synthetic_cnn_dim: int = 960
+    synthetic_mask_size: int = 64
+    synthetic_random_state: int = 42  # the data's seed, apart from random_state
+
     # -- Feature extraction --------------------------------------------------
     use_cnn_features: bool = True
     use_segmentation_features: bool = True
