@@ -26,7 +26,7 @@ data:
   stream_n: 2000                # ignored for source=real (stream = held-out eval + novel sample)
   novel_frac_in_stream: 0.5     # balanced known/novel open-set stream
   seed: 42
-  regenerate: true              # force a clean build on the first real run
+  regenerate: true              # no effect for source=real: the split is recomputed on every run
 
 encoder:
   arch: ssl_resnet
