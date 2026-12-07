@@ -432,7 +432,9 @@ def run_pipeline(cfg: PipelineConfig) -> None:
     if not os.path.isdir(cfg.data.image_dir):
         raise FileNotFoundError(
             f"Image directory not found: '{cfg.data.image_dir}'\n"
-            f"  Run: python data/generate_sample_data.py  to create sample data."
+            "  To create sample images there, run from the repository root:\n"
+            "  python -m steeldefect_active_learning.data.generate_sample_data "
+            f"--output_dir {cfg.data.image_dir}"
         )
 
     # ── 1. Data ──────────────────────────────────────────────────────

@@ -35,9 +35,11 @@ Augmentation (Jin & Chen 2022):
 Semi-supervised split (Jin & Chen 2022):
     semi_supervised_split()     — retain n_labeled_per_class labels
 
-Usage:
-    python data/generate_sample_data.py
-    python data/generate_sample_data.py --n_per_class 150 --size 256 --seed 0
+Usage, from the repository root. The P1 pipeline reads
+steeldefect_active_learning/data/sample_images, while the default --output_dir,
+data/sample_images, is relative to the current folder; so pass it:
+    python -m steeldefect_active_learning.data.generate_sample_data --output_dir steeldefect_active_learning/data/sample_images
+Options: --n_per_class 150 --size 256 --seed 0 (defaults 100, 128, 42).
 """
 
 from __future__ import annotations
@@ -1091,10 +1093,14 @@ if __name__ == "__main__":
     print("\nClass distribution (split breakdown):")
     print(df.groupby(["class_name", "split"]).size().unstack(fill_value=0).to_string())
 
+    # The demo predictions go next to the images they describe. They used to go to
+    # data/demo_ab_predictions.csv in the current folder: a stray file from the
+    # repository root, and from the package the tracked copy that the P1 pipeline's
+    # A/B step and the tests read, which must not change with the images.
     meta_path = os.path.join(args.output_dir, "metadata.csv")
     generate_demo_ab_data(
         metadata_path=meta_path,
-        output_path="data/demo_ab_predictions.csv",
+        output_path=os.path.join(args.output_dir, "demo_ab_predictions.csv"),
         seed=args.seed,
     )
 
