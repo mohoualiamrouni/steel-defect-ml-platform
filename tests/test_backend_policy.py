@@ -101,20 +101,22 @@ def test_importing_the_plotting_modules_leaves_the_backend_alone():
     assert out.stdout.strip().splitlines()[-1].lower() == "svg"
 
 
-@pytest.mark.parametrize("module, runner, argv", [
-    ("datamining.pipeline.run_pipeline", "run_pipeline", []),
-    ("defect_clustering.pipeline.train_pipeline", "run_training", []),
-    ("flatness_clustering.pipeline.train_pipeline", "run_training", []),
-    ("steeldefect_ssl.pipeline.run_pipeline", "run_pipeline", []),
-    ("steeldefect_ssl.eval.render_plots", "render", ["out", "plots"]),
+@pytest.mark.parametrize("module, runner, needs_dirs, result", [
+    ("datamining.pipeline.run_pipeline", "run_pipeline", False, None),
+    # The P2, flatness and P4 runners return a summary, whose failed_steps main() checks.
+    ("defect_clustering.pipeline.train_pipeline", "run_training", False, {"failed_steps": []}),
+    ("flatness_clustering.pipeline.train_pipeline", "run_training", False, {"failed_steps": []}),
+    ("steeldefect_ssl.pipeline.run_pipeline", "run_pipeline", False, {"failed_steps": []}),
+    # The renderer returns the figures that failed, which main() records in <out_dir>.
+    ("steeldefect_ssl.eval.render_plots", "render", True, []),
 ])
-def test_a_command_line_picks_agg_before_it_runs(monkeypatch, module, runner, argv):
+def test_a_command_line_picks_agg_before_it_runs(monkeypatch, tmp_path, module, runner,
+                                                 needs_dirs, result):
     import matplotlib
     mod = importlib.import_module(module)
     chosen, runs = [], []
-    # The training runners return a summary, whose failed_steps main() checks.
-    summary = {"failed_steps": []} if runner == "run_training" else None
+    argv = [str(tmp_path), str(tmp_path / "plots")] if needs_dirs else []
     monkeypatch.setattr(matplotlib, "use", lambda name, *a, **k: chosen.append(name))
-    monkeypatch.setattr(mod, runner, lambda *a, **k: runs.append(list(chosen)) or summary)
+    monkeypatch.setattr(mod, runner, lambda *a, **k: runs.append(list(chosen)) or result)
     mod.main(argv)
     assert runs == [["Agg"]]

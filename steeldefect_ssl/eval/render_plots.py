@@ -22,13 +22,20 @@ for _v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
 
 import json   # noqa: E402
 import sys    # noqa: E402
+import traceback   # noqa: E402
+from typing import Dict, List   # noqa: E402
 
 import numpy as np   # noqa: E402
 
 from steeldefect_ssl.eval import plots as P   # noqa: E402
 
+#: Where the command line records the figures that failed, in ``out_dir``.
+FAILURES_FILE = "figure_failures.json"
 
-def render(out_dir: str, plots_dir: str) -> int:
+
+def render(out_dir: str, plots_dir: str) -> List[Dict[str, str]]:
+    """Draw the 9 figures; return those that failed, as ``{"figure", "error"}``. A figure
+    that fails is printed with its traceback, and the others are still drawn."""
     os.makedirs(plots_dir, exist_ok=True)
     with open(os.path.join(out_dir, "steeldefect_ssl_metrics.json"), "r", encoding="utf-8") as fh:
         M = json.load(fh)
@@ -63,26 +70,33 @@ def render(out_dir: str, plots_dir: str) -> int:
         ("gcd_outliers.png", lambda p: P.plot_gcd_outliers(M.get("gcd_outlier_info", {}), p)),
         ("continual_forgetting.png", lambda p: P.plot_continual_forgetting(M.get("continual_results", {}), p)),
     ]
-    n_ok = 0
+    failures: List[Dict[str, str]] = []
     for fname, fn in specs:
         try:
-            fn(pjoin(fname)); n_ok += 1
-        except Exception as exc:
-            print(f"  [warn] plot {fname} failed: {exc}")
-    print(f"  [ok] {n_ok}/{len(specs)} figures -> {plots_dir}")
-    return 0 if n_ok == len(specs) else 2
+            fn(pjoin(fname))
+        except Exception as exc:  # noqa: BLE001 — returned, and the pipeline records it as a failed step
+            print(f"  [warn] plot {fname} failed: {type(exc).__name__}: {exc}")
+            traceback.print_exc()
+            failures.append({"figure": fname, "error": f"{type(exc).__name__}: {exc}"})
+    print(f"  [ok] {len(specs) - len(failures)}/{len(specs)} figures -> {plots_dir}")
+    return failures
 
 
 def main(argv=None) -> int:
     """The command line. It writes its figures to files and shows none, so it draws with
-    Agg: no window, no display. ``render`` leaves the backend to its caller."""
+    Agg: no window, no display. ``render`` leaves the backend to its caller. It records
+    the figures that failed in ``<out_dir>/figure_failures.json`` and exits with status 2
+    when there are any."""
     import matplotlib
     matplotlib.use("Agg")
     argv = argv or sys.argv[1:]
     if len(argv) < 2:
         print("usage: python -m steeldefect_ssl.eval.render_plots <out_dir> <plots_dir>")
         return 1
-    return render(argv[0], argv[1])
+    failures = render(argv[0], argv[1])
+    with open(os.path.join(argv[0], FAILURES_FILE), "w", encoding="utf-8") as fh:
+        json.dump(failures, fh, indent=2)
+    return 2 if failures else 0
 
 
 if __name__ == "__main__":

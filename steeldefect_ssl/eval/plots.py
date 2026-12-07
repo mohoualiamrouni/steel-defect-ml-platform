@@ -178,7 +178,7 @@ def plot_gcd_outliers(outlier_info: Dict, path: str) -> None:
         # as n_outliers_combined; a missing key draws the placeholder, never a zero bar.
         counts = [int(per[c]["n_outliers_combined"]) if isinstance(per[c], dict) else int(per[c])
                   for c in clusters]
-    except Exception:
+    except (KeyError, TypeError, ValueError):   # a record of another shape: the placeholder
         return _na(path, "GCD outliers")
     # Clusters below min_cluster_size are not scored; the producer stores 0 for them.
     skipped = [isinstance(per[c], dict) and bool(per[c].get("skipped")) for c in clusters]
