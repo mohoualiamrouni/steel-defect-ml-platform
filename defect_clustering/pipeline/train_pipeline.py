@@ -192,6 +192,7 @@ def run_training(
     seg_features_full = seg_features
     metadata_full = metadata
     _subsample_applied = False
+    _subsample_idx = None   # rows of the full set that the model is fitted on
     _subsample_n = getattr(config, "subsample_n", 0) or 0
     if 0 < _subsample_n < N:
         strat_col = (
@@ -232,6 +233,7 @@ def run_training(
             masks = [masks[i] for i in idx]
         N = cnn_features.shape[0]
         _subsample_applied = True
+        _subsample_idx = idx
         print(f"[train] Subsampled to {N} rows "
               f"(stratified on {strat_col or 'uniform'})")
 
@@ -257,41 +259,21 @@ def run_training(
             print(f"[train] PCA variance explained: "
                   f"{fusion_info['pca_variance_explained']:.2%}")
     else:
-        # CNN-only mode
+        # CNN-only mode: scale, then PCA (essential for the Gap Statistic). The
+        # fitted scaler and PCA stay in fusion_info, to transform the images a
+        # subsample left out.
         print("[train] Running in CNN-only mode (no segmentation features)")
-        from sklearn.preprocessing import StandardScaler as _ScalerCNN
-        _cnn_scaler = _ScalerCNN()
-        fused_features = _cnn_scaler.fit_transform(
-            cnn_features.astype(np.float64)
-        ).astype(np.float32)
-
-        # PCA reduction for high-dim CNN features (essential for Gap Statistic)
-        pca_n = config.pca_components
-        if pca_n is not None and fused_features.shape[1] > pca_n:
-            # Explicit integer component count
-            from sklearn.decomposition import PCA as _PCA_CNN
-            pca = _PCA_CNN(n_components=pca_n, random_state=config.random_state)
-            fused_features = pca.fit_transform(fused_features).astype(np.float32)
-            var_exp = pca.explained_variance_ratio_.sum()
-            print(f"[train] PCA {D_cnn} -> {pca_n} dims "
-                  f"(variance retained: {var_exp:.2%})")
-        elif pca_n is None and config.pca_variance < 1.0:
-            # Variance-based auto-selection
-            from sklearn.decomposition import PCA as _PCA_CNN
-            pca = _PCA_CNN(n_components=config.pca_variance,
-                           random_state=config.random_state)
-            fused_features = pca.fit_transform(fused_features).astype(np.float32)
-            var_exp = pca.explained_variance_ratio_.sum()
-            print(f"[train] PCA {D_cnn} -> {pca.n_components_} dims "
-                  f"(variance retained: {var_exp:.2%})")
-
-        fusion_info = {
-            "method": "cnn_only",
-            "n_samples": N,
-            "n_features": fused_features.shape[1],
-            "cnn_dim": D_cnn,
-            "seg_dim": 0,
-        }
+        fused_features, fusion_info = fuse_features(
+            cnn_features=cnn_features,
+            seg_features=None,
+            method="cnn_only",
+            pca_components=config.pca_components,
+            pca_variance=config.pca_variance,
+            random_state=config.random_state,
+        )
+        if fusion_info["pca"] is not None:
+            print(f"[train] PCA {D_cnn} -> {fusion_info['n_features']} dims "
+                  f"(variance retained: {fusion_info['pca_variance_explained']:.2%})")
         print(f"[train] CNN-only features (scaled): {fused_features.shape}")
 
     # Save feature matrix with each row's image_id: when Step 1 subsampled, the
@@ -303,26 +285,27 @@ def run_training(
     # ==================================================================
     # 2b. UMAP Embedding for Clustering (DECOR / VAE-style)
     # ==================================================================
+    # The fitted reducer is kept: the images a subsample left out are embedded with it
+    # before the clusterer assigns them. A missing umap-learn is an error, since the
+    # run asked for the embedding (it used to cluster the unembedded features).
+    umap_reducer = None
     if getattr(config, "umap_embed_for_clustering", False):
         n_comp = getattr(config, "umap_n_components", 50)
         print(f"\n[train] === Step 2b: UMAP Embedding for Clustering "
               f"(D={fused_features.shape[1]} -> {n_comp}) ===")
-        try:
-            import umap
-            reducer = umap.UMAP(
-                n_components=n_comp,
-                n_neighbors=15,
-                min_dist=0.0,
-                metric="euclidean",
-                random_state=config.random_state,
-                low_memory=fused_features.shape[0] > 10_000,
-            )
-            fused_features = reducer.fit_transform(
-                fused_features.astype(np.float32, copy=False)
-            ).astype(np.float32)
-            print(f"[train] UMAP-embedded features: {fused_features.shape}")
-        except ImportError:
-            print("[train] UMAP embedding skipped (install umap-learn)")
+        import umap
+        umap_reducer = umap.UMAP(
+            n_components=n_comp,
+            n_neighbors=15,
+            min_dist=0.0,
+            metric="euclidean",
+            random_state=config.random_state,
+            low_memory=fused_features.shape[0] > 10_000,
+        )
+        fused_features = umap_reducer.fit_transform(
+            fused_features.astype(np.float32, copy=False)
+        ).astype(np.float32)
+        print(f"[train] UMAP-embedded features: {fused_features.shape}")
 
 
     # 3. Inertia Curve (Elbow)
@@ -863,25 +846,43 @@ def run_training(
     
     # Cluster assignments CSV
     
-    # When subsampled, predict on the full N so the CSV covers every defect.
+    # When subsampled, predict on the full N so the CSV covers every defect: the images
+    # go through the transforms fitted on the subsample (scalers, PCA, UMAP), then the
+    # clusterer. In CNN-only and UMAP runs this used to fail, and the CSV fell back to
+    # the subsample.
+    fitted_relabelled = None
     if _subsample_applied:
         try:
-            if fusion_info.get("method") == "cnn_only":
-                fused_full = fusion_info["cnn_scaler"].transform(
-                    cnn_features_full.astype(np.float32)
-                ).astype(np.float32)
-            else:
-                from defect_clustering.features.feature_fusion import (
-                    transform_features as _transform_full,
-                )
-                fused_full = _transform_full(
-                    cnn_features=cnn_features_full.astype(np.float32),
-                    seg_features=seg_features_full.astype(np.float32),
-                    info=fusion_info,
-                )
+            from defect_clustering.features.feature_fusion import (
+                transform_features as _transform_full,
+            )
+            fused_full = _transform_full(
+                cnn_features=cnn_features_full.astype(np.float32),
+                seg_features=(seg_features_full.astype(np.float32)
+                              if fusion_info["method"] != "cnn_only" else None),
+                info=fusion_info,
+            )
+            if umap_reducer is not None:
+                fused_full = umap_reducer.transform(fused_full).astype(np.float32)
             labels_full = clusterer.predict(fused_full)
+            # The share of the fitted images that this out-of-sample path puts in
+            # another cluster than the fit: 0 without UMAP, whose transform does not
+            # reproduce its fit embedding (5 % on a synthetic run). It estimates the
+            # assignment noise of the images left out. The fitted images keep their
+            # fitted labels, which the other outputs use.
+            fitted_relabelled = float(np.mean(labels_full[_subsample_idx] != labels))
+            print(f"[train] Fitted images the out-of-sample path assigns elsewhere: "
+                  f"{fitted_relabelled:.1%}")
+            labels_full[_subsample_idx] = labels
             assignments_df = metadata_full.copy()
             assignments_df["cluster_id"] = labels_full
+            if outlier_mask is not None:
+                # Outliers are detected among the fitted images only; the others
+                # are left empty.
+                import pandas as _pd
+                flags = _pd.Series(_pd.NA, index=assignments_df.index, dtype="Int64")
+                flags.iloc[_subsample_idx] = outlier_mask.astype(int)
+                assignments_df["is_outlier"] = flags
             print(f"[train] Predicted labels on full N={len(labels_full)}")
         except Exception as exc:
             steps.record("Full-N prediction (assignments fall back to the subsample)", exc)
@@ -982,6 +983,8 @@ def run_training(
         "imbalance_ratio": imbalance_ratio,
         "output_dir": str(out),
     }
+    if fitted_relabelled is not None:
+        result["fitted_relabelled"] = fitted_relabelled
     if cons_sil is not None:
         result["consensus_silhouette"] = cons_sil
     if group_metrics is not None:
