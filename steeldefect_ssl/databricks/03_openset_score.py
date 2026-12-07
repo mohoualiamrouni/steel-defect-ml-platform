@@ -2,14 +2,18 @@
 
 Loads the SSL encoder, fits the open-set scorer on the known labeled crops,
 scores the stream (known + held-out novel family), and writes the novelty
-candidates to the Delta companion table when a Spark session is supplied
-(best-effort; the computation itself is CPU-local). Returns the open-set
-summary (AUROC / FPR95 / #flagged) — the H4-B evidence.
+candidates to the Delta companion table when a Spark session is supplied (the
+computation itself is CPU-local). Returns the open-set summary (AUROC / FPR95 /
+#flagged) — the H4-B evidence.
+
+The write goes through the table's DDL, and a write that fails fails the task. It
+was best-effort: the rows were typed by Spark's inference (a bigint
+``proposed_family_id`` where the DDL declares INT, which Delta refuses), and the
+refusal was printed as "skipped" in a task that ended as a success.
 """
 
 from __future__ import annotations
 
-import datetime as _dt
 import os
 import sys
 
@@ -18,6 +22,43 @@ if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
 
 _DEFAULT_CFG = os.path.join(_REPO, "steeldefect_ssl", "config", "pipeline_config.yaml")
+
+NOVELTY_TABLE = "steeldefect.novelty_candidates"
+
+
+def candidate_frame(paths, scores, flagged, encoder_uri: str, scorer: str, run_id: str,
+                    source_version: str, created_ts):
+    """The rows of ``steeldefect.novelty_candidates``, one per scored image, typed as the
+    DDL declares them. The job proposes no family: ``proposed_family_id`` is -1 on every
+    row. ``created_ts`` is a timezone-aware timestamp."""
+    import numpy as np
+    import pandas as pd
+
+    if created_ts.tzinfo is None:
+        raise ValueError("created_ts must be timezone-aware (UTC)")
+    ids = [str(p) for p in paths]
+    n = len(ids)
+    return pd.DataFrame({
+        "segmentation_id": ids,
+        "image_id": ids,
+        "encoder_uri": [encoder_uri] * n,
+        "scorer": [scorer] * n,
+        "novelty_score": np.asarray(scores, dtype=np.float64),
+        "is_novel_flag": np.asarray(flagged, dtype=bool),
+        "proposed_family_id": np.full(n, -1, dtype=np.int32),
+        "run_id": [run_id] * n,
+        "source_version": [source_version] * n,
+        "created_ts": pd.Series([created_ts.tz_convert("UTC")] * n, dtype="datetime64[ns, UTC]"),
+    })
+
+
+def write_candidates(spark, frame) -> None:
+    """Append ``frame`` to the table, which is created from its DDL if absent."""
+    from steeldefect_platform.obt_schema import COMPANION_DDL, ddl_schema
+
+    spark.sql(COMPANION_DDL[NOVELTY_TABLE])
+    (spark.createDataFrame(frame, schema=ddl_schema(NOVELTY_TABLE))
+          .write.format("delta").mode("append").saveAsTable(NOVELTY_TABLE))
 
 
 def main(spark=None, since: str = "2026-01-01", run_id: str = "ssl-dev",
@@ -58,24 +99,14 @@ def main(spark=None, since: str = "2026-01-01", run_id: str = "ssl-dev",
     print(f"[openset_score] AUROC={metrics['auroc']:.3f} FPR95={metrics['fpr95']:.3f} "
           f"flagged={n_flag}/{len(scores)}")
 
-    # best-effort write to the Delta companion table
     if spark is not None:
-        try:
-            now = _dt.datetime.utcnow()
-            rows = [
-                (str(p), str(p), cfg.ssl.checkpoint, cfg.openset.scorer,
-                 float(s), bool(f), -1, run_id, SOURCE_SYNTHETIC, now)
-                for p, s, f in zip(pools["stream"]["path"], scores, flagged)
-            ]
-            cols = ["segmentation_id", "image_id", "encoder_uri", "scorer",
-                    "novelty_score", "is_novel_flag", "proposed_family_id",
-                    "run_id", "source_version", "created_ts"]
-            (spark.createDataFrame(rows, cols)
-                  .write.format("delta").mode("append")
-                  .saveAsTable("steeldefect.novelty_candidates"))
-            print(f"[openset_score] wrote {len(rows)} rows -> steeldefect.novelty_candidates")
-        except Exception as exc:
-            print(f"[openset_score] Delta write skipped: {exc}")
+        import pandas as pd
+
+        frame = candidate_frame(pools["stream"]["path"], scores, flagged, cfg.ssl.checkpoint,
+                                cfg.openset.scorer, run_id, SOURCE_SYNTHETIC,
+                                pd.Timestamp.now(tz="UTC").floor("us"))
+        write_candidates(spark, frame)
+        print(f"[openset_score] wrote {len(frame)} rows -> {NOVELTY_TABLE}")
 
     return {"run_id": run_id, "n_scored": int(len(scores)), "n_flagged": n_flag, **metrics}
 
