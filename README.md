@@ -1,5 +1,8 @@
 # SteelDefect: ML and MLOps platform for steel surface defect analytics
 
+[![CI](https://github.com/mohoualiamrouni/steel-defect-ml-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/mohoualiamrouni/steel-defect-ml-platform/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Coordinated machine learning pipelines on one shared Azure Databricks / Delta Lake
 platform (the *One Big Table*, `steeldefect.obt_segmentations`), designed around an
 in-line steel surface inspection system. Building on its output (a 960-d CNN embedding
@@ -12,10 +15,10 @@ profiles.
 | Pipeline | What it does | Code |
 |---|---|---|
 | **P1: Active learning and A/B** | select the most informative images to label; decide model promotion with a paired, fail-closed statistical gate (`ab_testing/promotion.py`), which the CLI pipeline runs and reports (`ab_decision.json`, and the cover of the PDF report) on labelled predictions such as the demo set (with model checkpoints its A/B step does not read the images' labels yet, so the gate keeps A); the Databricks bundle declares an A/B decision job that runs it on a frozen slice and moves `@champion` only if it still points at the model B was compared with (not deployed yet; nothing in this repository writes the slice it reads) | `steeldefect_active_learning/` |
-| **P2: Defect regrouping** | fuse CNN and morphology features, discover defect families (mini-batch k-means by default; GMM, HDBSCAN, DP-GMM and a lightweight DeepDPM re-implementation as options) | `defect_clustering/` |
+| **P2: Defect regrouping** | fuse CNN and morphology features, discover defect families (mini-batch k-means by default; GMM, HDBSCAN, DP-GMM and a lightweight DeepDPM re-implementation as options); a run fits on a stratified subsample, then assigns every image through the transforms fitted on it | `defect_clustering/` |
 | **P3: Datamining and cutting** | severity regression (XGBoost with conformalized quantile regression), then a guillotine cutting-plan optimizer | `datamining/` |
 | **P4: Self-supervised core** | self-supervised contrastive encoder (SimCLR / NT-Xent; an optional SimSiam comparison is off by default), open-set detection, generalized category discovery, continual NCM | `steeldefect_ssl/` |
-| **Flatness clustering** | coil flatness profiles: statistical and ROCKET / MiniRocket features, k-means clustering (GMM, HDBSCAN and others as options) | `flatness_clustering/` |
+| **Flatness clustering** | coil flatness profiles: statistical and ROCKET / MiniRocket features, k-means clustering (GMM, HDBSCAN and others as options); three Databricks jobs extract the features, train and register a model version, and assign new coils with the version the `@champion` alias points at, which only a person moves | `flatness_clustering/` |
 | **Platform** | OBT schema, jobs DAG, MLflow registry, ingestion, drift monitoring | `steeldefect_platform/`, `databricks.yml` |
 
 ## Data honesty
@@ -83,6 +86,20 @@ works its authors list, K. Song and Y. Yan (Applied Surface Science, 2013), Y. H
 Transactions on Instrumentation and Measurement, 2021), and do not redistribute the
 images.
 
+## Notebooks
+
+Six notebooks walk through the methods on synthetic data. Each is executed from start to
+finish, with its outputs saved in the file, and a weekly CI job runs them again.
+
+| Notebook | What it shows |
+|---|---|
+| [`flatness_clustering/notebooks/01_flatness_eda.ipynb`](flatness_clustering/notebooks/01_flatness_eda.ipynb) | the synthetic flatness profiles and the 1,105 features extracted from them |
+| [`flatness_clustering/notebooks/02_clustering_demo.ipynb`](flatness_clustering/notebooks/02_clustering_demo.ipynb) | the training, step by step: internal metrics over k, four algorithms compared, k-means with k = 14, scores against the generator's classes, t-SNE, soft assignment of new coils |
+| [`flatness_clustering/notebooks/03_databricks_demo.ipynb`](flatness_clustering/notebooks/03_databricks_demo.ipynb) | the code of the three Databricks jobs, run with a pandas stand-in for Spark and a local MLflow registry: features, a registered version, the alias set by hand, the assignment of new coils (the CI job `spark` runs the jobs on a real Spark session with Delta Lake) |
+| [`steeldefect_active_learning/notebooks/01_active_learning_demo.ipynb`](steeldefect_active_learning/notebooks/01_active_learning_demo.ipynb) | one round of active learning: a ResNet-18 trained on a small labelled seed, uncertainty scores, clustered embeddings, the budget spread over the clusters |
+| [`steeldefect_active_learning/notebooks/02_ab_testing_demo.ipynb`](steeldefect_active_learning/notebooks/02_ab_testing_demo.ipynb) | two models on the same images, how they differ, and the paired promotion gate's decision |
+| [`steeldefect_active_learning/notebooks/03_pipeline_al_demo.ipynb`](steeldefect_active_learning/notebooks/03_pipeline_al_demo.ipynb) | active learning for a detection-then-classification pipeline (Roth & Small, AAAI 2008), with both models retrained every round |
+
 ## Quickstart
 
 On a machine without a GPU, install the CPU build of PyTorch first, as CI does:
@@ -99,10 +116,38 @@ data-quality gate and dead-letter, idempotent ingest (Delta MERGE semantics emul
 in memory), drift detection (MMD, ADWIN), MLflow promotion and rollback against a local
 registry, and the jobs DAG ordering. No Databricks workspace and no GPU are needed.
 
+Each pipeline also runs from the repository root, on synthetic data that it generates,
+or that one command generates first, and writes its outputs under its package's
+`outputs/` folder. The times were measured from a fresh checkout, on a 12-core ARM64
+laptop CPU with Python 3.12 and no GPU; the platform demo above took 2.5 minutes.
+
+| Pipeline | Commands | Time |
+|---|---|---|
+| P1 | `python -m steeldefect_active_learning.data.generate_sample_data --output_dir steeldefect_active_learning/data/sample_images`, then `python -m steeldefect_active_learning.pipeline.main_pipeline` | 1 + 3 min |
+| P2 | `python -m defect_clustering.pipeline.train_pipeline` | 47 min |
+| P3 | `python -m datamining.pipeline.run_pipeline` | 7 min |
+| P4 | `python -m steeldefect_ssl.pipeline.run_pipeline` | 3 min |
+| Flatness | `python flatness_clustering/data/generate_flatness_data.py`, then `python -m flatness_clustering.pipeline.train_pipeline` | 1 + 4 min |
+
+- **P2** generates 19,998 images on its first run and fits on a stratified subsample of
+  8,000. About 8 minutes go to the morphology descriptors of every mask, which are cached
+  for the next runs. About 30 go to the group analysis and the H2 ablation's bootstrap,
+  which fits its clusterings again on each resample. With `--subsample-n 2000`, a run
+  takes about 15 minutes once the descriptors are cached.
+- **P4**'s default is a 5-epoch smoke run. The pipeline runs end to end, but at that length
+  its open-set checks fail: AUROC 0.65 with the energy scorer, against a target of 0.85,
+  and none of the 3 novel families recovered. `--full` trains properly; its configuration
+  file estimates 4.6 hours on the CPU it was written for.
+- **P1** reads its images from `steeldefect_active_learning/data/sample_images`. The
+  generator's own default folder is relative to the current one, hence `--output_dir`.
+
 To deploy on Databricks, see [`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md)
 (`databricks bundle validate / deploy / run`). CI runs a syntax check and the test
 suites on every pull request, on every push to main and every Monday
-(`.github/workflows/ci.yml`). `requirements.txt` only sets minimum versions, so each run
+(`.github/workflows/ci.yml`). A second job, `spark`, runs the flatness Databricks jobs on a
+local Spark session with Delta Lake (pyspark 3.5.5 and delta-spark 3.2.1, pinned because
+pyspark 3.5.6 and later break Delta's table overwrite); a third executes the six
+notebooks, on Mondays and on demand. `requirements.txt` only sets minimum versions, so each run
 installs the newest release of each dependency and prints the versions it resolved; the
 Monday run shows a breaking upstream release even without a push. GitHub disables
 scheduled workflows in a public repository after 60 days without activity.
@@ -113,10 +158,11 @@ The repository implements MLOps patterns used in production systems (idempotent 
 ingestion with dead-letter and data-quality gate, jobs DAG, MLflow alias-based registry,
 drift monitoring, A/B gate, serverless Databricks bundle, CI), validated on synthetic data
 and on CPU. In the Databricks bundle, the seed, registry demo and daily OBT tasks (7 of
-13) run simplified stand-in notebooks rather than the tested package (the registry demo
+16) run simplified stand-in notebooks rather than the tested package (the registry demo
 only registers two model versions and runs no A/B test); the header of `databricks.yml`
 explains why. The A/B decision job runs the tested gate; it has not been deployed, and
 nothing in this repository writes the evaluation slice or the training manifests it reads.
+The flatness jobs run the tested package too, and have not been deployed either.
 At-scale Spark/Delta runs, real-data and GPU training, Unity Catalog governance and live
 dashboards are the next steps.
 
@@ -130,9 +176,22 @@ runs: one image per coil, one sampling frame, a slice scored by the two versions
 compared, no image or coil of the slice in either version's training manifest, and one
 decision per challenger per slice (a run on invalid input does not count).
 
+Known limitations, not fixed yet:
+
+- P2's online regrouping script (`defect_clustering/databricks/03_online_regroup.py`, in
+  the jobs DAG but not in the bundle) fits a new fusion on each incoming batch instead of
+  applying the trained one, and loads the model by stage rather than by alias.
+- P4 reuses an existing image pool whenever its classes match, whatever its size, seed or
+  image size: a `--full` run after a default one trains on the smaller pool.
+- The P1 command-line run of the pipeline active learner does not retrain its models
+  between cycles, so its stage weights stop moving by construction; notebook 3 runs the
+  loop with retraining.
+- The default stratified selection of P1 returns fewer images than the budget when a
+  cluster holds fewer images than its share.
+
 ## Layout
 
-```
+```text
 steeldefect_active_learning/  P1   defect_clustering/  P2   datamining/  P3
 steeldefect_ssl/              P4   flatness_clustering/     coil flatness clustering
 steeldefect_platform/  OBT schema, jobs DAG, MLflow registry, ingestion, drift, tests
