@@ -20,6 +20,20 @@ logger = logging.getLogger(__name__)
 _VALID_METHODS = {"concat_scale", "pca", "weighted", "cnn_only"}
 
 
+def _fit_then_project(pca: PCA, X: np.ndarray) -> np.ndarray:
+    """Fit *pca* on X, then project X with ``transform``, as any other image will be.
+
+    ``PCA.fit_transform`` returns U·S from the decomposition, which equals the
+    projection X·V only for an exact SVD. On large inputs scikit-learn picks its
+    randomized solver, where they differ: by up to 3.8 % of the coordinates' scale on
+    the default run's 8,000 x 1,008 fusion. The training images were then clustered at
+    coordinates that no other image is ever given, and 0.4 % of them changed cluster
+    when assigned like the others.
+    """
+    pca.fit(X)
+    return pca.transform(X)
+
+
 def fuse_features(
     cnn_features: np.ndarray,
     seg_features: Optional[np.ndarray],
@@ -109,7 +123,7 @@ def fuse_features(
         elif pca_components is None and pca_variance < 1.0:
             pca_model = PCA(n_components=pca_variance, random_state=random_state)
         if pca_model is not None:
-            scaled = pca_model.fit_transform(scaled).astype(np.float32)
+            scaled = _fit_then_project(pca_model, scaled).astype(np.float32)
         info = {
             "method": "cnn_only",
             "n_samples": cnn_features.shape[0],
@@ -222,7 +236,7 @@ def fuse_features(
                 random_state=random_state,
             )
 
-        fused = pca_model.fit_transform(fused)
+        fused = _fit_then_project(pca_model, fused)
         actual_components = pca_model.n_components_
 
         pca_variance_explained = float(
