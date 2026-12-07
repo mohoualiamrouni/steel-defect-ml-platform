@@ -104,12 +104,38 @@ def test_the_flatness_jobs_train_on_demand_and_serve_the_champion_hourly():
     assert _arguments(task)["registry_uri"] == "databricks-uc"
 
 
+def test_the_regroup_jobs_train_on_release_and_serve_the_champion_hourly():
+    bundle = _bundle()
+    jobs = bundle["resources"]["jobs"]
+    assert bundle["variables"]["regroup_model"]["default"] == (
+        "main.steeldefect.steeldefect_defect_clusterer")
+
+    train = jobs["steeldefect_regroup_release"]
+    assert "schedule" not in train and train["max_concurrent_runs"] == 1
+    [fit] = train["tasks"]
+    assert fit["task_key"] == "defect_regroup_train"
+    arguments = _arguments(fit)
+    assert (arguments["model_name"], arguments["registry_uri"]) == ("x", "databricks-uc")
+    # Training registers a version; nothing in the job names the alias it would serve.
+    assert not any("alias" in str(a) for a in fit["spark_python_task"]["parameters"])
+
+    assign = jobs["steeldefect_regroup_assign"]
+    assert "quartz_cron_expression" in assign["schedule"] and assign["max_concurrent_runs"] == 1
+    [task] = assign["tasks"]
+    assert task["task_key"] == "online_regroup"
+    raw = task["spark_python_task"]["parameters"]
+    assert "mode=incremental" in raw and "checkpoint_path=${var.regroup_checkpoint}" in raw
+    assert _arguments(task)["registry_uri"] == "databricks-uc"
+
+
 @pytest.mark.parametrize("task, script", [
     ("flatness_features", "flatness_clustering/databricks/01_feature_extraction.py"),
     ("flatness_train", "flatness_clustering/databricks/02_clustering_training.py"),
     ("flatness_assign", "flatness_clustering/databricks/03_online_assignment.py"),
+    ("defect_regroup_train", "defect_clustering/databricks/02_regroup_train.py"),
+    ("online_regroup", "defect_clustering/databricks/03_online_regroup.py"),
 ])
-def test_the_flatness_entrypoints_take_their_scripts_parameters(task, script):
+def test_the_entrypoints_take_their_scripts_parameters(task, script):
     # The entrypoints spell their scripts' parameters out, so that the bundle's arguments
     # are checked against them; they must not drift apart.
     from steeldefect_platform.jobs import _load_script

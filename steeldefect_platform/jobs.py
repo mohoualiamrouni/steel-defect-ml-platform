@@ -12,7 +12,7 @@ DAG (see report appendix ``app:mlops``)::
       ├─ al_pool_build (weekly) ─ [expert label] ─ MERGE is_labeled
       │     └─ segmenter_train ─ ab_decision ─(promote_B, @champion still A?)─ @champion -> B
       ├─ defect_regroup_train (per release) ─ register(steeldefect_defect_clusterer)
-      │     └─ online_regroup (stream)
+      │     └─ [@champion set by hand] ─ online_regroup (hourly)
       └─ severity_score (per-coil µbatch) ─ upsert severity ─ cutting_plan
     drift_monitor (hourly) ─(ADWIN/MMD alarm)─ triggers segmenter_train + regroup_train
     flatness_features ─ flatness_train ─ [@champion set by hand] ─ flatness_assign (hourly)
@@ -102,9 +102,36 @@ def job_ab_decision(eval_dataset_id: str, model_a_version, model_b_version,
                   config_path=config_path, registry_uri=registry_uri)
 
 
-def job_defect_regroup(run_id: str, target_k: int = 28) -> None:
+# The regrouping entrypoints, like the flatness ones below, repeat their scripts'
+# parameters, defaults included (steeldefect_platform/tests/test_bundle.py checks it).
+
+def job_defect_regroup(run_id: str, target_k=28, method: str = "minibatch_kmeans",
+                       distance_metric: str = "cosine", pca_components=50, random_state=42,
+                       subsample_n=8000, obt_table: str = "steeldefect.obt_segmentations",
+                       regroup_table: str = "steeldefect.defect_regrouping",
+                       model_name: str = "steeldefect_defect_clusterer",
+                       mlflow_experiment: Optional[str] = None,
+                       registry_uri: Optional[str] = None) -> Dict:
     m = _load_script("defect_clustering/databricks/02_regroup_train.py")
-    m.main(_spark(), run_id=run_id, target_k=target_k)
+    return m.main(_spark(), run_id=run_id, target_k=target_k, method=method,
+                  distance_metric=distance_metric, pca_components=pca_components,
+                  random_state=random_state, subsample_n=subsample_n, obt_table=obt_table,
+                  regroup_table=regroup_table, model_name=model_name,
+                  mlflow_experiment=mlflow_experiment, registry_uri=registry_uri)
+
+
+def job_online_regroup(obt_table: str = "steeldefect.obt_segmentations",
+                       regroup_table: str = "steeldefect.defect_regrouping",
+                       model_name: str = "steeldefect_defect_clusterer",
+                       alias: str = "champion", mode: str = "batch",
+                       checkpoint_path: Optional[str] = None,
+                       registry_uri: Optional[str] = None,
+                       max_failure_fraction=0.01, run_id: str = "online") -> Dict:
+    m = _load_script("defect_clustering/databricks/03_online_regroup.py")
+    return m.main(_spark(), obt_table=obt_table, regroup_table=regroup_table,
+                  model_name=model_name, alias=alias, mode=mode,
+                  checkpoint_path=checkpoint_path, registry_uri=registry_uri,
+                  max_failure_fraction=max_failure_fraction, run_id=run_id)
 
 
 def job_severity(since: str = "2026-01-01") -> None:

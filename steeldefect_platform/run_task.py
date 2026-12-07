@@ -11,10 +11,10 @@ The dispatcher maps a ``JOBS_DAG`` task name to its platform entrypoint in
 :mod:`steeldefect_platform.jobs`, so the whole pipeline is invoked through one
 deployable, testable surface instead of a pile of ad-hoc notebooks.
 
-Conceptual nodes intentionally absent from :data:`TASKS` (declared as such in
-the bundle and the runbook): ``segmenter_train`` (external GPU training, runs
-off-cluster) and ``online_regroup`` (a long-running structured-streaming task
-deployed as a continuous job, not a scheduled batch task).
+The conceptual node ``segmenter_train`` is intentionally absent from :data:`TASKS`
+(declared as such in the bundle and the runbook): external GPU training, run off-cluster.
+``online_regroup`` used to be absent too, as a continuous stream; it now runs as a
+scheduled task that processes what arrived and stops (``trigger(availableNow=True)``).
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ TASKS = {
     "al_pool_build": jobs.job_al_pool_build,
     "ab_decision": jobs.job_ab_decision,
     "defect_regroup_train": jobs.job_defect_regroup,
+    "online_regroup": jobs.job_online_regroup,
     "severity_score": jobs.job_severity,
     "cutting_plan": jobs.job_cutting,
     "drift_monitor": jobs.job_drift_monitor,

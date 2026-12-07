@@ -33,10 +33,11 @@ def test_dispatcher_matches_dag():
     # every schedulable task maps to a real DAG node
     for task in run_task.TASKS:
         assert task in jobs.JOBS_DAG, f"dispatcher task {task} absent from JOBS_DAG"
-    # the two conceptual nodes are in the DAG but intentionally NOT schedulable
-    for conceptual in ("segmenter_train", "online_regroup"):
-        assert conceptual in jobs.JOBS_DAG
-        assert conceptual not in run_task.TASKS
+    # the conceptual node is in the DAG but intentionally NOT schedulable (external GPU
+    # training); online_regroup now runs as a scheduled, availableNow task
+    assert "segmenter_train" in jobs.JOBS_DAG
+    assert "segmenter_train" not in run_task.TASKS
+    assert "online_regroup" in run_task.TASKS
 
 
 def test_dispatcher_keeps_each_param_one_string():

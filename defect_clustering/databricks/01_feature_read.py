@@ -1,13 +1,17 @@
-"""Databricks job (Subject 2) — read defect features from the OBT.
+"""
+Databricks Script 1 — Read the training rows
+============================================
 
-Reads the CNN embedding (960-d) + the 24 regionprops/OpenCV morphology columns
-from ``steeldefect.obt_segmentations`` and returns aligned numpy blocks for
-clustering.  The 48-d ``mean_max`` segmentation vector used by the clusterer is
-DERIVED at read time (the OBT stores the atomic 24 per-region descriptors, not
-the aggregate), keeping the table honest about raw-vs-derived.
+Reads the rows the regrouping is trained on from the OBT (``steeldefect.obt_segmentations``):
+the defects with a CNN vector (``serving.ASSIGNABLE``), with the columns of
+``serving.INPUT_COLUMNS``. When there are more than ``subsample_n``, a sample stratified on
+``strat_col`` is drawn in Spark, before the rows are collected on the driver.
 
-Mirrors ``flatness_clustering/databricks/01_feature_extraction.py``: stratified
-Spark sample before ``toPandas()``, no per-row Python on the driver.
+The features themselves (the 960-d CNN block and the 24 morphology descriptors, which the
+model sees as the mean and the max over a segmentation's one region) are built and checked
+row by row by ``defect_clustering.serving.feature_blocks``.
+
+Entry point: ``read_training_rows(spark, ...)``, called by ``02_regroup_train.py``.
 """
 
 from __future__ import annotations
@@ -15,47 +19,37 @@ from __future__ import annotations
 import os
 import sys
 
-import numpy as np
-
 OBT_TABLE = "steeldefect.obt_segmentations"
 
 
+def _repo_root() -> str:
+    """``STEELDEFECT_WORKSPACE_ROOT`` when set (as ``jobs._load_script`` reads it), else the
+    checkout that holds this script."""
+    return (os.environ.get("STEELDEFECT_WORKSPACE_ROOT")
+            or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+
 def _bootstrap_path() -> None:
-    root = os.environ.get("STEELDEFECT_WORKSPACE_ROOT", "/Workspace/Repos/steel-defect-ml-platform")
+    root = _repo_root()
     if root not in sys.path:
         sys.path.insert(0, root)
 
 
-def read_obt_features(spark, obt_table: str = OBT_TABLE, subsample_n: int = 8000,
-                      strat_col: str = "expert_group", random_state: int = 42):
-    """Return ``(cnn_960, seg_48, meta_df)`` from the OBT.
+def read_training_rows(spark, obt_table: str = OBT_TABLE, subsample_n: int = 8000,
+                       strat_col: str = "expert_group", random_state: int = 42):
+    """The assignable OBT rows, as a pandas DataFrame, sampled down to about
+    ``subsample_n`` (0: all of them) with the same fraction in every ``strat_col`` group.
 
-    ``seg_48`` is the derived mean+max aggregate; for single-region crops
-    max == mean, so it is ``hstack([morpho24, morpho24])`` — documented as a
-    read-time view, not stored.
+    Spark's ``sampleBy`` draws each row with the probability of its group, so the sample
+    size is ``subsample_n`` in expectation, not exactly.
     """
     _bootstrap_path()
-    from steeldefect_platform.obt_schema import CNN_DIM, MORPHO_NAMES
+    from defect_clustering.serving import ASSIGNABLE, INPUT_COLUMNS
 
-    cols = ["segmentation_id", "image_id", "expert_group", "expert_group_id",
-            "defect_type", "cnn_vector"] + MORPHO_NAMES
-    df = spark.table(obt_table).where(
-        "defect_kind IN ('local','group') AND cnn_vector IS NOT NULL"
-    ).select(*cols)
-
-    # stratified sample by expert_group before collecting (mirrors flatness 02)
+    df = spark.table(obt_table).where(ASSIGNABLE).select(*INPUT_COLUMNS)
     n_total = df.count()
     if 0 < subsample_n < n_total:
-        frac = min(1.0, float(subsample_n) / n_total)
-        fractions = {r[strat_col]: frac
-                     for r in df.select(strat_col).distinct().collect()}
+        fraction = float(subsample_n) / n_total
+        fractions = {r[strat_col]: fraction for r in df.select(strat_col).distinct().collect()}
         df = df.sampleBy(strat_col, fractions=fractions, seed=random_state)
-
-    pdf = df.toPandas()
-    cnn = np.stack(pdf["cnn_vector"].apply(lambda v: np.asarray(v, np.float32)))
-    assert cnn.shape[1] == CNN_DIM, f"expected {CNN_DIM}-d CNN, got {cnn.shape[1]}"
-    morpho = pdf[MORPHO_NAMES].to_numpy(np.float32)
-    seg_48 = np.hstack([morpho, morpho])   # mean+max view (max==mean per crop)
-    meta = pdf[["segmentation_id", "image_id", "expert_group",
-                "expert_group_id", "defect_type"]].copy()
-    return cnn, seg_48, meta
+    return df.toPandas()
