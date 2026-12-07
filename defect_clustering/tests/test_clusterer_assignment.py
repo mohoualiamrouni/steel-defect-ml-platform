@@ -38,3 +38,16 @@ def test_the_fitted_space_has_unit_rows_under_the_cosine_metric(features):
     np.testing.assert_allclose(np.linalg.norm(clusterer.transform(features), axis=1), 1.0)
     d = clusterer.distance_to_all_clusters(features[0])
     assert d.argmin() == clusterer.cluster_labels_[0]
+
+
+@pytest.mark.parametrize("method", ["minibatch_kmeans", "kmeans", "gmm"])
+def test_a_batch_is_assigned_as_its_rows_one_by_one(features, method):
+    clusterer = DefectClusterer(method=method, n_clusters=5, random_state=0,
+                                distance_metric="cosine").fit(features)
+    batch = clusterer.assign_batch(features)
+    np.testing.assert_array_equal(batch["cluster_id"], clusterer.predict(features))
+    one = [clusterer.predict_with_confidence(x) for x in features]
+    np.testing.assert_array_equal(batch["cluster_id"], [o["cluster_id"] for o in one])
+    np.testing.assert_allclose(batch["confidence"], [o["confidence"] for o in one], rtol=1e-5)
+    np.testing.assert_array_equal(batch["is_outlier"], [o["is_outlier"] for o in one])
+    assert batch["is_outlier"].any() and not batch["is_outlier"].all()

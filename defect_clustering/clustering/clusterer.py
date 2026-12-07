@@ -503,6 +503,45 @@ class DefectClusterer:
             "is_outlier":        is_outlier,
         }
 
+    def assign_batch(self, features: np.ndarray) -> Dict[str, np.ndarray]:
+        """Assign many samples at once: cluster, confidence and outlier flag of each row.
+
+        ``cluster_id`` is :meth:`predict` of the rows, the rule the clusters were fitted
+        with. ``confidence`` is the soft assignment of that cluster (DEC's Student-t kernel,
+        or the mixture's probability for "gmm") and ``is_outlier`` the outlier rule of
+        :meth:`predict_with_confidence`, both computed for all rows in one pass. They match
+        ``predict_with_confidence`` row by row up to the rounding of the distances, which
+        scikit-learn computes for the whole batch at once.
+
+        Args:
+            features: array of shape (N, F), one row per sample.
+
+        Returns:
+            dict with ``cluster_id`` (N,) int64, ``confidence`` (N,) float64 and
+            ``is_outlier`` (N,) bool.
+        """
+        self._check_fitted()
+        features = np.asarray(features)
+        if features.ndim != 2:
+            raise ValueError(f"features must have shape (N, F), got {features.shape}")
+        X = self.transform(features)
+        distances = self._distances_to_all_centroids(X)          # (N, K)
+        rows = np.arange(len(X))
+        if self.method == "gmm":
+            cluster_id = self._model.predict(X).astype(np.int64)
+            soft = self._model.predict_proba(X)
+        else:
+            cluster_id = distances.argmin(axis=1).astype(np.int64)
+            soft = _soft_assignment_rows(distances, self.dec_alpha)
+        confidence = soft[rows, cluster_id].astype(np.float64)
+        if self.outlier_method == "mahalanobis" and self._inv_covs_ is not None:
+            is_outlier = np.array([self._mahalanobis_outlier(x, int(k))
+                                   for x, k in zip(X, cluster_id)], dtype=bool)
+        else:
+            is_outlier = distances.min(axis=1) > self._outlier_threshold
+        return {"cluster_id": cluster_id, "confidence": confidence,
+                "is_outlier": np.asarray(is_outlier, dtype=bool)}
+
     def uncertainty_score(self, feature: np.ndarray) -> float:
         """Return the clustering uncertainty of a single defect sample.
 
@@ -715,3 +754,19 @@ def _soft_assignment(distances: np.ndarray, alpha: float = 1.0) -> np.ndarray:
         # Fallback: uniform assignment
         return np.ones(len(distances), dtype=np.float32) / len(distances)
     return (numerator / total).astype(np.float32)
+
+
+def _soft_assignment_rows(distances: np.ndarray, alpha: float = 1.0) -> np.ndarray:
+    """:func:`_soft_assignment` of each row of ``distances`` (N, K), in one pass.
+
+    Each row goes through the same operations as in :func:`_soft_assignment`, the uniform
+    fallback included, so row ``i`` equals ``_soft_assignment(distances[i], alpha)``.
+    """
+    d_sq = distances.astype(np.float64) ** 2
+    numerator = (1.0 + d_sq / alpha) ** (-(alpha + 1.0) / 2.0)
+    total = numerator.sum(axis=1, keepdims=True)
+    out = np.empty(numerator.shape, dtype=np.float32)
+    regular = total[:, 0] >= 1e-12
+    out[regular] = (numerator[regular] / total[regular]).astype(np.float32)
+    out[~regular] = np.ones(distances.shape[1], dtype=np.float32) / distances.shape[1]
+    return out
