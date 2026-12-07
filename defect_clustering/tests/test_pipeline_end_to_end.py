@@ -14,6 +14,7 @@ from defect_clustering.pipeline.train_pipeline import run_training
 from defect_clustering.tests.synthetic_set import small_config
 
 
+@pytest.mark.e2e
 @pytest.mark.parametrize("mode", ["fused", "cnn_only", "umap"])
 def test_a_subsampled_run_assigns_every_image(small_synthetic_set, tmp_path, mode):
     syn = small_synthetic_set
