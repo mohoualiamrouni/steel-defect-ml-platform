@@ -40,7 +40,7 @@ def _repo_root_in_workspace(local_copy: str) -> str:
         ctx = dbutils.notebook.entry_point.getDbutils().notebook().getContext()  # noqa: F821
         root = ctx.notebookPath().get().rsplit("/", 3)[0]
         return root if root.startswith("/Workspace") else "/Workspace" + root
-    except Exception:
+    except Exception:  # noqa: BLE001 — no notebook context (no dbutils): the default root
         return "/Workspace/Repos/steel-defect-ml-platform"
 
 
@@ -135,40 +135,39 @@ display(spark.sql("""
 # MAGIC write, so it works on Free Edition's Unity-Catalog registry without 3-level naming.
 
 # COMMAND ----------
-try:
-    import mlflow, numpy as np
-    from sklearn.linear_model import LogisticRegression
+# No try: a failure here fails the cell, where it used to print "MLflow step skipped"
+# whatever failed, the data preparation and the training included.
+import mlflow, numpy as np
+from sklearn.linear_model import LogisticRegression
 
-    pdf = (spark.table("steeldefect.obt_segmentations")
-           .select("coil_id", "cnn_vector", "expert_group_id").toPandas())
-    X = np.array(pdf["cnn_vector"].tolist(), dtype="float32")
-    y = pdf["expert_group_id"].values
-    # Split by coil: rows of one coil share its conditions, so none may sit on both sides.
-    rng = np.random.default_rng(0)
-    coils = np.array(sorted(pdf["coil_id"].unique()))
-    held_out = set(coils[rng.permutation(len(coils))[: len(coils) * 3 // 10]])
-    in_held_out = pdf["coil_id"].isin(held_out).values
-    tr, te = np.flatnonzero(~in_held_out), np.flatnonzero(in_held_out)
-    half = tr[rng.permutation(len(tr))[: len(tr) // 2]]
+pdf = (spark.table("steeldefect.obt_segmentations")
+       .select("coil_id", "cnn_vector", "expert_group_id").toPandas())
+X = np.array(pdf["cnn_vector"].tolist(), dtype="float32")
+y = pdf["expert_group_id"].values
+# Split by coil: rows of one coil share its conditions, so none may sit on both sides.
+rng = np.random.default_rng(0)
+coils = np.array(sorted(pdf["coil_id"].unique()))
+held_out = set(coils[rng.permutation(len(coils))[: len(coils) * 3 // 10]])
+in_held_out = pdf["coil_id"].isin(held_out).values
+tr, te = np.flatnonzero(~in_held_out), np.flatnonzero(in_held_out)
+half = tr[rng.permutation(len(tr))[: len(tr) // 2]]
 
-    user = spark.sql("select current_user()").collect()[0][0]
-    mlflow.set_experiment(f"/Users/{user}/steeldefect_ab_demo")
-    acc = {}
-    for tag, sub in (("A", half), ("B", tr)):
-        with mlflow.start_run(run_name=f"segmenter_{tag}"):
-            clf = LogisticRegression(max_iter=200).fit(X[sub], y[sub])
-            acc[tag] = float((clf.predict(X[te]) == y[te]).mean())
-            mlflow.log_param("n_train_rows", int(len(sub)))
-            mlflow.log_metric("heldout_coil_accuracy", acc[tag])
-    with mlflow.start_run(run_name="ab_measurements"):
-        mlflow.log_metric("acc_A", acc["A"]); mlflow.log_metric("acc_B", acc["B"])
-        mlflow.log_metric("delta_acc", acc["B"] - acc["A"])
-        mlflow.log_param("n_heldout_coils", len(held_out))
-        mlflow.set_tag("promotion_decision",
-                       "not made here: the steeldefect_ab_decision job runs the gate")
-    print("A/B measured, no decision:", acc)
-except Exception as exc:
-    print("[demo] MLflow step skipped:", exc)
+user = spark.sql("select current_user()").collect()[0][0]
+mlflow.set_experiment(f"/Users/{user}/steeldefect_ab_demo")
+acc = {}
+for tag, sub in (("A", half), ("B", tr)):
+    with mlflow.start_run(run_name=f"segmenter_{tag}"):
+        clf = LogisticRegression(max_iter=200).fit(X[sub], y[sub])
+        acc[tag] = float((clf.predict(X[te]) == y[te]).mean())
+        mlflow.log_param("n_train_rows", int(len(sub)))
+        mlflow.log_metric("heldout_coil_accuracy", acc[tag])
+with mlflow.start_run(run_name="ab_measurements"):
+    mlflow.log_metric("acc_A", acc["A"]); mlflow.log_metric("acc_B", acc["B"])
+    mlflow.log_metric("delta_acc", acc["B"] - acc["A"])
+    mlflow.log_param("n_heldout_coils", len(held_out))
+    mlflow.set_tag("promotion_decision",
+                   "not made here: the steeldefect_ab_decision job runs the gate")
+print("A/B measured, no decision:", acc)
 
 # COMMAND ----------
 # MAGIC %md

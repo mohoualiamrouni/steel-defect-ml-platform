@@ -77,15 +77,15 @@ SOURCE_PROD_PREFIX = "steeldefect-prod-"
 def assert_morpho_names_match() -> None:
     """Best-effort check that MORPHO_NAMES == the real BASE_FEATURE_NAMES.
 
-    Raises ``AssertionError`` on mismatch; silently returns if the
+    Raises ``AssertionError`` on mismatch; returns without checking if the
     ``defect_clustering`` feature module is not importable (e.g. on a minimal
-    Spark worker).
+    Spark worker). Any other error of that import raises.
     """
     try:
         from defect_clustering.features.segmentation_features import (
             BASE_FEATURE_NAMES,
         )
-    except Exception:
+    except ImportError:
         return
     assert list(BASE_FEATURE_NAMES) == MORPHO_NAMES, (
         "OBT MORPHO_NAMES drifted from segmentation_features.BASE_FEATURE_NAMES"
