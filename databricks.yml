@@ -3,17 +3,17 @@
 #
 # Infrastructure-as-code for the OBT pipeline described in the report
 # (chapter "Réalisation", appendix "Plateforme de données"). The bundle declares
-# nine jobs whose task keys reuse the node names of
+# ten jobs whose task keys reuse the node names of
 # steeldefect_platform/jobs.py::JOBS_DAG (plus seed_obt and register_versions).
 # The daily OBT job (02:00), the weekly AL job (Monday 03:00) and the hourly
-# flatness assignment are scheduled; the seed, registry demo, A/B decision,
-# regroup, SSL and flatness training jobs run on demand. Dependencies across jobs
-# are therefore not enforced, and openset_score runs after embedding_refresh
-# rather than after ingest.
+# flatness and regroup assignments are scheduled; the seed, registry demo, A/B
+# decision, regroup, SSL and flatness training jobs run on demand. Dependencies
+# across jobs are therefore not enforced, and openset_score runs after
+# embedding_refresh rather than after ingest.
 #
 # The tasks of the AL, A/B decision, regroup, SSL and flatness jobs invoke the
 # uniform dispatcher steeldefect_platform/run_task.py, which calls the real job_*
-# entrypoints. The seed, registry demo and daily OBT tasks (7 of 16) run
+# entrypoints. The seed, registry demo and daily OBT tasks (7 of 17) run
 # simplified, self-contained stand-in notebooks (seed_notebook.py, nb_*.py)
 # because, on the serverless workspace used, reading workspace .py files failed
 # with 409 BlobCustomerSpecifiedEncryptionMismatch. For example, nb_severity.py
@@ -26,7 +26,7 @@
 # Deploy with:  databricks bundle deploy -t dev
 #               databricks bundle run steeldefect_obt_daily -t dev
 #
-# Conceptual DAG nodes deliberately NOT scheduled here (honest scoping):
+# Conceptual DAG node deliberately NOT scheduled here (honest scoping):
 #   * segmenter_train  — the inspection CNN is trained outside this repository
 #                        (no training code or GPU job here). That job must
 #                        register the versions, write the evaluation slice
@@ -34,9 +34,8 @@
 #                        manifest, images and coils, the current champion's
 #                        included (steeldefect.model_training_images), which the
 #                        A/B decision job reads.
-#   * online_regroup   — long-running Structured Streaming
-#                        (defect_clustering/databricks/03_online_regroup.py); it
-#                        would run as a continuous job and is not deployed.
+# online_regroup used to be left out as a continuous stream; it runs hourly and
+# stops once it has processed what arrived (steeldefect_regroup_assign).
 # =============================================================================
 
 bundle:
@@ -95,6 +94,12 @@ variables:
   flatness_checkpoint:
     description: Checkpoint of the incremental flatness assignment (a Unity Catalog volume path)
     default: "/Volumes/main/steeldefect_flatness/checkpoints/flatness_assign"
+  regroup_model:
+    description: Unity Catalog name (catalog.schema.model) of the defect regrouping model
+    default: "main.steeldefect.steeldefect_defect_clusterer"
+  regroup_checkpoint:
+    description: Checkpoint of the incremental regroup assignment (a Unity Catalog volume path)
+    default: "/Volumes/main/steeldefect/checkpoints/online_regroup"
 
 resources:
   jobs:
@@ -261,6 +266,9 @@ resources:
               - '{"cycle_start": "${var.cycle_start}", "budget": 200}'
 
     # --- Release-triggered defect re-grouping (manual / API trigger) ----------
+    # Fits the fusion and the clustering on the OBT and registers a new version
+    # with its training rows; it never moves @champion, which a person sets after
+    # reading the run (DEPLOY_RUNBOOK.md).
     steeldefect_regroup_release:
       name: "[${bundle.target}] steeldefect-regroup-release"
       email_notifications:
@@ -274,8 +282,7 @@ resources:
             dependencies:
               - scikit-learn
               - scipy
-              - xgboost
-              - statsmodels
+              - matplotlib                   # defect_clustering.clustering.metrics
               - mlflow
       tasks:
         - task_key: defect_regroup_train
@@ -284,8 +291,51 @@ resources:
             python_file: steeldefect_platform/run_task.py
             parameters:
               - "defect_regroup_train"
-              - "--params"
-              - '{"run_id": "${var.run_id}", "target_k": 28}'
+              - "--param"
+              - "run_id=${var.run_id}"
+              - "--param"
+              - "model_name=${var.regroup_model}"
+              - "--param"
+              - "registry_uri=databricks-uc"
+              - "--param"
+              - "mlflow_experiment=/Shared/steeldefect_defect_regrouping"
+
+    # --- Defect regrouping: assign the OBT rows that arrived (hourly) ----------
+    # An incremental run (Delta stream on the OBT, availableNow, change commits
+    # skipped): the rows inserted since the last run, assigned by the version
+    # @champion points at. One run at a time on the checkpoint.
+    steeldefect_regroup_assign:
+      name: "[${bundle.target}] steeldefect-regroup-assign"
+      email_notifications:
+        on_failure: ["${var.alert_email}"]
+      timeout_seconds: 3600
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 45 * * * ?"   # every hour, at :45
+        timezone_id: Europe/Brussels
+      environments:                          # serverless: deps installed per run
+        - environment_key: steeldefect_env
+          spec:
+            client: "2"
+            dependencies:
+              - scikit-learn
+              - scipy
+              - mlflow
+      tasks:
+        - task_key: online_regroup
+          environment_key: steeldefect_env
+          spark_python_task:
+            python_file: steeldefect_platform/run_task.py
+            parameters:
+              - "online_regroup"
+              - "--param"
+              - "model_name=${var.regroup_model}"
+              - "--param"
+              - "registry_uri=databricks-uc"
+              - "--param"
+              - "mode=incremental"
+              - "--param"
+              - "checkpoint_path=${var.regroup_checkpoint}"
 
     # --- P4: self-supervised encoder (on demand, serverless CPU) --------------
     # ssl_pretrain trains the SSL encoder on the calibrated-synthetic unlabeled pool;

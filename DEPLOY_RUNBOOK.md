@@ -88,7 +88,7 @@ the regressor has signal), and `local` defects get their severity via a real
 databricks bundle deploy -t dev
 ```
 `dev` mode auto-pauses schedules and prefixes everything with your username, so
-nothing runs unattended. Open **Workflows** in the UI — the nine jobs appear.
+nothing runs unattended. Open **Workflows** in the UI — the ten jobs appear.
 
 ## 6. Run the daily pipeline → screenshot #1
 ```bash
@@ -185,6 +185,38 @@ Lake runs the three jobs end to end in the CI (`flatness_clustering/tests/test_d
 That test covers neither Unity Catalog nor a serverless worker's access to the repository's
 files.
 
+### Defect regrouping (P2)
+
+`steeldefect_regroup_release` and `steeldefect_regroup_assign` run the two jobs of
+`defect_clustering/databricks/` through `run_task.py`, on the model named by the bundle
+variable `regroup_model` (`main.steeldefect.steeldefect_defect_clusterer`). They read the
+OBT and write `steeldefect.defect_regrouping`, which `create_table` (step 4) creates. Before
+the first run, create the volume that holds the `regroup_checkpoint` path
+(`/Volumes/main/steeldefect/checkpoints`): the hourly assignment keeps its checkpoint there.
+
+1. `databricks bundle run steeldefect_regroup_release -t dev` fits the fusion and the
+   clustering on a sample of the OBT's defects, registers a new version of the model (the
+   fitted fusion, the clusterer and the regrouping proposal) and appends its training rows
+   to `defect_regrouping`, under that version, with the run's H2 measures.
+2. Read the run in the experiment `/Shared/steeldefect_defect_regrouping`: silhouette,
+   clusters found, rows left out, `nmi_model`, the H2 measures, and the proposal under
+   `proposal/`.
+3. Serve the version by hand:
+   `MlflowClient().set_registered_model_alias("main.steeldefect.steeldefect_defect_clusterer", "champion", <version>)`,
+   or **Set alias** in Catalog Explorer. No job sets it: a new clustering numbers its
+   clusters afresh, so the switch is a decision.
+4. `steeldefect_regroup_assign` runs every hour (paused in `dev`). It assigns the OBT rows
+   inserted since its last run, with the version `@champion` points at, and records that
+   version in every row. It skips the commits that rewrite OBT rows (the severity
+   write-back, the labelling of the AL pool). A row inserted without a CNN vector is not
+   assigned.
+
+The bundle has not been deployed with these two jobs. A local Spark session with Delta Lake
+runs them end to end in the CI (`defect_clustering/tests/test_databricks_spark.py`), on an
+OBT created with `create_table` and seeded by `seed_obt`, a severity write-back included.
+That test covers neither Unity Catalog nor a serverless worker's access to the repository's
+files.
+
 ## 8. Delta history → screenshot #3
 In a SQL cell or notebook:
 ```sql
@@ -213,8 +245,9 @@ production results.
   no A/B test. The AL, A/B decision, regroup, SSL and flatness jobs call the tested
   package through `steeldefect_platform/run_task.py`, which also imports workspace `.py`
   files, so they are exposed to the same error on that workspace.
-- **`segmenter_train` / `online_regroup`** are intentionally not in the bundle
-  (external GPU training; continuous streaming) — documented in `databricks.yml`.
+- **`segmenter_train`** is intentionally not in the bundle (external GPU training) —
+  documented in `databricks.yml`. `online_regroup` used to be left out as a continuous
+  stream; it now runs hourly and stops once it has processed what arrived.
 - **State files**: `.gitignore` already excludes `.databricks/` and `*.tfstate*`, the
   local deploy state the bundle writes.
 
@@ -254,13 +287,15 @@ tasks auto-retry (`max_retries: 2`). The ingestion **data-quality gate** fails l
 | Streaming stalled | the checkpoint dir + stream status | restart the stream; Delta checkpoint resumes exactly-once |
 | Flatness assignment raised `@champion of … is not set` | the model's versions and their runs | nothing was read or written: serve a version by hand (above), then run again |
 | Flatness job raised `… coils failed to extract` / `… could not be assigned` | `extraction_error` in `coil_features` / `error` in `cluster_assignments` for the run's `assigned_at` | fix the landing feed or the served version; the rows stay, marked, and a corrupted coil never counts as data |
+| Regroup assignment raised `… rows could not be assigned` | `error` in `defect_regrouping` for the run's `created_ts` (a CNN vector of the wrong length, a missing descriptor) | fix the OBT feed or the served version; the rows stay, marked |
 
 ### Rollback
 - **Model**: re-point the alias to the previous version —
   `MlflowClient().set_registered_model_alias("main.steeldefect.steeldefect_segmenter", "champion", <prev>)`
   (in the package, the A/B gate's `keep_A` is the *forward* safeguard; this is the
-  *backward* one). The same write rolls the flatness model back; the assignments made by
-  the abandoned version stay in `cluster_assignments`, under their version.
+  *backward* one). The same write rolls the flatness and regrouping models back; the
+  assignments made by the abandoned version stay in `cluster_assignments` or
+  `defect_regrouping`, under their version.
 - **Data**: Delta time-travel — `RESTORE TABLE steeldefect.obt_segmentations TO VERSION AS OF <n>`,
   possible while that version's data files survive `VACUUM` (7 days by default; the
   log keeps 30 days).

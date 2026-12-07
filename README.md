@@ -15,7 +15,7 @@ profiles.
 | Pipeline | What it does | Code |
 |---|---|---|
 | **P1: Active learning and A/B** | select the most informative images to label; decide model promotion with a paired, fail-closed statistical gate (`ab_testing/promotion.py`), which the CLI pipeline runs and reports (`ab_decision.json`, and the cover of the PDF report) on labelled predictions such as the demo set (with model checkpoints its A/B step does not read the images' labels yet, so the gate keeps A); the Databricks bundle declares an A/B decision job that runs it on a frozen slice and moves `@champion` only if it still points at the model B was compared with (not deployed yet; nothing in this repository writes the slice it reads) | `steeldefect_active_learning/` |
-| **P2: Defect regrouping** | fuse CNN and morphology features, discover defect families (mini-batch k-means by default; GMM, HDBSCAN, DP-GMM and a lightweight DeepDPM re-implementation as options); a run fits on a stratified subsample, then assigns every image through the transforms fitted on it | `defect_clustering/` |
+| **P2: Defect regrouping** | fuse CNN and morphology features, discover defect families (mini-batch k-means by default; GMM, HDBSCAN, DP-GMM and a lightweight DeepDPM re-implementation as options); a run fits on a stratified subsample, then assigns every image through the transforms fitted on it; on Databricks, a release job registers a model version from the OBT and an hourly job assigns the new rows with the version `@champion` points at | `defect_clustering/` |
 | **P3: Datamining and cutting** | severity regression (XGBoost with conformalized quantile regression), then a guillotine cutting-plan optimizer | `datamining/` |
 | **P4: Self-supervised core** | self-supervised contrastive encoder (SimCLR / NT-Xent; an optional SimSiam comparison is off by default), open-set detection, generalized category discovery, continual NCM | `steeldefect_ssl/` |
 | **Flatness clustering** | coil flatness profiles: statistical and ROCKET / MiniRocket features, k-means clustering (GMM, HDBSCAN and others as options); three Databricks jobs extract the features, train and register a model version, and assign new coils with the version the `@champion` alias points at, which only a person moves | `flatness_clustering/` |
@@ -159,11 +159,12 @@ The repository implements MLOps patterns used in production systems (idempotent 
 ingestion with dead-letter and data-quality gate, jobs DAG, MLflow alias-based registry,
 drift monitoring, A/B gate, serverless Databricks bundle, CI), validated on synthetic data
 and on CPU. In the Databricks bundle, the seed, registry demo and daily OBT tasks (7 of
-16) run simplified stand-in notebooks rather than the tested package (the registry demo
+17) run simplified stand-in notebooks rather than the tested package (the registry demo
 only registers two model versions and runs no A/B test); the header of `databricks.yml`
 explains why. The A/B decision job runs the tested gate; it has not been deployed, and
 nothing in this repository writes the evaluation slice or the training manifests it reads.
-The flatness jobs run the tested package too, and have not been deployed either.
+The flatness and defect-regrouping jobs run the tested package too, and have not been
+deployed either; the CI runs them on a local Spark session with Delta Lake.
 At-scale Spark/Delta runs, real-data and GPU training, Unity Catalog governance and live
 dashboards are the next steps.
 
@@ -179,9 +180,6 @@ decision per challenger per slice (a run on invalid input does not count).
 
 Known limitations, not fixed yet:
 
-- P2's online regrouping script (`defect_clustering/databricks/03_online_regroup.py`, in
-  the jobs DAG but not in the bundle) fits a new fusion on each incoming batch instead of
-  applying the trained one, and loads the model by stage rather than by alias.
 - The P1 command-line run of the pipeline active learner does not retrain its models
   between cycles, so its stage weights stop moving by construction; notebook 3 runs the
   loop with retraining.
