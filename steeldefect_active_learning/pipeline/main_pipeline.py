@@ -176,21 +176,33 @@ def _run_pipeline_al(
     loader: DataLoader,
     device: str,
 ) -> None:
-    """Execute the Roth & Small 2008 multi-stage pipeline active learning path.
+    """Run one labeling cycle of the Roth & Small 2008 multi-stage pipeline active learning.
+
+    A run is one cycle (:func:`pipeline_al.run_cycle`): the state kept in
+    ``cfg.pipeline_al.state_path`` carries β, the stages' certainty and the images
+    picked so far from one run to the next, and β moves only when the stage checkpoints
+    have changed since the previous cycle, i.e. after the stages were retrained on the
+    labels of its picks. The run used to loop over n_cycles without retraining
+    anything: the certainty never changed, β never moved, every cycle picked the same
+    images, and after three cycles the run reported that β had converged.
 
     Outputs written to cfg.output.dir:
-        pipeline_al_candidates.csv
+        pipeline_al_candidates.csv (this cycle's picks)
         pipeline_al_beta_history.csv
         pipeline_al_beta_history_summary.json
         plots/pipeline_al_beta_evolution.png
         reports/pipeline_al_report.pdf
     """
+    from steeldefect_active_learning.active_learning.pipeline_al import (
+        checkpoint_fingerprint, run_cycle,
+    )
+
     n_stages = len(cfg.pipeline_al.stages)
-    _banner("PIPELINE ACTIVE LEARNING  (Roth & Small 2008 Algorithm 1)")
+    _banner("PIPELINE ACTIVE LEARNING  (Roth & Small 2008 Algorithm 1, one cycle per run)")
     _row("Stages",          n_stages)
-    _row("Cycles",          cfg.pipeline_al.n_cycles)
     _row("Budget/cycle",    cfg.pipeline_al.budget_per_cycle)
     _row("Update rate λ",   cfg.pipeline_al.update_rate)
+    _row("State",           cfg.pipeline_al.state_path)
 
     stage_models = []
     stage_labels = []
@@ -213,32 +225,18 @@ def _run_pipeline_al(
         uncertainty_methods=[s.uncertainty_method for s in cfg.pipeline_al.stages],
         update_rate=cfg.pipeline_al.update_rate,
     )
-
-    for cycle in range(cfg.pipeline_al.n_cycles):
-        beta_str = "  ".join(f"{stage_labels[d]}={learner.beta[d]:.3f}"
-                             for d in range(n_stages))
-        _info(f"Cycle {cycle + 1}/{cfg.pipeline_al.n_cycles}  beta=[{beta_str}]")
-
-        candidates = learner.select_candidates(
-            dataloader=loader,
-            budget=cfg.pipeline_al.budget_per_cycle,
-            device=device,
-        )
-        _info(f"  Selected {len(candidates)} candidates.")
-
-        # Retrain models on newly labeled data here in production before step()
-        learner.step(dataloader=loader, device=device)
-
-        if learner.has_converged():
-            _ok(f"Beta converged at cycle {cycle + 1} - stopping early.")
-            break
-
-    # Final selection
-    final_candidates = learner.select_candidates(
-        dataloader=loader,
-        budget=cfg.pipeline_al.budget_per_cycle,
+    result = run_cycle(
+        learner, loader, budget=cfg.pipeline_al.budget_per_cycle,
+        state_path=cfg.pipeline_al.state_path,
+        fingerprints=[checkpoint_fingerprint(s.checkpoint) for s in cfg.pipeline_al.stages],
         device=device,
     )
+    final_candidates = result["picks"]
+    beta_str = "  ".join(f"{stage_labels[d]}={learner.beta[d]:.3f}" for d in range(n_stages))
+    _info(f"Cycle {result['cycle']}: {result['reason']}")
+    (_ok if result["measured"] else _warn)(
+        f"beta=[{beta_str}]  ({'updated' if result['beta_updated'] else 'not updated'})")
+    _info(f"Selected {len(final_candidates)} candidates, none picked in an earlier cycle.")
 
     print()
     print(learner.summary())

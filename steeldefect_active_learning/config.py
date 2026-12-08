@@ -220,11 +220,17 @@ class PipelineALStageConfig:
 
 @dataclass
 class PipelineALConfig:
-    """Configuration for the Roth & Small 2008 pipeline active learning algorithm."""
+    """Configuration for the Roth & Small 2008 pipeline active learning algorithm.
+
+    A run of the pipeline is one labeling cycle: ``state_path`` keeps β, the stages'
+    certainty and the images picked so far between runs (it is not cleared with the
+    other outputs), and β moves only after the stage checkpoints changed. ``n_cycles``,
+    the number of cycles a run used to loop over without retraining, is gone.
+    """
     enabled: bool = False
     update_rate: float = 0.1       # lambda: how fast beta shifts between stages
-    n_cycles: int = 5              # number of simulated labeling cycles
     budget_per_cycle: int = 30     # images selected per cycle
+    state_path: str = "steeldefect_active_learning/outputs/state/pipeline_al_state.json"
     stages: List[PipelineALStageConfig] = field(default_factory=list)
 
 
@@ -486,8 +492,11 @@ def _validate(cfg: PipelineConfig) -> None:
     pal = cfg.pipeline_al
     if pal.update_rate < 0:
         raise ValueError(f"pipeline_al.update_rate must be >= 0, got {pal.update_rate!r}")
-    if pal.n_cycles < 0 or pal.budget_per_cycle < 0:
-        raise ValueError("pipeline_al.n_cycles and budget_per_cycle must be >= 0")
+    if pal.budget_per_cycle < 0:
+        raise ValueError("pipeline_al.budget_per_cycle must be >= 0")
+    if not pal.state_path:
+        raise ValueError("pipeline_al.state_path must name the file that keeps the "
+                         "learner's state between cycles")
     rt = cfg.runtime
     if rt.log_level.upper() not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
         raise ValueError(

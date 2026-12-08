@@ -39,12 +39,16 @@ anomaly:
 
 # ─── Pipeline active learning (Roth & Small 2008) ────────────────────────────
 # Used when the inspection system has D sequential model stages that form a pipeline.
-# Stage weights β adapt each cycle to focus annotation where it helps most.
+# Stage weights β adapt each cycle to focus annotation where it helps most. A run is one
+# labeling cycle: retrain the stages on the labels of the last picks, update their
+# checkpoints, then run again; β moves only when the checkpoints changed. With
+# checkpoint: null (random weights) β cannot move. The notebook 03_pipeline_al_demo runs
+# the whole loop, retraining included.
 pipeline_al:
   enabled: false                          # set true to use multi-stage pipeline AL
   update_rate: 0.1                        # lambda in Algorithm 1 (0.05-0.3)
-  n_cycles: 5                            # number of active learning cycles to simulate
   budget_per_cycle: 30                   # images to label per cycle
+  state_path: "steeldefect_active_learning/outputs/state/pipeline_al_state.json"   # kept between runs
   # Define each pipeline stage:
   stages:
     - arch: "resnet18"

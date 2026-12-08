@@ -180,11 +180,20 @@ decision per challenger per slice (a run on invalid input does not count).
 
 Known limitations, not fixed yet:
 
-- The P1 command-line run of the pipeline active learner does not retrain its models
-  between cycles, so its stage weights stop moving by construction; notebook 3 runs the
-  loop with retraining.
-- The default stratified selection of P1 returns fewer images than the budget when a
-  cluster holds fewer images than its share.
+- Two Databricks jobs, P3's cutting plan (`02_cutting_plan.py`) and P1's pool build
+  (`01_al_pool_build.py`), write `created_ts` as text where the table's DDL declares a
+  TIMESTAMP. On a table created from that DDL (the seed creates them), Delta refuses the
+  write; without one, the job creates a table of other types. The P2 and flatness jobs
+  write the declared types.
+- The environment of the P4 bundle job lists neither torch nor torchvision, which its
+  tasks import.
+- The silhouette, Davies-Bouldin and Calinski-Harabasz helpers of P2 and flatness return
+  0.0 for a clustering of fewer than two clusters, which is a perfect Davies-Bouldin score.
+
+The P1 command-line run of the pipeline active learner is one labeling cycle per run: it
+keeps its state between runs, and its stage weights move only after the stages were
+retrained (their checkpoints changed); notebook 3 runs the whole loop, retraining
+included.
 
 ## Layout
 
