@@ -662,7 +662,7 @@ def run_pipeline(cfg: PipelineConfig) -> Dict[str, Any]:
         _info(
             f"  [Auto-strategy] Budget={cfg.active_learning.labeling_budget}  "
             f"Configured='{selection_method}'  Recommended='{recommended}'  "
-            f"({'Hacohen 2022: TypiClust optimal for budget<100' if recommended=='typiclust' else 'SIMILAR for imbalanced'})"
+            f"({'Hacohen 2022: typical examples suit low budgets' if recommended=='typiclust' else 'SIMILAR for imbalanced'})"
         )
     candidates = select_candidates(
         uncertainty_scores=uncertainty_scores,

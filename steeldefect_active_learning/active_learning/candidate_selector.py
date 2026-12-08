@@ -16,16 +16,19 @@ stratified (default)
 coreset (Sener & Savarese ICLR 2018)
     Greedy k-center: iteratively select the unlabeled point farthest
     from the current labeled set.  Minimizes the covering radius
-    δ(S) = max_{x∉S} min_{s∈S} d(x,s) and bounds generalization gap.
+    δ(S) = max_{x∉S} min_{s∈S} d(x,s), which bounds the core-set loss
+    (their Theorem 1), not the generalization error.
     Requires `embeddings_dict` to be provided.
 
 sensitivity (after Axiotis et al. 2024)
-    Clustering-based sensitivity sampling:
+    Clustering-based sensitivity sampling, with the classic sensitivity
+    bound of k-means:
         s(x_i) = d(x_i, μ_{C(i)})² / Φ_k  +  1 / |C(i)|
     Draws the batch without replacement with weights s(x_i) and returns no
     importance weights: a subset biased towards outlying points and small
-    clusters. The (1±ε) guarantee on the average loss, claimed here before,
-    holds for a weighted sample drawn with replacement, which this is not.
+    clusters. Axiotis et al.'s guarantee, claimed here before, holds for
+    their weighted sample, drawn with the loss at the cluster centres: see
+    clustering.sensitivity_sample.
     Requires `embeddings_dict` to be provided.
 
 badge (Ash et al. 2020)
@@ -36,11 +39,12 @@ badge (Ash et al. 2020)
     (gradient magnitude) with diversity (k-means++ spacing).
     Requires `embeddings_dict` to contain BADGE gradient embeddings.
 
-typiclust (Hacohen et al. 2022)
-    Best strategy for low budgets (< 100 labels).
-    Clusters unlabeled pool into K=budget clusters; selects the most
-    *typical* (most central) point from each cluster.
-    High typicality = high density = representative sample.
+typiclust (Hacohen et al. 2022, ICML)
+    Meant for low budgets: Hacohen et al. find typical examples best when few
+    labels are available and atypical ones when many are, with a transition
+    that depends on the task (their §5).
+    Clusters the unlabeled pool into K = budget clusters and selects the most
+    *typical* point of each: the one of highest k-NN density in its cluster.
     Does NOT require precomputed uncertainty scores.
     Requires `embeddings_dict` to be provided.
 
@@ -51,19 +55,23 @@ cal (Margatina et al. 2021, Contrastive Active Learning)
     Requires `embeddings_dict` and `label_probs_dict` (softmax probs for
     both labeled and unlabeled images).
 
-similar (Kothawade et al. 2021 — APPROXIMATION, not true submodular)
-    NOTE: canonical SIMILAR uses submodular facility location with
-    monotone-submodular gain f(A) = Σ_v max_{a∈A} sim(v,a), which gives
-    a (1-1/e) approximation guarantee under greedy. The current
-    implementation does NOT compute a submodular set function — it
-    applies per-item inverse-frequency class weights to the uncertainty
-    score, a diversity heuristic that is fast but has no guarantee:
+similar (named after SIMILAR, Kothawade et al. 2021, NeurIPS; not their method)
+    SIMILAR greedily maximises a submodular information measure. For rare
+    classes it maximises the mutual information I_f(A; R) between the batch A
+    and a small held-out set R of rare-class examples (their §3.2), with a
+    cosine similarity between gradient embeddings (their §3). This method
+    computes no set function: it applies per-item inverse-frequency class
+    weights to the uncertainty score, an imbalance heuristic that is fast but
+    has no guarantee:
         w_c = 1 / (count_c + 1)
         score(x) = Σ_c w_c · p_c(x) · uncertainty(x)
-    Useful when classes are heavily imbalanced (this use case). For the
-    true submodular variant, see `_similar_submodular_select` (requires
-    embeddings).
     Requires `label_probs_dict` and `class_counts`.
+
+similar_submodular
+    Greedy facility location over the pool (see `_similar_submodular_select`):
+    the standard active-learning case of Kothawade et al.'s framework (their
+    §3.1), not their rare-class criterion.
+    Requires `embeddings_dict` to be provided.
 """
 
 from __future__ import annotations
@@ -88,11 +96,14 @@ def _auto_budget_strategy(
     n_classes: int = 11,
     target_per_class: Optional[List[int]] = None,
 ) -> str:
-    """Phase-aware AL strategy selection (Hacohen et al. 2022).
+    """Phase-aware AL strategy selection, after Hacohen et al. (2022).
 
-    Three-phase model based on the insight that typical examples are best
-    for low budgets and atypical (uncertain) examples are best for high
-    budgets (phase transition, Hacohen 2022 Section 4.2).
+    Their finding: typical examples are best for low budgets and atypical
+    (uncertain) examples for high budgets, with a transition between the two
+    (their §2, Theorem 1, and §5, where they say that the transition depends on
+    the task and leave finding it for future work). The three phases below,
+    their thresholds and the BADGE and SIMILAR phases are this module's own
+    heuristic, not the paper's.
 
     Phases (thresholds scale with n_classes):
         1. Cold-start (n_labeled < 2 * n_classes): TypiClust
@@ -100,7 +111,8 @@ def _auto_budget_strategy(
         2. Exploration (n_labeled < 10 * n_classes): BADGE
            - Balance uncertainty (gradient magnitude) + diversity (spacing).
         3. Exploitation (n_labeled >= 10 * n_classes):
-           - If imbalanced (ratio > 3): SIMILAR (Kothawade 2021)
+           - If imbalanced (ratio > 3): 'similar' (class-weighted
+             uncertainty, named after SIMILAR, Kothawade et al. 2021)
            - Else: Stratified (uncertainty-focused per cluster)
 
     Family-adaptive thresholds (closes report limitation L7):
@@ -125,9 +137,13 @@ def _auto_budget_strategy(
         Recommended method string.
 
     References:
-        Hacohen et al. (2022) "Active Learning on a Budget" — arXiv:2202.02794.
-        Kothawade et al. (2021) "SIMILAR" — arXiv:2107.00717.
-        Ash et al. (2020) "BADGE" — arXiv:1906.03671.
+        Hacohen, Dekel & Weinshall (2022) "Active Learning on a Budget: Opposite
+            Strategies Suit High and Low Budgets", ICML — arXiv:2202.02794.
+        Kothawade, Beck, Killamsetty & Iyer (2021) "SIMILAR: Submodular
+            Information Measures Based Active Learning In Realistic Scenarios",
+            NeurIPS — arXiv:2107.00717.
+        Ash et al. (2020) "Deep Batch Active Learning by Diverse, Uncertain
+            Gradient Lower Bounds" (BADGE), ICLR — arXiv:1906.03671.
     """
     # Family-adaptive path: per-class thresholds.
     if target_per_class is not None and class_counts is not None:
@@ -261,11 +277,10 @@ def select_candidates(
         )
 
     elif method == "similar_submodular":
-        # Canonical SIMILAR: monotone-submodular facility location with the
-        # (1−1/e) greedy approximation guarantee (Kothawade et al. 2021,
-        # building on Nemhauser 1978). Closes report limitation L5 — the
-        # default "similar" method is a fast class-rarity heuristic without
-        # this guarantee.
+        # Greedy facility location over the pool: the standard active-learning
+        # case of Kothawade et al.'s (2021) framework, not their rare-class
+        # criterion; _similar_submodular_select states its guarantee. The
+        # default "similar" is a class-rarity heuristic with none.
         if embeddings_dict is None:
             raise ValueError("'similar_submodular' method requires embeddings_dict")
         return _similar_submodular_select(embeddings_dict, labeling_budget)
@@ -435,18 +450,20 @@ def _typiclust_select(
 ) -> List[str]:
     """TypiClust: select the most typical (densest) point per cluster.
 
-    Algorithm (Hacohen et al. 2022, ICML):
+    Algorithm (Hacohen et al. 2022, ICML, §3.2):
       1. Cluster the unlabeled pool into K = labeling_budget clusters
-         with k-means.
+         with k-means (the paper's first round, with no labelled point; it
+         uses |L| + B clusters afterwards).
       2. For each cluster, compute typicality via k-NN density:
          typical(x) = 1 / (1 + mean_{x' ∈ kNN(x)} ||x - x'||)
       3. Pick argmax typicality within each cluster.
 
-    Paper equation (Sec. 3.2): typicality uses the k-nearest-neighbour
-    density estimator restricted to the same cluster, NOT distance to
-    the centroid. Centroid-distance picks the point nearest the mean,
-    which is only a density proxy under spherical Gaussian clusters and
-    breaks down for elongated or multimodal clusters.
+    Typicality is the paper's eq. (4), §3.1, the inverse of the mean distance to
+    the K = 20 nearest neighbours; the 1 + in the denominator guards against a
+    zero distance and ranks the points the same way. It is a k-NN density, NOT
+    distance to the centroid. Centroid-distance picks the point nearest the mean,
+    which is only a density proxy under spherical Gaussian clusters and breaks
+    down for elongated or multimodal clusters.
 
     Args:
         embeddings_dict:  Dict {path: embedding (1-D np.ndarray)}.
@@ -480,8 +497,9 @@ def _typiclust_select(
         cluster_paths = [paths[i] for i in range(len(paths)) if mask[i]]
         cluster_X = X[mask]
 
-        # k-NN density within the cluster (Hacohen 2022 eq. 1)
-        # k_nn is the neighbourhood size — paper uses 20 or |cluster|/2.
+        # k-NN density within the cluster (Hacohen 2022, eq. (4))
+        # k_nn is the neighbourhood size: 20 in the paper (footnote 1), fewer in a
+        # cluster too small for it.
         n_in_cluster = len(cluster_X)
         k_nn = max(1, min(20, n_in_cluster - 1))
         if k_nn < 1:
@@ -586,7 +604,8 @@ def _similar_select(
     class_counts: Optional[Dict[int, int]],
     labeling_budget: int,
 ) -> List[str]:
-    """SIMILAR: Imbalance-aware uncertainty weighting (Kothawade et al. 2021).
+    """Inverse-frequency class weighting of the uncertainty (named after SIMILAR,
+    Kothawade et al. 2021, whose criterion it does not compute).
 
     Computes a class-reweighted uncertainty score that upweights predictions
     on rare classes, helping to fix class imbalance during active learning.
@@ -648,15 +667,27 @@ def _similar_submodular_select(
     embeddings_dict: Dict[str, np.ndarray],
     labeling_budget: int,
 ) -> List[str]:
-    """True submodular facility-location selection (Kothawade et al. 2021).
+    """Greedy facility-location selection over the pool.
 
-    Greedy submodular maximisation of the facility-location gain:
+    Greedy maximisation of the facility-location function
 
         f(A) = Σ_{v ∈ V} max_{a ∈ A} sim(v, a)
 
-    with cosine similarity as sim. Greedy achieves a (1 - 1/e)
-    approximation to the optimum thanks to the monotone-submodular
-    structure (Nemhauser 1978).
+    with cosine similarity as sim. Kothawade et al. (2021) obtain the plain
+    submodular function as the standard active-learning case of their
+    framework (their §3.1: the query set is the unlabeled pool and the
+    conditioning set is empty); for rare classes they maximise instead the
+    mutual information with a small held-out set of rare-class examples
+    (their §3.2), which this function does not do. Their similarity is the
+    cosine between gradient embeddings (their §3); here it is the cosine
+    between the embeddings passed in.
+
+    Greedy reaches (1 − 1/e) of the optimum of a monotone submodular function
+    that is zero on the empty set, under a cardinality constraint (Nemhauser,
+    Wolsey & Fisher 1978). Cosine similarities lie in [−1, 1]: each step below
+    is a greedy step for the similarities shifted to 1 + sim ≥ 0, for which
+    the bound holds; for f itself it gives f(A) ≥ (1 − 1/e) max f − N/e, with
+    N = |V|.
 
     Args:
         embeddings_dict:  Dict {path: embedding (1-D np.ndarray)}. The pool V.

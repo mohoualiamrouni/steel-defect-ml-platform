@@ -27,13 +27,19 @@ Folder structure created:
     data/sample_images/<class_name>/image_XXXX.png   (classification)
     data/sample_images/metadata.csv
 
-Augmentation (Jin & Chen 2022):
-    apply_mixup()               — pixel-level MixUp
-    copy_paste_defect()         — feathered defect compositing
+Augmentation:
+    apply_mixup()               — pixel-level MixUp (Zhang et al. 2018)
+    copy_paste_defect()         — feathered defect compositing (after Ghiasi et al. 2021)
     generate_augmented_dataset()— batch augmentation with metadata
 
-Semi-supervised split (Jin & Chen 2022):
+Semi-supervised split:
     semi_supervised_split()     — retain n_labeled_per_class labels
+
+Jin & Chen (2022, arXiv:2203.05733) survey surface defect detection with few labelled
+images. Among the approaches they review are data augmentation (their §3.1, mostly by
+synthesising defects) and semi-supervised learning (§3.4). These docstrings used to credit
+MixUp and copy-paste to their §3.1 and §3.2: neither appears in the survey, whose §3.2 is on
+transfer learning.
 
 Usage, from the repository root. The P1 pipeline reads
 steeldefect_active_learning/data/sample_images, while the default --output_dir,
@@ -1128,7 +1134,7 @@ if __name__ == "__main__":
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Augmentation functions  (Jin & Chen 2022)
+# Augmentation functions  (MixUp, Zhang et al. 2018; copy-paste, after Ghiasi et al. 2021)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def apply_mixup(
@@ -1137,16 +1143,15 @@ def apply_mixup(
     alpha: float = 0.4,
     rng: Optional[np.random.Generator] = None,
 ) -> Tuple[np.ndarray, float]:
-    """MixUp augmentation at the pixel level (Jin & Chen 2022).
+    """MixUp augmentation at the pixel level (Zhang et al. 2018).
 
     Generates a convex combination of two images:
         x̃ = λ · img1 + (1 − λ) · img2,    λ ~ Beta(α, α)
 
-    For steel surface defect detection, MixUp creates intermediate
-    defect severity levels and improves model calibration.
+    MixUp mixes the two labels with the same λ; generate_augmented_dataset pairs two
+    images of one class, so the label stays that class.
 
     Reference:
-        Jin & Chen (2022) Section 3.1 — MixUp for steel surface augmentation.
         Zhang et al. (2018) "mixup: Beyond Empirical Risk Minimization" (ICLR).
 
     Args:
@@ -1171,14 +1176,15 @@ def copy_paste_defect(
     defect_mask:  np.ndarray,
     feather_sigma: float = 2.0,
 ) -> np.ndarray:
-    """Copy-paste defect augmentation (Jin & Chen 2022).
+    """Copy-paste defect augmentation (after Ghiasi et al. 2021).
 
     Composites a defect region from `defect_img` onto a `clean_img`
-    background using Gaussian edge feathering to prevent hard boundaries.
+    background; the Gaussian feathering of the mask's edge, against hard
+    boundaries, is this module's choice.
 
     Reference:
-        Jin & Chen (2022) Section 3.2 — copy-paste for defect augmentation.
-        Ghiasi et al. (2021) "Simple Copy-Paste" (CVPR).
+        Ghiasi et al. (2021) "Simple Copy-Paste is a Strong Data Augmentation Method for
+        Instance Segmentation" (CVPR).
 
     Args:
         clean_img:      float32 [0,1] — background.
@@ -1209,7 +1215,7 @@ def generate_augmented_dataset(
     mixup_alpha: float = 0.4,
     seed: int = 42,
 ) -> pd.DataFrame:
-    """Generate augmented images using MixUp and copy-paste (Jin & Chen 2022).
+    """Generate augmented images using MixUp and copy-paste (see the two functions above).
 
     For each defect class:
     - MixUp: randomly pairs two images from the same class and creates λ-blends.
@@ -1313,7 +1319,7 @@ def semi_supervised_split(
     n_labeled_per_class: int = 5,
     seed: int = 42,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Semi-supervised split retaining only n_labeled_per_class per class (Jin & Chen 2022).
+    """Semi-supervised split retaining only n_labeled_per_class labels per class.
 
     Args:
         metadata_df:          DataFrame with 'class_name', 'split', 'path'.

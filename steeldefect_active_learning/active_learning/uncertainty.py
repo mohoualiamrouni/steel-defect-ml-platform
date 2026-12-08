@@ -770,9 +770,10 @@ def compute_batchbald_scores(
     individual_bald = total_entropy - expected_entropy  # (N,)
 
     # Step 3: Greedy selection maximizing joint MI
-    # For computational tractability, use the scoring approximation from
-    # Kirsch et al. 2019 Section 3.2: track the conditional entropy
-    # contribution of each new candidate given already-selected samples.
+    # For computational tractability, a greedy selection in the spirit of
+    # Kirsch et al. 2019 (§3.2, the greedy algorithm; §3.3, the joint
+    # entropies): track the conditional entropy contribution of each new
+    # candidate given already-selected samples.
     selected_indices: List[int] = []
     remaining = set(range(N))
 

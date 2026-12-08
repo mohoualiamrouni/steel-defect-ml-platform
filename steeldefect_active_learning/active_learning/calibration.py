@@ -14,7 +14,10 @@ Temperature Scaling
     p̂(y|x) = softmax(f(x) / T*)
     T* = argmin_T NLL(softmax(logits / T), labels_val)
 
-    Solved via scipy L-BFGS-B (convex in T, fast).
+    Solved by scipy's bounded scalar search (Brent's method) on T ∈ [0.05, 20].
+    The NLL is convex in 1/T but not in T (for a model better than chance it is
+    concave at large T), so it has a single minimum in T, which the bounded
+    search finds.
 
 ECE — Expected Calibration Error (15 equal-width confidence bins)
 -------------------------------------------------------------------
@@ -31,10 +34,14 @@ Reliability Diagram
 
 References
 ----------
-- Guo et al. 2017: "On Calibration of Modern Neural Networks"
+- Guo et al. 2017: "On Calibration of Modern Neural Networks", ICML.
   https://arxiv.org/abs/1706.04599
-- Ovadia et al. 2019: "Can you trust your model's uncertainty under dataset
-  shift?" — calibration degrades with covariate shift; monitor ECE on OOD data.
+- Ovadia et al. 2019: "Can You Trust Your Model's Uncertainty? Evaluating
+  Predictive Uncertainty Under Dataset Shift", NeurIPS. Their §5: the quality
+  of uncertainty degrades as the dataset shift grows, whatever the method;
+  temperature scaling fitted on i.i.d. validation data is well calibrated on
+  the i.i.d. test set and under small shifts, and is outperformed by methods
+  that take epistemic uncertainty into account as the shift grows.
 """
 
 from __future__ import annotations
@@ -277,7 +284,7 @@ class TemperatureScaler:
         Args:
             logits: Raw model logits, shape (N, C).  Do NOT pass softmax output.
             labels: True class indices, shape (N,).
-            T_init: Initial temperature guess (default 1.0).
+            T_init: Not used: the bounded search takes no starting point.
             bounds: (T_min, T_max) to constrain search.
 
         Returns:
@@ -407,11 +414,15 @@ class OnlineCalibrationTracker:
 
     After each AL cycle, the labeled set grows. This tracker re-fits the
     Temperature Scaler on the *cumulative* labeled set, records ECE/MCE,
-    and flags drift when the latest ECE more than doubles the previous
-    cycle's ECE — Ovadia et al. (2019) showed that exactly this pattern is
-    the canonical signature of dataset shift.
+    and flags drift when the latest ECE is more than ``drift_factor``
+    (default 2) times the previous cycle's ECE.
 
-    Closes report limitation L3: distribution shift was previously untested.
+    Ovadia et al. (2019) show that calibration degrades as the test data
+    move away from the training distribution. The threshold, and reading an
+    ECE jump as a shift, are this module's heuristic, not theirs. A flag says
+    that the calibration measured on the labeled set got worse, not why: on a
+    small labeled set the ECE estimate is noisy enough to double between two
+    cycles without any shift.
 
     Usage
     -----
@@ -501,7 +512,7 @@ class OnlineCalibrationTracker:
 
 
 # ---------------------------------------------------------------------------
-# Calibration under shift (Ovadia et al. 2019)
+# Calibration by entropy quartile (no shift is measured: see the docstring)
 # ---------------------------------------------------------------------------
 
 def calibration_under_shift_report(

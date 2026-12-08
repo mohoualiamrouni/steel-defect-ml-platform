@@ -49,8 +49,11 @@ class ModelConfig:
 @dataclass
 class ActiveLearningConfig:
     uncertainty_method: str = "entropy"    # entropy | margin | least_confidence | bald
-                                           # | mc_entropy | badge | ddu | ensemble
-                                           # | cam_contradiction (Guélorget 2022)
+                                           # | mc_entropy. badge, ddu, ensemble and
+                                           # cam_contradiction (after Guélorget 2022)
+                                           # have their own functions, which the
+                                           # pipeline does not call: it stops with a
+                                           # ValueError on any of them.
     feature_layer: str = "avgpool"
     clustering_method: str = "kmeans"      # kmeans | hdbscan
     n_clusters: int = 10
