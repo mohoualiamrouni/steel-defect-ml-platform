@@ -40,9 +40,11 @@ Stopping criterion:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Sequence
 
 import numpy as np
 import torch
@@ -146,19 +148,24 @@ class PipelineActiveLearner:
         dataloader: DataLoader,
         budget: int,
         device: str = "cpu",
+        exclude: Iterable[str] = (),
     ) -> List[str]:
         """Select top-`budget` images for labeling using the current β.
 
         Combined score (Algorithm 1 line 9):
             combined(x) = Σ_d β^(d) * uncertainty^(d)(x)
-        Images with the highest weighted uncertainty are selected.
+        Images with the highest weighted uncertainty are selected, among those not in
+        ``exclude`` (the images picked in earlier cycles, labelled since).
 
         Returns:
             Ordered list of image paths (most informative first).
         """
+        skip = set(exclude)
         stage_scores = self.compute_stage_scores(dataloader, device)
         combined = {path: float(self.beta @ scores)
-                    for path, scores in stage_scores.items()}
+                    for path, scores in stage_scores.items() if path not in skip}
+        if not combined:
+            return []
 
         # Log combined score distribution for this selection, and how many cycles
         # (step() calls) came before it: that says which β it used.
@@ -180,15 +187,20 @@ class PipelineActiveLearner:
         self,
         dataloader: DataLoader,
         device: str = "cpu",
+        exclude: Iterable[str] = (),
     ) -> np.ndarray:
         """Update β after one labeling cycle (Algorithm 1 lines 12-20).
 
-        Call AFTER retraining models on newly labeled data.
+        Call AFTER retraining models on newly labeled data. The certainty U is averaged
+        over the unlabeled images: those of ``dataloader`` not in ``exclude``.
 
         Returns:
             Updated β array of shape (D,).
         """
-        stage_scores = self.compute_stage_scores(dataloader, device)
+        skip = set(exclude)
+        stage_scores = {path: scores for path, scores in
+                        self.compute_stage_scores(dataloader, device).items()
+                        if path not in skip}
 
         # Average CERTAINTY per stage: U^(d)_t = mean(1 - uncertainty)
         U_t = np.zeros(self.D, dtype=np.float64)
@@ -254,6 +266,42 @@ class PipelineActiveLearner:
         updated one time fewer.
         """
         return len(self.U_history)
+
+    # ----------------------------------------------------------------
+    # State between runs (one labeling cycle per run: see run_cycle)
+    # ----------------------------------------------------------------
+
+    def state_dict(self) -> Dict:
+        """β, the last certainty U, the history and the convergence streak, as JSON
+        values: what a later run needs to go on from this cycle."""
+        return {
+            "n_stages": self.D,
+            "beta": self.beta.tolist(),
+            "prev_U": None if self._prev_U is None else self._prev_U.tolist(),
+            "beta_history": [b.tolist() for b in self.beta_history],
+            "U_history": [u.tolist() for u in self.U_history],
+            "delta_history": [d.tolist() for d in self.delta_history],
+            "score_history": list(self.score_history),
+            "converged_streak": int(self._converged_streak),
+        }
+
+    def load_state_dict(self, state: Dict) -> None:
+        """Go on from a state saved by :meth:`state_dict`, for as many stages."""
+        if int(state["n_stages"]) != self.D:
+            raise ValueError(f"the saved state has {state['n_stages']} stages, "
+                             f"the learner {self.D}")
+
+        def arrays(rows):
+            return [np.asarray(r, dtype=np.float64) for r in rows]
+
+        self.beta = np.asarray(state["beta"], dtype=np.float64)
+        self._prev_U = (None if state["prev_U"] is None
+                        else np.asarray(state["prev_U"], dtype=np.float64))
+        self.beta_history = arrays(state["beta_history"])
+        self.U_history = arrays(state["U_history"])
+        self.delta_history = arrays(state["delta_history"])
+        self.score_history = list(state["score_history"])
+        self._converged_streak = int(state["converged_streak"])
 
     # ----------------------------------------------------------------
     # Export / serialization
@@ -658,6 +706,93 @@ class PipelineActiveLearner:
 
         print(f"[pipeline_al] Report saved: {os.path.abspath(output_path)}")
         return os.path.abspath(output_path)
+
+
+# ---------------------------------------------------------------------------
+# One labeling cycle per run
+# ---------------------------------------------------------------------------
+
+#: The version of the state file that run_cycle reads and writes.
+STATE_VERSION = 1
+
+
+def checkpoint_fingerprint(path: Optional[str]) -> Optional[str]:
+    """A digest of a stage's checkpoint file, or None for a stage without one (random
+    weights: nothing retrains them between runs)."""
+    if not path:
+        return None
+    digest = hashlib.blake2b(digest_size=16)
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run_cycle(
+    learner: PipelineActiveLearner,
+    dataloader: DataLoader,
+    budget: int,
+    state_path: str,
+    fingerprints: Sequence[Optional[str]],
+    device: str = "cpu",
+) -> Dict:
+    """Run one labeling cycle of Algorithm 1, for a process that runs once per cycle.
+
+    Algorithm 1 moves β with the change of each stage's certainty after the stages were
+    retrained on the labels of the previous cycle's picks. A run therefore:
+
+    1. reads the state the previous run saved in ``state_path``: β, the last certainty
+       U, the history, the images picked so far and the stages' checkpoint fingerprints
+       (see :func:`checkpoint_fingerprint`);
+    2. measures the certainty on the images not picked yet and moves β, only when the
+       checkpoints differ from the recorded ones (the stages were retrained). On the
+       first run, it records the baseline U. When a stage has no checkpoint, or the
+       checkpoints are unchanged, β stays as it is and the result says why: the
+       certainty of models that did not learn anything would not move;
+    3. picks the ``budget`` most informative images not picked before, with that β;
+    4. saves the state.
+
+    Returns ``{"cycle", "picks", "measured", "beta_updated", "reason"}``.
+    """
+    state_file = Path(state_path)
+    previous = None
+    if state_file.is_file():
+        previous = json.loads(state_file.read_text(encoding="utf-8"))
+        if previous.get("version") != STATE_VERSION:
+            raise ValueError(f"{state_file}: state version {previous.get('version')!r}, "
+                             f"expected {STATE_VERSION}")
+        learner.load_state_dict(previous["learner"])
+    picked = list(previous["picked"]) if previous else []
+    fingerprints = list(fingerprints)
+    if len(fingerprints) != learner.D:
+        raise ValueError(f"{len(fingerprints)} fingerprints for {learner.D} stages")
+
+    had_baseline = learner._prev_U is not None
+    if previous is None:
+        measured, reason = True, "first cycle: the stages' certainty is the baseline"
+    elif any(f is None for f in fingerprints):
+        measured, reason = False, ("a stage has no checkpoint (random weights), so a "
+                                   "retraining cannot be told apart: beta stays as it is")
+    elif fingerprints == previous["fingerprints"]:
+        measured, reason = False, ("the stage checkpoints are those of the previous cycle: "
+                                   "retrain the stages on the labels of its picks, then run "
+                                   "again; beta stays as it is")
+    else:
+        measured, reason = True, "the stages were retrained since the previous cycle"
+    if measured:
+        learner.step(dataloader, device=device, exclude=picked)
+
+    picks = learner.select_candidates(dataloader, budget=budget, device=device,
+                                      exclude=picked)
+    cycle = (previous["cycle"] if previous else 0) + 1
+    state = {"version": STATE_VERSION, "cycle": cycle, "fingerprints": fingerprints,
+             "picked": picked + picks, "learner": learner.state_dict()}
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    partial = state_file.with_name(state_file.name + ".partial")
+    partial.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    os.replace(partial, state_file)          # a crash cannot leave half a state
+    return {"cycle": cycle, "picks": picks, "measured": measured,
+            "beta_updated": measured and had_baseline, "reason": reason}
 
 
 # ---------------------------------------------------------------------------

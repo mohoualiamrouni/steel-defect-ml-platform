@@ -21,16 +21,64 @@ def synthetic_pool(rng):
     return paths, embeddings, uncertainty, clusters, label_probs
 
 
+def _former_stratified(unc, clusters, budget):
+    """The stratified selection before the shortfall was shared again (for comparison)."""
+    import pandas as pd
+
+    df = pd.DataFrame({"path": list(unc), "uncertainty": list(unc.values()),
+                       "cluster": [clusters[p] for p in unc]})
+    df = df.sort_values("uncertainty", ascending=False)
+    ids = sorted(df["cluster"].unique())
+    base, remainder = divmod(budget, len(ids))
+    top = (df.groupby("cluster")["uncertainty"].mean().sort_values(ascending=False)
+           .index[:remainder].tolist())
+    out = []
+    for c in ids:
+        out.extend(df[df["cluster"] == c].head(base + (c in top))["path"].tolist())
+    return out
+
+
 class TestStratifiedSelect:
     def test_respects_budget(self, synthetic_pool):
         _, _, unc, clusters, _ = synthetic_pool
         out = select_candidates(unc, clusters, labeling_budget=20, method="stratified")
-        assert len(out) <= 20
+        assert len(out) == 20
 
     def test_no_duplicates(self, synthetic_pool):
         _, _, unc, clusters, _ = synthetic_pool
         out = select_candidates(unc, clusters, labeling_budget=20, method="stratified")
         assert len(set(out)) == len(out)
+
+    def test_a_small_cluster_hands_its_shortfall_on(self):
+        # A cluster of 1 image and one of 10, a budget of 6: the singleton gives its one
+        # image and the other cluster the 5 most uncertain of its own. It returned 4.
+        unc = {"lone": 0.2, **{f"b{i}": i / 10 for i in range(10)}}
+        clusters = {"lone": 0, **{f"b{i}": 1 for i in range(10)}}
+        out = select_candidates(unc, clusters, labeling_budget=6, method="stratified")
+        assert out == ["lone", "b9", "b8", "b7", "b6", "b5"]
+
+    def test_the_shortfall_goes_first_to_the_most_uncertain_clusters(self):
+        # Budget 9 over clusters of 1, 10 and 10: 3 each, then the singleton's 2 are shared
+        # again, one each to the two others.
+        unc = {"lone": 0.5, **{f"a{i}": 0.1 + i / 100 for i in range(10)},
+               **{f"b{i}": 0.6 + i / 100 for i in range(10)}}
+        clusters = {"lone": 0, **{f"a{i}": 1 for i in range(10)},
+                    **{f"b{i}": 2 for i in range(10)}}
+        out = select_candidates(unc, clusters, labeling_budget=9, method="stratified")
+        assert len(out) == 9 and "lone" in out
+        assert sum(p.startswith("a") for p in out) == 4 and sum(p.startswith("b") for p in out) == 4
+
+    def test_a_budget_above_the_pool_returns_every_image(self):
+        unc = {f"x{i}": i / 5 for i in range(5)}
+        out = select_candidates(unc, {p: i % 2 for i, p in enumerate(unc)},
+                                labeling_budget=50, method="stratified")
+        assert sorted(out) == sorted(unc)
+
+    def test_the_selection_is_unchanged_when_no_cluster_falls_short(self, synthetic_pool):
+        _, _, unc, clusters, _ = synthetic_pool
+        for budget in (7, 20, 33):
+            assert select_candidates(unc, clusters, labeling_budget=budget,
+                                     method="stratified") == _former_stratified(unc, clusters, budget)
 
 
 class TestSubmodularSimilar:

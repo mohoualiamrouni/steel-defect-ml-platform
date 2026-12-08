@@ -13,9 +13,10 @@ Advanced selection strategies (do not cluster — directly select a budget):
     coreset     — Greedy k-center (Sener & Savarese, ICLR 2018)
                   Minimizes the covering radius δ(S) = max_{x∉S} min_{s∈S} d(x,s).
                   Selects the most geometrically diverse subset.
-    sensitivity — Clustering-based sensitivity sampling (Axiotis et al., 2024)
+    sensitivity — Clustering-based sensitivity sampling (after Axiotis et al., 2024)
                   s(x_i) = d(x_i, μ_{C(i)})² / Φ_k + 1 / |C(i)|
-                  Provably preserves the average loss up to (1±ε) factor.
+                  Draws without replacement and returns no weights, so the (1±ε)
+                  guarantee of weighted sampling with replacement does not apply.
 
 References:
     Sener & Savarese (2018) "Active Learning for CNNs: A Core-Set Approach" ICLR.
@@ -134,7 +135,7 @@ def greedy_k_center(
 
 
 # ---------------------------------------------------------------------------
-# Sensitivity Sampling  (Axiotis et al. 2024 Theorem 1)
+# Sensitivity Sampling  (after Axiotis et al. 2024)
 # ---------------------------------------------------------------------------
 
 def sensitivity_sample(
@@ -143,7 +144,7 @@ def sensitivity_sample(
     budget: int,
     random_state: int = 42,
 ) -> List[str]:
-    """Clustering-based sensitivity sampling.
+    """Clustering-based sensitivity sampling (after Axiotis et al. 2024).
 
     Computes per-point sensitivity scores:
         s(x_i) = d(x_i, μ_{C(i)})² / Φ_k  +  1 / |C(i)|
@@ -152,9 +153,15 @@ def sensitivity_sample(
         Φ_k      = total k-means cost = Σ_i d(x_i, μ_{C(i)})²
         |C(i)|   = size of x_i's cluster
 
-    Samples `budget` points proportional to s(x_i) without replacement.
-    This provably preserves the average loss of the full dataset up to a
-    multiplicative (1±ε) factor (Axiotis et al. 2024 Theorem 1).
+    Draws `budget` distinct points, one after the other, each with probability
+    proportional to s(x_i) among those not yet drawn (numpy's weighted choice without
+    replacement), and returns them without weights: a subset to label, biased towards
+    points far from their centroid and points of small clusters.
+
+    It does not carry the guarantee of sensitivity sampling, which this docstring used
+    to claim: the (1±ε) approximation of the average loss holds for a sample drawn with
+    replacement, i.i.d. with probabilities p_i ∝ s(x_i), and weighted by 1 / (m p_i),
+    neither of which this function does.
 
     Args:
         embeddings:   {path: embedding} for all candidates.

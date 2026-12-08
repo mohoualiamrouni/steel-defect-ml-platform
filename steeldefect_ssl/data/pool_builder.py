@@ -36,6 +36,7 @@ from steeldefect_active_learning.data.generate_sample_data import (  # noqa: E40
     STEELDEFECT_CLASS_PRIOR,
     CLASS_NAMES,
     GENERATORS,
+    check_image_size,
     class_counts_from_prior,
 )
 
@@ -104,6 +105,7 @@ def build_pools(cfg) -> Dict[str, pd.DataFrame]:
     used to be reused whenever its known and novel class sets matched: a run asking
     for 4,500 unlabeled crops after a default run got the default run's 1,506.
     """
+    check_image_size(cfg.image_size)        # before anything is drawn or written
     out = Path(cfg.image_dir)
     meta = {p: out / f"{p}_metadata.csv" for p in POOLS}
     manifest = out / PARAMS_FILE

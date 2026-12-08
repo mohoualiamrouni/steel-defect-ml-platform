@@ -12,12 +12,27 @@ from steeldefect_ssl.data.pool_builder import PARAMS_FILE, build_pools, load_rea
 
 
 def _small(image_dir, **overrides) -> DataConfig:
-    # 48 px: the P1 generators need images of 40 px at least.
+    # 48 px: the P1 generators need images of 42 px at least (MIN_IMAGE_SIZE).
     kwargs = dict(image_dir=str(image_dir), image_size=48, n_total_unlabeled=40,
                   n_labeled_per_class=5, n_eval_per_class=2, stream_n=20,
                   novel_frac_in_stream=0.25, seed=0)
     kwargs.update(overrides)
     return DataConfig(**kwargs)
+
+
+def test_a_size_the_generators_cannot_draw_is_refused_before_anything_is_written(tmp_path):
+    # At 32 px the pool builder crashed partway, on a seed-dependent roll mark.
+    with pytest.raises(ValueError, match="below 42 px"):
+        build_pools(_small(tmp_path / "pools", image_size=32))
+    assert not (tmp_path / "pools").exists()
+
+
+def test_the_config_refuses_it_for_synthetic_data_only():
+    from steeldefect_ssl.config import _validate, from_dict
+
+    with pytest.raises(ValueError, match=">= 42 with synthetic data"):
+        _validate(from_dict({"data": {"image_size": 32}}))
+    _validate(from_dict({"data": {"image_size": 32, "source": "real"}}))   # no generator
 
 
 @pytest.fixture
