@@ -286,11 +286,10 @@ def select_candidates(
         return _similar_submodular_select(embeddings_dict, labeling_budget)
 
     elif method == "batchbald":
-        # BatchBALD requires pre-computed selection from compute_batchbald_scores()
-        # which returns ordered paths. Here we just return top-budget by uncertainty
-        # as a fallback — the real BatchBALD selection happens in main_pipeline.py
-        # when it calls compute_batchbald_scores() (heuristic) or
-        # compute_batchbald_canonical() (Kirsch 2019) directly.
+        # Not BatchBALD: the top of the uncertainty scores. Nothing in the package
+        # runs a BatchBALD selection: compute_batchbald_scores (uncertainty) is a
+        # BALD + KL heuristic, and compute_batchbald_canonical (uncertainty_batch)
+        # selects as top-K BALD does; see their docstrings.
         sorted_paths = sorted(uncertainty_scores.keys(),
                               key=lambda p: uncertainty_scores[p], reverse=True)
         return sorted_paths[:labeling_budget]

@@ -1,25 +1,24 @@
 """Batch-aware Bayesian active-learning acquisition functions.
 
-This module contains two batch-acquisition strategies that complement the
-per-item BALD score in :mod:`uncertainty`.  Both are exposed via the
-strategy dispatcher in :mod:`candidate_selector` and are *opt-in only* —
-the existing 7-strategy pipeline is unchanged unless the caller asks for
-``method='powerbald'`` or ``method='batchbald'``.
+This module contains two batch-acquisition functions that complement the
+per-item BALD score in :mod:`uncertainty`. Only PowerBALD is reachable from
+the strategy dispatcher in :mod:`candidate_selector` (``method='powerbald'``,
+on precomputed scores); its ``method='batchbald'`` returns the top of the
+uncertainty scores, and nothing in the package calls
+:func:`compute_batchbald_canonical`.
 
 Strategies
 ----------
 * :func:`compute_powerbald_scores` — Kirsch et al. 2021 (arXiv:2106.12059).
   Cheap stochastic batch acquisition: sample without replacement from
   ``softmax(BALD / temperature)``.  $\\mathcal{O}(B)$ per step.
-* :func:`compute_batchbald_canonical` — Kirsch et al. 2019 (arXiv:1906.08158).
-  Canonical greedy joint mutual information using a sampling-based
-  estimator of the joint entropy.  Closer to the Kirsch reference
-  implementation than the existing KL-diversity heuristic in
-  :func:`uncertainty.compute_batchbald_scores`.
+* :func:`compute_batchbald_canonical` — named after BatchBALD, Kirsch et al.
+  2019 (arXiv:1906.08158), but its joint entropy treats the images as
+  independent, so it selects as top-K BALD does: see its docstring.
 
-Both functions consume the same MC-probability tensor produced by the
-existing :func:`uncertainty._mc_passes` helper, so only one set of MC
-forward passes is needed per pool (no double work versus plain BALD).
+Each function runs its own MC passes through :func:`_mc_probability_tensor`,
+which returns the (N, T, C) probabilities; neither reuses the passes of
+:func:`uncertainty.compute_uncertainty`.
 """
 from __future__ import annotations
 
@@ -233,29 +232,33 @@ def compute_batchbald_canonical(
     device: str = "cpu",
     random_state: int = 42,
 ) -> List[str]:
-    """Canonical BatchBALD (Kirsch et al. 2019) via sampling joint entropy.
+    """Greedy BALD with a sampled entropy estimate: NOT BatchBALD, despite the name.
 
-    Approach
-    --------
-    The acquisition score is the joint mutual information
-    :math:`I(\\{y_b\\}_{b\\in B}; \\omega \\mid D)`.  Direct enumeration of
-    the joint over :math:`C^{|B|}` configurations is intractable for
-    realistic ``C`` and ``|B|``.  Following Kirsch et al. §3.2, we
-    estimate the joint entropy by **sampling** :math:`K` joint
-    configurations from the MC mixture and computing the mean log
-    likelihood.
-
-    Greedy step :math:`b` adds the candidate ``x*`` that maximises::
+    What BatchBALD computes
+    -----------------------
+    BatchBALD (Kirsch et al. 2019) scores a batch by the joint mutual
+    information :math:`I(\\{y_b\\}_{b\\in B}; \\omega \\mid D)`. Greedy step
+    :math:`b` adds the candidate ``x*`` that maximises::
 
         Δa_b(x) = H(y_x, y_A) - H(y_A) - E_ω[H(y_x | ω)]
 
-    where ``A = A_{b-1}`` is the already-selected batch and the joint
-    entropies are estimated from sampled MC mixture configurations.
+    where ``A = A_{b-1}`` is the already-selected batch (their §3.2). The joint
+    predictive p(y_A, y_x) = E_ω[p(y_x | ω) Π_{a∈A} p(y_a | ω)] does not factorise
+    over the images: two images on which the posterior samples disagree in the
+    same way share information, and the second one adds little.
 
-    This is significantly more faithful to canonical BatchBALD than the
-    BALD + KL-diversity heuristic in :func:`uncertainty.compute_batchbald_scores`.
-    The latter is preserved for backward compatibility but new callers
-    should use this function.
+    What this function computes
+    ---------------------------
+    It samples joint label configurations, but scores them with
+    log p(y_A) + log p(y_x), the product of the marginal predictives. That drops
+    the dependence through ω: H(y_x, y_A) - H(y_A) becomes an estimate of
+    H(y_x), each increment estimates the candidate's own BALD, and the
+    selection is top-K BALD up to sampling noise. In a pool where the image of
+    highest BALD has an exact copy, it takes both; BatchBALD, computed exactly,
+    takes another informative image second. The MC passes would not support
+    the joint anyway: each image draws its own dropout masks, so pass t of two
+    images is not one shared posterior sample ω. Nothing in the package calls
+    this function.
 
     Parameters
     ----------
