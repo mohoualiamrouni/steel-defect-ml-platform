@@ -500,7 +500,7 @@ def _typiclust_select(
         # k_nn is the neighbourhood size: 20 in the paper (footnote 1), fewer in a
         # cluster too small for it.
         n_in_cluster = len(cluster_X)
-        k_nn = max(1, min(20, n_in_cluster - 1))
+        k_nn = min(20, n_in_cluster - 1)
         if k_nn < 1:
             # Singleton cluster: typicality is meaningless, pick the sole point
             selected.append(cluster_paths[0])

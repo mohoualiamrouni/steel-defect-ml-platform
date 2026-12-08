@@ -104,6 +104,21 @@ class TestSubmodularSimilar:
             )
 
 
+class TestTypiClust:
+    def test_a_cluster_of_one_image_gives_that_image(self, rng):
+        # Two tight blobs and one far outlier: k-means with 3 clusters isolates the
+        # outlier, and asking 2 neighbours of a one-image cluster used to raise.
+        X = np.vstack([rng.normal(0.0, 0.1, size=(20, 4)),
+                       rng.normal(0.0, 0.1, size=(20, 4)) + 5.0,
+                       [[50.0, 50.0, 50.0, 50.0]]])
+        embeddings = {f"p{i}": x for i, x in enumerate(X)}
+        out = select_candidates({p: 0.0 for p in embeddings}, {}, labeling_budget=3,
+                                method="typiclust", embeddings_dict=embeddings)
+        assert len(set(out)) == 3
+        assert "p40" in out
+        assert sum(int(p[1:]) < 20 for p in out) == 1
+
+
 class TestAutoBudgetStrategy:
     def test_phase_1_cold_start(self):
         method = _auto_budget_strategy(budget=10, n_labeled=5, n_classes=11)
