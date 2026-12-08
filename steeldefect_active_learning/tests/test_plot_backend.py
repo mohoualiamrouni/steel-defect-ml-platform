@@ -31,7 +31,9 @@ def test_the_command_line_draws_with_agg_and_the_python_api_leaves_the_backend(m
     chosen, runs = [], []
     monkeypatch.setattr(matplotlib, "use", lambda name, *a, **k: chosen.append(name))
     monkeypatch.setattr(main_pipeline, "load_config", lambda path: f"config from {path}")
-    monkeypatch.setattr(main_pipeline, "run_pipeline", lambda cfg: runs.append((list(chosen), cfg)))
+    # run_pipeline returns a summary, whose failed_steps main() checks.
+    monkeypatch.setattr(main_pipeline, "run_pipeline",
+                        lambda cfg: runs.append((list(chosen), cfg)) or {"failed_steps": []})
     main_pipeline.main(["--config", "c.yaml"])
     assert runs == [(["Agg"], "config from c.yaml")]
 

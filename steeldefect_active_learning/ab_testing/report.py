@@ -64,10 +64,12 @@ from steeldefect_active_learning.ab_testing.paired import (
 )
 from steeldefect_active_learning.ab_testing.metrics import (
     aleatoric_epistemic_report,
+    binned_kl_divergence,
     calibration_by_entropy_quartile,
     confidence_delta_summary,
     derive_summary_columns,
     disagreement_rate,
+    kl_annotation,
     per_class_agreement,
     power_analysis,
     statistical_significance_test,
@@ -952,6 +954,11 @@ def _page_kde_violin(pdf, df, name_a, name_b):
     xy = np.vstack([conf_a, conf_b])
     try:
         kde = scipy_stats.gaussian_kde(xy, bw_method="silverman")
+    except (np.linalg.LinAlgError, ValueError) as exc:   # singular covariance, too few points
+        kde = None
+        ax.text(0.5, 0.02, f"density not drawn: {type(exc).__name__}", ha="center",
+                transform=ax.transAxes, fontsize=8, color=_GREY)
+    if kde is not None:
         # Zoom grid to data range + 5% padding to avoid KDE bleeding far outside data
         pad = 0.05
         xa_lo = max(0.0, float(conf_a.min()) - pad)
@@ -965,8 +972,6 @@ def _page_kde_violin(pdf, df, name_a, name_b):
         ZZ = kde(np.vstack([XX.ravel(), YY.ravel()])).reshape(grid_pts, grid_pts)
         ax.contourf(XX, YY, ZZ, levels=14, cmap="Blues", alpha=0.85)
         ax.contour(XX, YY, ZZ, levels=7, colors="steelblue", linewidths=0.5, alpha=0.4)
-    except Exception:
-        pass  # if KDE fails (e.g. singular), skip contour
 
     ax.scatter(conf_a[agree_mask], conf_b[agree_mask],
                s=6, alpha=0.3, color=_AGREE, label="Agree")
@@ -1078,30 +1083,13 @@ def _page_entropy_disagreement(pdf, df, name_a, name_b):
         ax.grid(axis="y", alpha=0.3)
 
         # KL divergence annotation
-        try:
-            all_ent = pd.concat([df["entropy_a"].dropna(), df["entropy_b"].dropna()])
-            kl_bin_edges = np.linspace(all_ent.min(), all_ent.max(), 51)
-            hist_a_, _ = np.histogram(df["entropy_a"].dropna(), bins=kl_bin_edges, density=True)
-            hist_b_, _ = np.histogram(df["entropy_b"].dropna(), bins=kl_bin_edges, density=True)
-            eps = 1e-10
-            ha_ = hist_a_ + eps; hb_ = hist_b_ + eps
-            ha_ = ha_ / ha_.sum(); hb_ = hb_ / hb_.sum()
-            kl_ab = float(np.sum(ha_ * np.log(ha_ / hb_)))
-            if not np.isfinite(kl_ab) or kl_ab > 50:
-                kl_text = r"D_KL(A||B) $\gg$ 0"
-                kl_interp = "Non-overlapping distributions"
-            elif kl_ab < 0.05:
-                kl_text = f"D_KL(A||B) = {kl_ab:.4f}"
-                kl_interp = "Similar"
-            else:
-                kl_text = f"D_KL(A||B) = {kl_ab:.4f}"
-                kl_interp = "Different profiles"
-            ax.text(0.97, 0.97, f"{kl_text}\n{kl_interp}",
-                    transform=ax.transAxes, va="top", ha="right", fontsize=8,
-                    bbox=dict(boxstyle="round,pad=0.3", facecolor="white",
-                              alpha=0.85, edgecolor=_GREY))
-        except Exception:
-            pass
+        kl_text, kl_interp = kl_annotation(
+            binned_kl_divergence(df["entropy_a"], df["entropy_b"]),
+            similar="Similar", different="Different profiles")
+        ax.text(0.97, 0.97, f"{kl_text}\n{kl_interp}",
+                transform=ax.transAxes, va="top", ha="right", fontsize=8,
+                bbox=dict(boxstyle="round,pad=0.3", facecolor="white",
+                          alpha=0.85, edgecolor=_GREY))
     else:
         ax.text(0.5, 0.5, "entropy_a / entropy_b\nnot in DataFrame",
                 ha="center", va="center", fontsize=11, color=_GREY,
