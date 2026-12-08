@@ -2,8 +2,9 @@
 
 In production the unlabeled crops come from the OBT (``crop_uri``); here they are
 the calibrated-synthetic pool (``source_version='synthetic-cal-v1'``). The
-heavy lifting is the CPU ``steeldefect_ssl`` code; Spark/MLflow are used only for I/O
-and registration (both best-effort so the script also runs locally).
+heavy lifting is the CPU ``steeldefect_ssl`` code; MLflow is used only to log the run
+and register the encoder, which happens on Databricks (a Spark session is given) or
+when ``register`` asks for it, so that the script also runs locally without it.
 
     python steeldefect_ssl/databricks/01_ssl_pretrain.py --run_id ssl-2026-06 --epochs 20
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import os
 import sys
+from typing import Optional
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _REPO not in sys.path:
@@ -21,7 +23,11 @@ _DEFAULT_CFG = os.path.join(_REPO, "steeldefect_ssl", "config", "pipeline_config
 
 
 def main(spark=None, run_id: str = "ssl-dev", epochs: int = 20,
-         config: str = _DEFAULT_CFG, **kw) -> dict:
+         config: str = _DEFAULT_CFG, register: Optional[bool] = None, **kw) -> dict:
+    """Train the encoder, save its checkpoint and, when ``register`` is true (by default:
+    when a Spark session is given), log the run and register the encoder as a new
+    version of ``steeldefect_ssl_encoder``. A registration that fails fails the task: it
+    was best-effort, printed as "skipped" in a task that ended as a success."""
     from steeldefect_ssl.config import load_config
     from steeldefect_ssl.data.pool_builder import build_pools
     from steeldefect_ssl.ssl.trainer import train_encoder
@@ -33,26 +39,27 @@ def main(spark=None, run_id: str = "ssl-dev", epochs: int = 20,
     bundle = train_encoder(cfg, pools["unlabeled"]["path"].tolist(),
                            device=cfg.runtime.device, log=print)
     bundle.save(cfg.ssl.checkpoint)
-    print(f"[ssl_pretrain] encoder -> {cfg.ssl.checkpoint} "
-          f"(final_loss={bundle.history.get('final_loss')})")
+    final_loss = bundle.history.get("final_loss")
+    print(f"[ssl_pretrain] encoder -> {cfg.ssl.checkpoint} (final_loss={final_loss})")
 
-    # best-effort MLflow registration of the torch encoder
-    try:
+    if register is None:
+        register = spark is not None
+    if register:
         import mlflow
         import mlflow.pytorch
+
         from steeldefect_platform.mlflow_registry import SSL_ENCODER
         with mlflow.start_run(run_name=f"ssl_pretrain_{run_id}"):
             mlflow.log_params({"method": cfg.ssl.method, "epochs": cfg.ssl.epochs,
                                "embed_dim": cfg.encoder.embed_dim, "run_id": run_id})
-            mlflow.log_metric("final_loss", float(bundle.history.get("final_loss") or 0.0))
+            if final_loss is not None:      # a loss nothing computed was logged as 0.0
+                mlflow.log_metric("final_loss", float(final_loss))
             mlflow.pytorch.log_model(bundle.build("cpu"), "model",
                                      registered_model_name=SSL_ENCODER)
         print(f"[ssl_pretrain] registered MLflow model '{SSL_ENCODER}'")
-    except Exception as exc:
-        print(f"[ssl_pretrain] MLflow registration skipped: {exc}")
 
-    return {"run_id": run_id, "checkpoint": cfg.ssl.checkpoint,
-            "final_loss": bundle.history.get("final_loss")}
+    return {"run_id": run_id, "checkpoint": cfg.ssl.checkpoint, "final_loss": final_loss,
+            "registered": bool(register)}
 
 
 if __name__ == "__main__":

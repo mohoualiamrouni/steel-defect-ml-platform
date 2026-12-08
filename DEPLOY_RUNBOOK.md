@@ -61,7 +61,9 @@ tables and writes structured synthetic data across several Delta operations
 `with_mlflow=True` it also trains two models on the training coils, logs the promotion
 gate's verdict on one defect per held-out coil, and registers both models as versions
 of a demo model of its own, `steeldefect_segmenter_seed_demo`. On 40 coils the gate keeps
-A: 12 held-out images are far below the size it plans for.
+A: 12 held-out images are far below the size it plans for. A failure before the verdict
+is logged raises; a registry that refuses the two versions afterwards keeps the verdict,
+and the seeder prints the refusal.
 
 **Easiest — run the bundle's seed job** (after step 5's deploy). It runs
 `seed_notebook.py`, a self-contained version of this seeder without the MLflow step:

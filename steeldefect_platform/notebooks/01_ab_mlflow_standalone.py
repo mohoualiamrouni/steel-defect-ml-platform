@@ -36,7 +36,7 @@ def _experiment_path(name: str) -> str:
     try:
         ctx = dbutils.notebook.entry_point.getDbutils().notebook().getContext()  # noqa: F821
         return f"/Users/{ctx.userName().get()}/{name}"
-    except Exception:
+    except Exception:  # noqa: BLE001 — no notebook context (no dbutils): a shared experiment
         return f"/Shared/{name}"
 
 

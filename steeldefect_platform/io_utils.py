@@ -11,7 +11,7 @@ No Spark import here — these run inside ``applyInPandas`` UDFs on the workers.
 from __future__ import annotations
 
 import io
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 import numpy as np
 
@@ -46,27 +46,28 @@ def stack_cnn_vectors(arrays: List[Optional[List[float]]]) -> np.ndarray:
     return out
 
 
-def decode_mask_uri(uri: str, loader=None) -> Optional[np.ndarray]:
-    """Decode a binary mask from an ADLS URI to a uint8 array.
+def decode_mask_uri(uri: str, loader: Callable[[str], Optional[bytes]]) -> np.ndarray:
+    """Decode the binary mask at ``uri`` to an array.
 
-    The actual byte fetch is delegated to ``loader(uri) -> bytes`` so this stays
+    The byte fetch is delegated to ``loader(uri) -> bytes`` so this stays
     storage-agnostic and unit-testable (in production ``loader`` wraps the ADLS
-    / dbutils client; locally it can read from disk).  Supports ``.npy`` and
-    common image formats (PNG/JPG) via Pillow when available.
+    client; locally it can read from disk). A ``.npy`` file is read without pickles,
+    any other file as an image with Pillow (a requirement), in grey levels.
+
+    Raises ``OSError`` when the loader finds no bytes (it may also raise one itself)
+    or Pillow cannot identify the image, and ``ValueError`` when a ``.npy`` file is
+    malformed. It used to return None without a loader, or without Pillow, as it did
+    for a missing mask: the caller could not tell the three apart.
     """
-    if loader is None:
-        return None
     raw = loader(uri)
     if raw is None:
-        return None
+        raise FileNotFoundError(f"no bytes for mask {uri}")
     if uri.endswith(".npy"):
         return np.load(io.BytesIO(raw), allow_pickle=False)
-    try:
-        from PIL import Image  # optional dependency
-    except Exception:
-        return None
-    img = Image.open(io.BytesIO(raw)).convert("L")
-    return np.asarray(img, dtype=np.uint8)
+    from PIL import Image
+
+    with Image.open(io.BytesIO(raw)) as img:
+        return np.asarray(img.convert("L"), dtype=np.uint8)
 
 
 def to_date_key(event_ts) -> str:

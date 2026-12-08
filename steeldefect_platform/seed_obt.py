@@ -246,7 +246,7 @@ def _gate_verdict(slice_df) -> Dict[str, Any]:
 
 
 def _seed_ab_mlflow(spark, rows: List[Dict[str, Any]], model_name: str = SEED_DEMO_MODEL) -> bool:
-    """Best effort: train A and B, let the promotion gate decide, log both to MLflow.
+    """Train A and B, let the promotion gate decide, log both to MLflow.
 
     A is trained on half the rows of the training coils, B on all of them. The decision is
     the gate's (:func:`_gate_verdict`), on one row per held-out coil: with the default 40
@@ -256,52 +256,53 @@ def _seed_ab_mlflow(spark, rows: List[Dict[str, Any]], model_name: str = SEED_DE
     requires one), as versions of ``model_name``, a demo model of the seeder's own.
     ``@champion`` is set to A, and only a ``promote_B`` moves it, through
     ``plan_promotion`` and ``apply_promotion``, the compare-and-set the job uses. Returns
-    whether the verdict was logged.
+    True: the verdict was logged.
+
+    The step runs when asked for (``with_mlflow``), and up to the logged verdict any
+    failure raises: a try printed it as "skipped", whatever failed, a bug of the gate
+    included. The registry writes come after the verdict and may still fail without
+    losing it, on a workspace whose registry refuses them: that failure is printed.
     """
-    try:
-        import mlflow
-        import numpy as np
-        from mlflow.models import infer_signature
-        from sklearn.linear_model import LogisticRegression
+    import mlflow
+    import numpy as np
+    from mlflow.models import infer_signature
+    from sklearn.linear_model import LogisticRegression
 
-        from steeldefect_active_learning.ab_testing.serialization import strict
+    from steeldefect_active_learning.ab_testing.serialization import strict
 
-        train_coils, held_out = _coil_split(rows)
-        train = [r for r in rows if r["coil_id"] in train_coils]
-        X = np.array([r["cnn_vector"] for r in train], dtype="float32")
-        y = np.array([r["expert_group_id"] for r in train])
-        half = np.random.default_rng(0).permutation(len(train))[: len(train) // 2]
+    train_coils, held_out = _coil_split(rows)
+    train = [r for r in rows if r["coil_id"] in train_coils]
+    X = np.array([r["cnn_vector"] for r in train], dtype="float32")
+    y = np.array([r["expert_group_id"] for r in train])
+    half = np.random.default_rng(0).permutation(len(train))[: len(train) // 2]
 
-        models, uris = {}, {}
-        for tag, idx in (("A", half), ("B", np.arange(len(train)))):
-            with mlflow.start_run(run_name=f"segmenter_{tag}"):
-                models[tag] = LogisticRegression(max_iter=200).fit(X[idx], y[idx])
-                mlflow.log_param("n_train_rows", int(len(idx)))
-                mlflow.log_param("n_train_coils", len(train_coils))
-                signature = infer_signature(X[:2], models[tag].predict(X[:2]))
-                uris[tag] = mlflow.sklearn.log_model(models[tag], "model",
-                                                     signature=signature).model_uri
+    models, uris = {}, {}
+    for tag, idx in (("A", half), ("B", np.arange(len(train)))):
+        with mlflow.start_run(run_name=f"segmenter_{tag}"):
+            models[tag] = LogisticRegression(max_iter=200).fit(X[idx], y[idx])
+            mlflow.log_param("n_train_rows", int(len(idx)))
+            mlflow.log_param("n_train_coils", len(train_coils))
+            signature = infer_signature(X[:2], models[tag].predict(X[:2]))
+            uris[tag] = mlflow.sklearn.log_model(models[tag], "model",
+                                                 signature=signature).model_uri
 
-        slice_df = _ab_slice(rows, held_out, models["A"], models["B"])
-        verdict = _gate_verdict(slice_df)
-        failing = [r["criterion"] for r in verdict["reasons"] if not r["passed"]]
-        with mlflow.start_run(run_name="ab_decision") as run:
-            mlflow.set_tags({"decision": verdict["decision"],
-                             "conclusion": verdict["conclusion"],
-                             "gate_version": verdict["schema"],
-                             "failing_criteria": ",".join(failing) or "none",
-                             "decided_by": "steeldefect_active_learning.ab_testing."
-                                           "promotion.decide_promotion"})
-            mlflow.log_metric("n_images", len(slice_df))
-            for tag in ("a", "b"):    # descriptive: the gate judges the paired counts
-                mlflow.log_metric(f"slice_accuracy_{tag}",
-                                  float((slice_df[f"pred_{tag}"] == slice_df["label"]).mean()))
-            mlflow.log_dict(strict(verdict), "ab_decision.json")
-        print(f"[seed] A/B: the gate says {verdict['decision']} ({verdict['conclusion']}) on "
-              f"{len(slice_df)} held-out coils")
-    except Exception as exc:  # mlflow or scikit-learn absent, no tracking server, ...
-        print(f"[seed] MLflow A/B step skipped: {type(exc).__name__}: {exc}")
-        return False
+    slice_df = _ab_slice(rows, held_out, models["A"], models["B"])
+    verdict = _gate_verdict(slice_df)
+    failing = [r["criterion"] for r in verdict["reasons"] if not r["passed"]]
+    with mlflow.start_run(run_name="ab_decision") as run:
+        mlflow.set_tags({"decision": verdict["decision"],
+                         "conclusion": verdict["conclusion"],
+                         "gate_version": verdict["schema"],
+                         "failing_criteria": ",".join(failing) or "none",
+                         "decided_by": "steeldefect_active_learning.ab_testing."
+                                       "promotion.decide_promotion"})
+        mlflow.log_metric("n_images", len(slice_df))
+        for tag in ("a", "b"):    # descriptive: the gate judges the paired counts
+            mlflow.log_metric(f"slice_accuracy_{tag}",
+                              float((slice_df[f"pred_{tag}"] == slice_df["label"]).mean()))
+        mlflow.log_dict(strict(verdict), "ab_decision.json")
+    print(f"[seed] A/B: the gate says {verdict['decision']} ({verdict['conclusion']}) on "
+          f"{len(slice_df)} held-out coils")
 
     try:
         from mlflow.tracking import MlflowClient
@@ -322,8 +323,8 @@ def _seed_ab_mlflow(spark, rows: List[Dict[str, Any]], model_name: str = SEED_DE
         MlflowClient().set_tag(run.info.run_id, "promotion_status", outcome["status"])
         print(f"[seed] registry: {model_name} v{versions['A']} and v{versions['B']}; "
               f"promotion {outcome['status']}")
-    except Exception as exc:  # no model registry, or no right to write it
-        print(f"[seed] verdict logged; registry step skipped: {type(exc).__name__}: {exc}")
+    except Exception as exc:  # noqa: BLE001 — a registry that refuses the writes keeps the verdict
+        print(f"[seed] verdict logged; registry step failed: {type(exc).__name__}: {exc}")
     return True
 
 def seed(spark, n_coils: int = 40, table: str = OBT_TABLE,
@@ -350,9 +351,10 @@ def seed(spark, n_coils: int = 40, table: str = OBT_TABLE,
     print(f"[seed]   merged severity for {n_merged} local defects")
 
     print("[seed] OPTIMIZE ... ZORDER BY ...")
+    from pyspark.errors import AnalysisException
     try:
         optimize_obt(spark, table)
-    except Exception as exc:
+    except AnalysisException as exc:     # a runtime whose SQL has no OPTIMIZE ... ZORDER BY
         print(f"[seed]   OPTIMIZE skipped on this runtime: {exc}")
 
     ml_ok = _seed_ab_mlflow(spark, rows) if with_mlflow else False
@@ -360,10 +362,7 @@ def seed(spark, n_coils: int = 40, table: str = OBT_TABLE,
     # summary
     total = spark.table(table).count()
     parts = spark.table(table).select("date_key", "line_id").distinct().count()
-    try:
-        hist = spark.sql(f"DESCRIBE HISTORY {table}").count()
-    except Exception:
-        hist = -1
+    hist = spark.sql(f"DESCRIBE HISTORY {table}").count()
     summary = {"rows": total, "partitions": parts, "history_versions": hist,
                "mlflow_ab": ml_ok, "source_version": SOURCE_SYNTHETIC}
     print(f"[seed] DONE: {summary}")

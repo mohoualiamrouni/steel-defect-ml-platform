@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Optional
+from typing import Callable, Optional
 
 from .obt_schema import (
     CNN_DIM, MORPHO_NAMES, OBT_TABLE, SOURCE_SYNTHETIC, validate_row,
@@ -46,14 +46,47 @@ def _udf_struct_type():
             .add(StructField("_dq_reason", StringType(), True)))
 
 
-def _segmentation_to_obt_udf(pdf, source_version: str = SOURCE_SYNTHETIC):
+def _backfill_morphology(d: dict, mask_loader: Callable[[str], bytes]) -> Optional[str]:
+    """Fill the 24 morphology columns of row ``d`` from its mask; return None, or why not.
+
+    The features come from the SAME extractor the rest of the stack uses, so the OBT
+    columns match ``BASE_FEATURE_NAMES``. An empty mask has no morphology: its columns
+    stay null. A mask that cannot be fetched, decoded or described returns the reason,
+    and the row is dead-lettered with it.
+    """
+    import numpy as np
+
+    from defect_clustering.features.segmentation_features import extract_segmentation_features
+
+    from .io_utils import decode_mask_uri
+
+    uri = d["mask_uri"]
+    try:
+        mask = decode_mask_uri(uri, mask_loader)
+        if not np.count_nonzero(mask):
+            return None
+        feats = np.asarray(extract_segmentation_features(mask, aggregation="mean")).reshape(-1)
+    except (OSError, ValueError) as exc:   # unreadable bytes, or not a 2-D mask
+        return f"morphology backfill from {uri} failed: {type(exc).__name__}: {exc}"
+    for name, val in zip(MORPHO_NAMES, feats):
+        d[name] = float(val)
+    return None
+
+
+def _segmentation_to_obt_udf(pdf, source_version: str = SOURCE_SYNTHETIC,
+                             mask_loader: Optional[Callable[[str], bytes]] = None):
     """applyInPandas inner fn: one landing partition → OBT rows TAGGED for quality.
 
     Each row is kept and tagged (``_dq_valid`` / ``_dq_reason``) rather than
     silently dropped, so the driver can dead-letter the rejects and enforce a
-    batch-level data-quality gate. When a ``mask_uri`` is present and morphology
-    columns are absent, the 24 features are (re)computed with the SAME extractor
-    the rest of the stack uses, so the OBT columns match ``BASE_FEATURE_NAMES``.
+    batch-level data-quality gate.
+
+    With a ``mask_loader`` (``uri -> bytes``, raising ``OSError`` when the bytes cannot
+    be fetched), a row that has a ``mask_uri`` and no morphology gets its 24 features
+    from the mask, or is dead-lettered with the reason it could not. Without one, no
+    backfill is attempted and those columns stay null: the job used to call the decoder
+    without a loader, which returned nothing for every mask, and a ``try`` around it
+    hid any other failure too, so the backfill never ran.
     """
     import pandas as pd  # worker-side
 
@@ -64,26 +97,14 @@ def _segmentation_to_obt_udf(pdf, source_version: str = SOURCE_SYNTHETIC):
         d = r.to_dict()
         d.setdefault("cnn_dim", CNN_DIM)
         d.setdefault("source_version", source_version)
-        if pd.isna(d.get("area")) and d.get("mask_uri"):  # morphology backfill
-            try:
-                from defect_clustering.features.segmentation_features import (
-                    extract_segmentation_features,
-                )
-                import numpy as np
-                from .io_utils import decode_mask_uri
-                mask = decode_mask_uri(d["mask_uri"])
-                # An empty mask has no morphology: its columns stay null.
-                if mask is not None and np.count_nonzero(mask):
-                    feats = extract_segmentation_features(mask, aggregation="mean")  # (24,)
-                    for name, val in zip(MORPHO_NAMES, np.asarray(feats).reshape(-1)):
-                        d[name] = float(val)
-            except Exception:
-                pass  # leave morphology null; not fatal for ingestion
+        reason = None
+        if mask_loader is not None and pd.isna(d.get("area")) and d.get("mask_uri"):
+            reason = _backfill_morphology(d, mask_loader)
         try:
             validate_row(d)
-            d["_dq_valid"], d["_dq_reason"] = True, None
         except ValueError as exc:
-            d["_dq_valid"], d["_dq_reason"] = False, str(exc)
+            reason = str(exc) if reason is None else f"{reason}; {exc}"
+        d["_dq_valid"], d["_dq_reason"] = reason is None, reason
         rows.append(d)
     # reindex to the exact schema order so the pandas→Spark mapping is by name
     return pd.DataFrame(rows).reindex(columns=cols)
@@ -93,31 +114,32 @@ def _write_obt(spark, valid_df, obt_table: str) -> None:
     """Idempotent insert into the OBT via Delta ``MERGE`` on ``segmentation_id``.
 
     Re-ingesting the same batch does NOT duplicate rows (the gap a plain
-    ``append`` left). Falls back to an append if the table is not yet a
-    registered Delta table (first load) or Delta is unavailable.
+    ``append`` left). The first load, when the table does not exist yet, creates it
+    with an append. A MERGE that fails raises: it used to fall through to that
+    append, which wrote again every row the MERGE was there to skip.
     """
-    try:
-        from delta.tables import DeltaTable
-        if spark.catalog.tableExists(obt_table):
-            (DeltaTable.forName(spark, obt_table).alias("t")
-                .merge(valid_df.alias("s"), "t.segmentation_id = s.segmentation_id")
-                .whenNotMatchedInsertAll()
-                .execute())
-            return
-    except Exception:
-        pass  # fall through to append (Delta/table not available)
-    valid_df.write.format("delta").mode("append").saveAsTable(obt_table)
+    from delta.tables import DeltaTable
+
+    if spark.catalog.tableExists(obt_table):
+        (DeltaTable.forName(spark, obt_table).alias("t")
+            .merge(valid_df.alias("s"), "t.segmentation_id = s.segmentation_id")
+            .whenNotMatchedInsertAll()
+            .execute())
+    else:
+        valid_df.write.format("delta").mode("append").saveAsTable(obt_table)
 
 
 def _handle_batch(spark, raw_df, obt_table: str, dlq_table: str,
-                  source_version: str, max_bad_frac: float) -> int:
+                  source_version: str, max_bad_frac: float,
+                  mask_loader: Optional[Callable[[str], bytes]] = None) -> int:
     """Validate → route → gate one (micro)batch; return rows written to the OBT."""
     from pyspark.sql import functions as F
     from .logging_utils import get_logger
     log = get_logger("steeldefect.ingestion")
 
     tagged = (raw_df.groupby("coil_id")
-              .applyInPandas(lambda pdf: _segmentation_to_obt_udf(pdf, source_version),
+              .applyInPandas(lambda pdf: _segmentation_to_obt_udf(pdf, source_version,
+                                                                  mask_loader),
                              schema=_udf_struct_type())).cache()
     total = tagged.count()
     if total == 0:
@@ -147,10 +169,15 @@ def _handle_batch(spark, raw_df, obt_table: str, dlq_table: str,
 def ingest_steeldefect_batch(spark, landing_table: str = "steeldefect_landing.segmentations",
                        obt_table: str = OBT_TABLE,
                        source_version: str = SOURCE_SYNTHETIC,
-                       max_bad_frac: float = 0.02) -> int:
-    """Batch-ingest the landing table into the OBT (idempotent MERGE + DQ gate)."""
+                       max_bad_frac: float = 0.02,
+                       mask_loader: Optional[Callable[[str], bytes]] = None) -> int:
+    """Batch-ingest the landing table into the OBT (idempotent MERGE + DQ gate).
+
+    ``mask_loader`` (``uri -> bytes``) enables the morphology backfill; see
+    :func:`_segmentation_to_obt_udf`. It runs on the workers, so it must pickle."""
     return _handle_batch(spark, spark.table(landing_table), obt_table,
-                         f"{obt_table}_deadletter", source_version, max_bad_frac)
+                         f"{obt_table}_deadletter", source_version, max_bad_frac,
+                         mask_loader)
 
 
 def ingest_steeldefect_stream(spark, landing_table: str = "steeldefect_landing.segmentations",
@@ -158,8 +185,11 @@ def ingest_steeldefect_stream(spark, landing_table: str = "steeldefect_landing.s
                         checkpoint_path: Optional[str] = None,
                         source_version: str = SOURCE_SYNTHETIC,
                         trigger: str = "availableNow",
-                        max_bad_frac: float = 0.02) -> None:
-    """Structured-streaming ingestion: per-microbatch idempotent MERGE + DQ gate."""
+                        max_bad_frac: float = 0.02,
+                        mask_loader: Optional[Callable[[str], bytes]] = None) -> None:
+    """Structured-streaming ingestion: per-microbatch idempotent MERGE + DQ gate.
+
+    ``mask_loader``: as in :func:`ingest_steeldefect_batch`."""
     if checkpoint_path is None:
         root = os.environ.get("STEELDEFECT_DBFS_ROOT", "/dbfs/steeldefect/platform")
         checkpoint_path = f"{root}/checkpoints/obt_ingest"
@@ -167,7 +197,8 @@ def ingest_steeldefect_stream(spark, landing_table: str = "steeldefect_landing.s
     stream = spark.readStream.format("delta").table(landing_table)
 
     def _foreach_batch(batch_df, batch_id):
-        _handle_batch(spark, batch_df, obt_table, dlq, source_version, max_bad_frac)
+        _handle_batch(spark, batch_df, obt_table, dlq, source_version, max_bad_frac,
+                      mask_loader)
 
     q = (
         stream.writeStream

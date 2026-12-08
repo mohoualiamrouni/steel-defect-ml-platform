@@ -48,9 +48,10 @@ jobs:
           OMP_NUM_THREADS: "2"
         run: pytest -q -rf
 
-  # The Databricks jobs of the flatness pipeline, run end to end on a local Spark session
-  # with Delta Lake: Spark 3.5.5 and Delta 3.2.1 (the bundle's 15.4 runtime runs Spark 3.5),
-  # Python 3.11 and Java 17. The test job skips these tests (it has no Spark).
+  # The Databricks jobs of the flatness and defect-regrouping pipelines, run end to end on a
+  # local Spark session with Delta Lake, and the novelty-candidate write of P4: Spark 3.5.5
+  # and Delta 3.2.1 (the bundle's 15.4 runtime runs Spark 3.5), Python 3.11 and Java 17.
+  # The test job skips these tests (it has no Spark).
   spark:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -83,7 +84,8 @@ jobs:
           export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
           "$JAVA_HOME/bin/java" -version
           pytest -q -rfs -m spark flatness_clustering/tests/test_databricks_spark.py \
-            defect_clustering/tests/test_databricks_spark.py
+            defect_clustering/tests/test_databricks_spark.py \
+            steeldefect_platform/tests/test_novelty_candidates_spark.py
 
   # The notebooks are published with their outputs. Running them every week, and on
   # demand, shows when a change in the code or a new release of a dependency breaks one.

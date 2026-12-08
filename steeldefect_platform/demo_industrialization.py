@@ -242,7 +242,7 @@ def demo_registry() -> Dict:
         import mlflow
         from mlflow.tracking import MlflowClient
         from sklearn.linear_model import LogisticRegression
-    except Exception as exc:                                   # pragma: no cover
+    except ImportError as exc:                                 # pragma: no cover
         return {"skipped": f"mlflow/sklearn unavailable: {exc}"}
 
     from steeldefect_platform import mlflow_registry as reg

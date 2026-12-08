@@ -137,6 +137,17 @@ def test_a_registry_failure_keeps_the_logged_verdict(rows, local_mlflow, monkeyp
     assert client.search_registered_models() == []
 
 
+def test_a_failure_before_the_verdict_raises(rows, local_mlflow, monkeypatch):
+    # The step was asked for (with_mlflow); any failure, a bug of the gate included, was
+    # printed as "MLflow A/B step skipped" and the seed went on.
+    def broken(slice_df):
+        raise KeyError("decision")
+
+    monkeypatch.setattr(seed_obt, "_gate_verdict", broken)
+    with pytest.raises(KeyError, match="decision"):
+        seed_obt._seed_ab_mlflow(None, rows)
+
+
 def test_no_seeded_row_claims_a_model_drew_its_vector(rows):
     # Each row named models:/steeldefect_segmenter/Production as the source of its
     # synthetic embedding.

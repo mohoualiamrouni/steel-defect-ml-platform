@@ -81,7 +81,9 @@ A target not met is reported `FAIL` — no massaging.
 * DAG nodes `ssl_pretrain → embedding_refresh`, `openset_score` (`steeldefect_platform/jobs.py`,
   `run_task.py`), job `steeldefect_ssl_release` in `databricks.yml`.
 * Overlays in `steeldefect_ssl/databricks/` (`01_ssl_pretrain`, `02_embedding_refresh`,
-  `03_openset_score`) — `main(spark, …)`, CPU-local with best-effort Spark/MLflow I/O.
+  `03_openset_score`) — `main(spark, …)`, CPU-local. Given a Spark session, `01` registers
+  the encoder and `03` writes the candidates with the table's DDL types; a registration or
+  a write that fails fails the task (both were best-effort, printed as "skipped").
 
 ## Notes / environment
 * Windows duplicate-OpenMP (torch vs sklearn) is handled in `steeldefect_ssl/__init__.py`
