@@ -1419,6 +1419,38 @@ def _plot_calibration_curve(df, output_dir, prefix, name_a, name_b):
     plt.close(fig)
 
 
+def binned_kl_divergence(a, b, n_bins: int = 50, eps: float = 1e-10) -> Optional[float]:
+    """D_KL(A || B) between the density histograms of two samples on 50 shared bins,
+    each bin padded with ``eps`` (Kullback & Leibler 1951).
+
+    None when either sample has no finite value; 0.0 when every value of both samples is
+    the same (one spike, shared). The figures computed it inside a try that hid every
+    failure, those two cases included, by leaving their annotation out.
+    """
+    a = np.asarray(a, dtype=float)
+    b = np.asarray(b, dtype=float)
+    a, b = a[np.isfinite(a)], b[np.isfinite(b)]
+    if a.size == 0 or b.size == 0:
+        return None
+    lo, hi = min(a.min(), b.min()), max(a.max(), b.max())
+    if hi == lo:
+        return 0.0
+    edges = np.linspace(lo, hi, n_bins + 1)
+    ha = np.histogram(a, bins=edges, density=True)[0] + eps
+    hb = np.histogram(b, bins=edges, density=True)[0] + eps
+    ha, hb = ha / ha.sum(), hb / hb.sum()
+    return float(np.sum(ha * np.log(ha / hb)))
+
+
+def kl_annotation(kl: Optional[float], similar: str, different: str):
+    """The two lines a figure prints for :func:`binned_kl_divergence`'s value."""
+    if kl is None:
+        return "D_KL(A||B) not computed", "no finite entropy on one side"
+    if not np.isfinite(kl) or kl > 50:
+        return r"D_KL(A||B) $\gg$ 0", "Non-overlapping distributions"
+    return f"D_KL(A||B) = {kl:.4f}", (similar if kl < 0.05 else different)
+
+
 def _plot_entropy_distribution(df, output_dir, prefix, name_a, name_b):
     """Overlay histogram of prediction entropy for both models."""
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
@@ -1436,32 +1468,15 @@ def _plot_entropy_distribution(df, output_dir, prefix, name_a, name_b):
     axes[0].grid(axis="y", alpha=0.3)
 
     # KL divergence annotation (Kullback & Leibler 1951)
-    try:
-        all_ent = pd.concat([df["entropy_a"].dropna(), df["entropy_b"].dropna()])
-        bin_edges = np.linspace(all_ent.min(), all_ent.max(), 51)
-        hist_a, _ = np.histogram(df["entropy_a"].dropna(), bins=bin_edges, density=True)
-        hist_b, _ = np.histogram(df["entropy_b"].dropna(), bins=bin_edges, density=True)
-        eps = 1e-10
-        ha = hist_a + eps; hb = hist_b + eps
-        ha = ha / ha.sum(); hb = hb / hb.sum()
-        kl_ab = float(np.sum(ha * np.log(ha / hb)))
-        if not np.isfinite(kl_ab) or kl_ab > 50:
-            kl_text = r"D_KL(A||B) $\gg$ 0"
-            kl_interp = "Non-overlapping distributions"
-        elif kl_ab < 0.05:
-            kl_text = f"D_KL(A||B) = {kl_ab:.4f}"
-            kl_interp = "Similar uncertainty"
-        else:
-            kl_text = f"D_KL(A||B) = {kl_ab:.4f}"
-            kl_interp = "Different uncertainty profiles"
-        axes[0].text(0.97, 0.97,
-                     f"{kl_text}\n{kl_interp}",
-                     transform=axes[0].transAxes, va="top", ha="right",
-                     fontsize=8, bbox=dict(boxstyle="round,pad=0.3",
-                                           facecolor="white", alpha=0.85,
-                                           edgecolor="#607D8B"))
-    except Exception:
-        pass  # graceful fallback
+    kl_text, kl_interp = kl_annotation(
+        binned_kl_divergence(df["entropy_a"], df["entropy_b"]),
+        similar="Similar uncertainty", different="Different uncertainty profiles")
+    axes[0].text(0.97, 0.97,
+                 f"{kl_text}\n{kl_interp}",
+                 transform=axes[0].transAxes, va="top", ha="right",
+                 fontsize=8, bbox=dict(boxstyle="round,pad=0.3",
+                                       facecolor="white", alpha=0.85,
+                                       edgecolor="#607D8B"))
 
     # Entropy scatter: A vs B per image, coloured by agreement
     agrees_mask = df["agrees"] == 1
@@ -1701,11 +1716,15 @@ def _plot_kde_heatmap(df, output_dir, prefix, name_a, name_b):
     positions = np.vstack([XX.ravel(), YY.ravel()])
     try:
         kde = gaussian_kde(np.vstack([ca, cb]), bw_method="silverman")
+    except (np.linalg.LinAlgError, ValueError) as exc:   # singular covariance, too few points
+        print(f"[metrics] WARNING: KDE contour not drawn ({type(exc).__name__}: {exc}) "
+              "— showing scatter only")
+        ax.text(0.5, 0.02, f"density not drawn: {type(exc).__name__}", ha="center",
+                transform=ax.transAxes, fontsize=8, color="#607D8B")
+    else:
         ZZ = kde(positions).reshape(grid_res, grid_res)
         ax.contourf(XX, YY, ZZ, levels=14, cmap="YlOrRd", alpha=0.85)
         ax.contour(XX, YY, ZZ, levels=6, colors="white", linewidths=0.5, alpha=0.5)
-    except Exception:
-        print("[metrics] WARNING: KDE contour failed — showing scatter only")
 
     # Scatter overlay coloured by agreement
     agrees = df["agrees"].values

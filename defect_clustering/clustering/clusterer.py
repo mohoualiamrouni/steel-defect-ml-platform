@@ -624,6 +624,7 @@ class DefectClusterer:
         handle high-dimensional feature spaces.  Threshold = chi^2(0.95, df=F).
         """
         from scipy.stats import chi2
+        from sklearn.covariance import LedoitWolf
 
         K = len(self.centroids_)
         F = X.shape[1]
@@ -637,12 +638,9 @@ class DefectClusterer:
                 # Not enough points: fall back to identity
                 self._inv_covs_.append(np.eye(F))
             else:
-                try:
-                    from sklearn.covariance import LedoitWolf
-                    lw = LedoitWolf().fit(X_k)
-                    self._inv_covs_.append(lw.precision_)
-                except Exception:
-                    self._inv_covs_.append(np.eye(F))
+                # Not wrapped: a fit that fails (features with NaN) raises, where it used to
+                # swap in the identity, another distance, without a word.
+                self._inv_covs_.append(LedoitWolf().fit(X_k).precision_)
 
             self._mahal_thresholds_[k] = chi2.ppf(0.95, df=F)
 

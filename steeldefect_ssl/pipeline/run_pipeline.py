@@ -38,18 +38,20 @@ from steeldefect_ssl.config import SSLPipelineConfig, apply_fast_mode, load_conf
 from defect_clustering.analysis.group_analysis import (
     compare_representations, compute_group_metrics,
 )
+from defect_clustering.clustering.outlier_detection import detect_outliers_per_cluster
+from steeldefect_platform.optional_steps import OptionalSteps, exit_on_failed_steps
+
+#: The figures that failed in the render subprocess, written by eval.render_plots.main.
+_FIGURE_FAILURES = "figure_failures.json"
 
 
 def _detect_outliers(X, labels, contamination, random_state):
-    try:
-        from defect_clustering.clustering.outlier_detection import detect_outliers_per_cluster
-        mask, info = detect_outliers_per_cluster(
-            X, labels, contamination=contamination, strategy="union",
-            min_cluster_size=10, random_state=random_state)
-        return int(mask.sum()), info
-    except Exception as exc:  # pragma: no cover
-        print(f"[gcd] outlier detection skipped: {exc}")
-        return 0, {}
+    """The IF ∪ LOF outliers of each GCD cluster. Run as an optional step: a failure is
+    recorded and the count stays None; it used to be reported as 0 outliers."""
+    mask, info = detect_outliers_per_cluster(
+        X, labels, contamination=contamination, strategy="union",
+        min_cluster_size=10, random_state=random_state)
+    return int(mask.sum()), info
 
 
 # ─────────────────────────────────────────────────────────────── small helpers
@@ -63,9 +65,9 @@ def _set_seed(seed: int) -> None:
     random.seed(seed); np.random.seed(seed)
     try:
         import torch
-        torch.manual_seed(seed)
-    except Exception:
-        pass
+    except ImportError:
+        return
+    torch.manual_seed(seed)
 
 
 def _embed(encoder, df, image_size, device):
@@ -99,6 +101,7 @@ def run_pipeline(cfg: SSLPipelineConfig) -> Dict:
     from steeldefect_ssl.ssl.trainer import train_encoder
 
     _banner(f"steeldefect_ssl (P4) v{__version__}  ·  mode={'FAST/smoke' if cfg.runtime.fast_mode else 'FULL'}  ·  method={cfg.ssl.method}")
+    steps = OptionalSteps("[ssl]")
     _real = cfg.data.source == "real"
     metrics: Dict = {"version": __version__,
                      "source_version": SOURCE_NEU if _real else SOURCE_SYNTHETIC,
@@ -212,7 +215,9 @@ def run_pipeline(cfg: SSLPipelineConfig) -> Dict:
 
     # ---- Stage 3: open-set (H4-B) --------------------------------------------
     _banner("[4/6] Open-set novelty detection (H4-B)")
-    from steeldefect_ssl.openset.evaluate import auroc_aupr_fpr95, baseline_patchcore_score
+    from steeldefect_ssl.openset.evaluate import (
+        BaselineUnavailable, auroc_aupr_fpr95, baseline_patchcore_score,
+    )
     from steeldefect_ssl.openset.scorers import build_scorer
 
     L2 = cfg.openset.l2_normalize
@@ -253,8 +258,14 @@ def run_pipeline(cfg: SSLPipelineConfig) -> Dict:
         clean_paths = pools["labeled"].loc[pools["labeled"]["class_name"] == "clean", "path"].tolist()
         if not clean_paths:
             clean_paths = pools["labeled"]["path"].tolist()[:100]
-        bscore = baseline_patchcore_score(clean_paths, pools["stream"]["path"].tolist(), device)
-        if bscore is not None:
+        try:
+            bscore = baseline_patchcore_score(clean_paths, pools["stream"]["path"].tolist(),
+                                              device)
+        except BaselineUnavailable as exc:
+            # Asked for and not run: a failed step, and the verdict's comparison is open.
+            steps.add("PatchCore baseline", str(exc))
+            metrics["patchcore_baseline_unavailable"] = str(exc)
+        else:
             mb = auroc_aupr_fpr95(bscore, is_novel)
             openset_rows.append({"scorer": "patchcore_baseline", **mb})
             roc_curves["patchcore"] = {"scores": bscore.tolist(), "is_novel": is_novel.tolist(),
@@ -276,13 +287,18 @@ def run_pipeline(cfg: SSLPipelineConfig) -> Dict:
                             for i in range(len(is_novel))], dtype=int)
     y_true_gcd = np.concatenate([y_lab, stream_true])
 
-    k = select_k(X_gcd, cfg.discovery, cfg.runtime.seed)
+    k_choice = select_k(X_gcd, cfg.discovery, cfg.runtime.seed)
+    k = k_choice["k"]
     gcd_labels = semi_supervised_kmeans(X_gcd, y_seed, mask_known, k, cfg.runtime.seed)
     gm = compute_group_metrics(gcd_labels, y_true_gcd)
     cacc = hungarian_cluster_accuracy(y_true_gcd, gcd_labels)
-    n_out, out_info = (_detect_outliers(X_gcd, gcd_labels, cfg.discovery.outlier_contamination,
-                                        cfg.runtime.seed)
-                       if cfg.discovery.outlier_detection else (0, {}))
+    # None when not run or when it failed: a disabled or failed detection read as 0 outliers.
+    n_out, out_info = None, {}
+    if cfg.discovery.outlier_detection:
+        with steps.run("GCD outlier detection"):
+            n_out, out_info = _detect_outliers(X_gcd, gcd_labels,
+                                               cfg.discovery.outlier_contamination,
+                                               cfg.runtime.seed)
     novel_global = np.concatenate([np.zeros(len(X_lab), bool), is_novel])
     # per-novel-family recovery: does a cluster capture each held-out family?
     per_novel = {}
@@ -300,8 +316,10 @@ def run_pipeline(cfg: SSLPipelineConfig) -> Dict:
         per_novel[c] = {"purity": round(purity, 3), "recall": round(recall, 3), "recovered": rec}
         n_recovered += int(rec)
     frac_rec = n_recovered / max(1, len(novel_list))
-    gcd_res = {"k_selected": int(k), "nmi": gm["nmi"], "ari": gm["ari"],
-               "cluster_accuracy": float(cacc), "n_outliers": int(n_out),
+    gcd_res = {"k_selected": int(k), "k_method": k_choice["method"],
+               "k_fallback": k_choice["fallback"], "nmi": gm["nmi"], "ari": gm["ari"],
+               "cluster_accuracy": float(cacc),
+               "n_outliers": None if n_out is None else int(n_out),
                "per_novel": per_novel, "n_novel_recovered": n_recovered,
                "frac_novel_recovered": frac_rec,
                "novel_family_recovered": bool(n_recovered >= 1)}
@@ -348,31 +366,50 @@ def run_pipeline(cfg: SSLPipelineConfig) -> Dict:
              X_eval=X_eval, y_eval=y_eval, X_gcd=X_gcd, gcd_labels=gcd_labels,
              novel_global=novel_global, primary_scores=np.asarray(primary_scores),
              is_novel=is_novel, pc_scores=pc, r_scores=np.asarray(rand_scores))
-    _render_figures(out, plots)
+    for failure in _render_figures(out, plots):
+        steps.add(f"Figure {failure['figure']}", failure["error"])
+
+    # The optional steps that failed, in failed_steps.json and in the metrics: the command
+    # line exits with status 1 when there are any.
+    steps.write(out)
+    metrics["failed_steps"] = list(steps.failed)
+    with open(os.path.join(out, "steeldefect_ssl_metrics.json"), "w", encoding="utf-8") as fh:
+        json.dump(metrics, fh, indent=2, default=str)
 
     _banner("H4 verdict")
     for k_, v_ in verdict.items():
         print(f"  {('PASS' if v_ is True else 'FAIL' if v_ is False else '-'):>4}  {k_}")
+    if steps.failed:
+        print(f"\n{len(steps.failed)} optional step(s) failed: see "
+              f"{os.path.join(out, 'failed_steps.json')}")
     print(f"\nDone in {metrics['runtime_seconds']}s  -  outputs -> {out}")
     return metrics
 
 
-def _render_figures(out: str, plots: str) -> None:
-    """Render the 9 figures in a fresh torch-free subprocess (heap-stable)."""
+def _render_figures(out: str, plots: str) -> List[Dict[str, str]]:
+    """Render the 9 figures in a fresh torch-free subprocess (heap-stable); return the
+    figures that failed, as ``{"figure", "error"}``.
+
+    The subprocess records its failures in ``figure_failures.json``. The figures are
+    drawn in this process only when the subprocess could not run or died (a timeout, a
+    status other than 0 or 2). A figure that failed in the subprocess used to be drawn
+    again here, where it failed again, and neither failure reached the run's result."""
     import subprocess
+    record = os.path.join(out, _FIGURE_FAILURES)
+    if os.path.exists(record):          # a previous run's record must not be read as ours
+        os.remove(record)
     try:
         r = subprocess.run([sys.executable, "-m", "steeldefect_ssl.eval.render_plots", out, plots],
                            cwd=_REPO_ROOT, timeout=300)
-        if r.returncode == 0:
-            return
-        _warn(f"plot subprocess rc={r.returncode}; trying in-process")
-    except Exception as exc:
-        _warn(f"plot subprocess failed ({exc}); trying in-process")
-    try:
-        from steeldefect_ssl.eval.render_plots import render
-        render(out, plots)
-    except Exception as exc:
-        _warn(f"in-process plotting failed: {exc}")
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _warn(f"plot subprocess did not complete ({exc}); drawing in this process")
+    else:
+        if r.returncode in (0, 2) and os.path.exists(record):
+            with open(record, encoding="utf-8") as fh:
+                return json.load(fh)
+        _warn(f"plot subprocess ended with status {r.returncode}; drawing in this process")
+    from steeldefect_ssl.eval.render_plots import render
+    return render(out, plots)
 
 
 def _h4_verdict(metrics: Dict) -> Dict:
@@ -401,6 +438,8 @@ def _h4_verdict(metrics: Dict) -> Dict:
             v["H4B_beats_random_baseline"] = bool(osr[cfg_scorer]["auroc"] > osr["random_init_features"]["auroc"])
         if "patchcore_baseline" in osr:
             v["H4B_beats_patchcore"] = bool(osr[cfg_scorer]["auroc"] >= osr["patchcore_baseline"]["auroc"])
+        elif metrics.get("patchcore_baseline_unavailable"):
+            v["H4B_beats_patchcore"] = None     # asked for, not run: neither pass nor fail
     # corollary
     g = metrics.get("gcd_results", {})
     if g:
@@ -428,7 +467,7 @@ def main(argv=None) -> int:
         cfg.runtime.fast_mode = False
     if args.fast:
         cfg.runtime.fast_mode = True
-    run_pipeline(cfg)
+    exit_on_failed_steps(run_pipeline(cfg), prefix="[ssl]")
     return 0
 
 

@@ -1,18 +1,15 @@
-"""An optional step of a training run may fail without stopping it, but never silently."""
+"""An optional step of a pipeline run may fail without stopping it, but never silently."""
 import json
 
 import pytest
 
 from defect_clustering.pipeline import optional_steps as defect_steps
 from flatness_clustering.pipeline import optional_steps as flatness_steps
-
-MODULES = pytest.mark.parametrize("module", [flatness_steps, defect_steps],
-                                  ids=["flatness", "defect"])
+from steeldefect_platform import optional_steps as platform_steps
 
 
-@MODULES
-def test_a_failing_step_is_recorded_and_the_run_goes_on(module, tmp_path, capsys):
-    steps, ran = module.OptionalSteps(), []
+def test_a_failing_step_is_recorded_and_the_run_goes_on(tmp_path, capsys):
+    steps, ran = platform_steps.OptionalSteps(), []
     with steps.run("Elbow plot"):
         raise ValueError("no data")
     with steps.run("Silhouette plot"):
@@ -26,9 +23,8 @@ def test_a_failing_step_is_recorded_and_the_run_goes_on(module, tmp_path, capsys
     assert json.loads(path.read_text()) == steps.failed
 
 
-@MODULES
-def test_an_explicit_record_counts_too(module):
-    steps = module.OptionalSteps()
+def test_an_explicit_record_counts_too():
+    steps = platform_steps.OptionalSteps()
     try:
         raise RuntimeError("full-N predict")
     except RuntimeError as exc:
@@ -36,14 +32,24 @@ def test_an_explicit_record_counts_too(module):
     assert steps.failed[0]["step"] == "Full-N prediction"
 
 
-@MODULES
-def test_the_command_line_fails_when_a_step_failed(module):
-    module.exit_on_failed_steps({"failed_steps": []})          # nothing failed: returns
+def test_a_failure_reported_as_text_counts_too(capsys):
+    steps = platform_steps.OptionalSteps("[ssl]")
+    steps.add("figure gcd_umap.png", "ValueError: empty embedding")
+    assert steps.failed == [{"step": "figure gcd_umap.png",
+                             "error": "ValueError: empty embedding"}]
+    assert "[ssl] figure gcd_umap.png failed" in capsys.readouterr().out
+
+
+def test_the_command_line_fails_when_a_step_failed():
+    platform_steps.exit_on_failed_steps({"failed_steps": []})          # nothing failed
     with pytest.raises(SystemExit) as exit_:
-        module.exit_on_failed_steps({"failed_steps": [{"step": "PDF report", "error": "x"}]})
+        platform_steps.exit_on_failed_steps(
+            {"failed_steps": [{"step": "PDF report", "error": "x"}]})
     assert exit_.value.code == 1
 
 
-def test_both_packages_ship_the_same_helper():
-    import inspect
-    assert inspect.getsource(flatness_steps) == inspect.getsource(defect_steps)
+def test_every_pipeline_uses_the_one_helper():
+    # P2 and flatness each shipped a copy, kept equal by a test; P1 and P4 use it too now.
+    for module in (defect_steps, flatness_steps):
+        assert module.OptionalSteps is platform_steps.OptionalSteps
+        assert module.exit_on_failed_steps is platform_steps.exit_on_failed_steps

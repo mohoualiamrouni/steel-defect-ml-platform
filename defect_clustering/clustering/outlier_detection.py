@@ -112,32 +112,25 @@ def detect_outliers_per_cluster(
 
         X_k = features[mask]
 
-        # Isolation Forest
+        # Isolation Forest. Neither fit is wrapped: an error (an invalid contamination,
+        # features with NaN) raises, where it used to read as "no outlier in this cluster".
         n_neighbors_lof = min(20, n_k - 1)
         actual_contamination = min(contamination, (n_k - 1) / n_k - 0.001)
         actual_contamination = max(actual_contamination, 0.001)
 
-        try:
-            iso = IsolationForest(
-                contamination=actual_contamination,
-                random_state=random_state,
-                n_jobs=-1,
-            )
-            if_pred = iso.fit_predict(X_k)  # -1 = outlier, 1 = inlier
-            if_mask = if_pred == -1
-        except Exception:
-            if_mask = np.zeros(n_k, dtype=bool)
+        iso = IsolationForest(
+            contamination=actual_contamination,
+            random_state=random_state,
+            n_jobs=-1,
+        )
+        if_mask = iso.fit_predict(X_k) == -1  # -1 = outlier, 1 = inlier
 
         # Local Outlier Factor
-        try:
-            lof = LocalOutlierFactor(
-                n_neighbors=n_neighbors_lof,
-                contamination=actual_contamination,
-            )
-            lof_pred = lof.fit_predict(X_k)  # -1 = outlier, 1 = inlier
-            lof_mask = lof_pred == -1
-        except Exception:
-            lof_mask = np.zeros(n_k, dtype=bool)
+        lof = LocalOutlierFactor(
+            n_neighbors=n_neighbors_lof,
+            contamination=actual_contamination,
+        )
+        lof_mask = lof.fit_predict(X_k) == -1  # -1 = outlier, 1 = inlier
 
         # Combine
         if strategy == "union":

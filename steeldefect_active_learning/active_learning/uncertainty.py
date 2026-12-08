@@ -383,29 +383,32 @@ def apply_spectral_normalization(
     """
     from torch.nn.utils import spectral_norm
 
-    # Identify the final classifier layer name to skip
+    # The final classifier layer to skip: the last Linear in the model's module order.
+    # It was the largest name in string order, where "2" comes after "10".
     skip_names = set()
     if skip_final_layer:
-        for name, module in model.named_modules():
-            if isinstance(module, nn.Linear):
-                skip_names.add(name)
-        # Keep only the last linear (the classifier head)
-        if skip_names:
-            skip_names = {max(skip_names)}  # last by name ordering
+        linears = [name for name, module in model.named_modules()
+                   if isinstance(module, nn.Linear)]
+        if linears:
+            skip_names = {linears[-1]}
 
-    n_normalized = 0
+    n_normalized = n_already = 0
     for name, module in model.named_modules():
         if name in skip_names:
             continue
         if isinstance(module, (nn.Conv2d, nn.Linear)):
-            try:
-                spectral_norm(module, name="weight")
-                n_normalized += 1
-            except Exception:
-                pass  # already normalized or no weight param
+            # spectral_norm keeps the raw weight as weight_orig. A layer that has one is
+            # normalized already, and is counted apart; any other error raises (a try
+            # used to pass over every error, as if the layer had been normalized before).
+            if hasattr(module, "weight_orig"):
+                n_already += 1
+                continue
+            spectral_norm(module, name="weight")
+            n_normalized += 1
 
-    print(f"[uncertainty] Spectral normalization applied to {n_normalized} layers "
-          f"(Mukhoti et al. 2022 — DDU)")
+    print(f"[uncertainty] Spectral normalization applied to {n_normalized} layers"
+          + (f" ({n_already} already normalized)" if n_already else "")
+          + " (Mukhoti et al. 2022 — DDU)")
     return model
 
 

@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional, Tuple
 
 try:  # pyyaml is in requirements.txt; degrade gracefully if ever absent
     import yaml
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     yaml = None  # type: ignore
 
 
@@ -226,6 +226,8 @@ def _validate(cfg: SSLPipelineConfig) -> None:
         raise ValueError("openset.scorer must be mahalanobis|knn|cos_proto|energy")
     if cfg.discovery.k_select not in ("gap", "deep_dpm", "fixed"):
         raise ValueError("discovery.k_select must be gap|deep_dpm|fixed")
+    if cfg.discovery.k_select == "fixed" and not cfg.discovery.fixed_k:
+        raise ValueError("discovery.fixed_k is required when discovery.k_select is 'fixed'")
     if cfg.eval.n_seeds < 1 or cfg.eval.bootstrap_n < 0:
         raise ValueError("eval.n_seeds >= 1 and eval.bootstrap_n >= 0 required")
     lo, hi = cfg.discovery.k_range

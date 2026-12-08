@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from steeldefect_ssl.config import DiscoveryConfig
 from steeldefect_ssl.continual.ncm import NCMClassifier, herding_buffer
@@ -14,7 +15,40 @@ def test_hungarian_accuracy_perfect_permutation():
 
 def test_select_k_fixed():
     cfg = DiscoveryConfig(k_select="fixed", fixed_k=4)
-    assert select_k(np.random.RandomState(0).randn(50, 5), cfg) == 4
+    choice = select_k(np.random.RandomState(0).randn(50, 5), cfg)
+    assert choice == {"k": 4, "method": "fixed", "fallback": None}
+
+
+def test_select_k_fixed_without_a_k_raises():
+    # It ran the silhouette scan instead, and nothing said so.
+    with pytest.raises(ValueError, match="fixed_k"):
+        select_k(np.random.RandomState(0).randn(50, 5), DiscoveryConfig(k_select="fixed"))
+
+
+def test_the_gap_statistic_chooses_k_and_says_so():
+    X = np.vstack([np.random.RandomState(s).randn(30, 4) + 6 * s for s in range(3)])
+    choice = select_k(X, DiscoveryConfig(k_select="gap", k_range=(2, 6)), random_state=0)
+    assert choice["method"] == "gap" and choice["fallback"] is None and 2 <= choice["k"] <= 6
+
+
+def test_a_k_range_the_data_cannot_support_falls_back_and_says_why():
+    # 12 points cannot hold 8 to 20 clusters for the gap statistic: the silhouette scan
+    # chooses k, and the result names the reason. Any error fell back without a trace.
+    X = np.random.RandomState(0).randn(12, 4)
+    choice = select_k(X, DiscoveryConfig(k_select="gap", k_range=(8, 20)), random_state=0)
+    assert choice["method"] == "silhouette"
+    assert choice["fallback"].startswith("gap: ValueError")
+
+
+def test_an_error_of_another_kind_raises(monkeypatch):
+    import defect_clustering.clustering.metrics as p2_metrics
+
+    def broken(*args, **kwargs):
+        raise TypeError("gap_statistic() got an unexpected keyword argument")
+
+    monkeypatch.setattr(p2_metrics, "gap_statistic", broken)
+    with pytest.raises(TypeError):
+        select_k(np.random.RandomState(0).randn(50, 5), DiscoveryConfig(k_select="gap"))
 
 
 def test_semi_supervised_kmeans_recovers_clusters(toy_known):

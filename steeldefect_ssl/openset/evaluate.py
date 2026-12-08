@@ -8,7 +8,7 @@ against the pixel-patch anomaly detector at *family-level* novelty.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import numpy as np
 from sklearn.metrics import average_precision_score, roc_auc_score, roc_curve
@@ -27,22 +27,30 @@ def auroc_aupr_fpr95(scores: np.ndarray, is_novel: np.ndarray) -> Dict[str, floa
     return {"auroc": auroc, "aupr": aupr, "fpr95": float(fpr[idx])}
 
 
+class BaselineUnavailable(RuntimeError):
+    """The PatchCore baseline cannot run here: P1's detector or torchvision is missing,
+    or the ImageNet weights its backbone downloads, or the clean images, cannot be read."""
+
+
 def baseline_patchcore_score(clean_paths: List[str], stream_paths: List[str],
                              device: str = "cpu",
-                             image_size: int = 224) -> Optional[np.ndarray]:
-    """PatchCore novelty scores for the stream (fit on clean). Returns None if
-    the P1 detector / torchvision weights are unavailable."""
+                             image_size: int = 224) -> np.ndarray:
+    """PatchCore novelty scores for the stream (fit on clean).
+
+    Raises :class:`BaselineUnavailable` when the detector cannot be built and fitted
+    (an ImportError or an OSError, a failed weight download included); any other error
+    raises as it is. It returned None for any error, and the run reported no baseline
+    without saying that it was asked for one."""
+    from PIL import Image
+
+    def _load_rgb(paths):
+        return [Image.open(p).convert("RGB").resize((image_size, image_size))
+                for p in paths]
+
     try:
-        from PIL import Image
         from steeldefect_active_learning.active_learning.anomaly import PatchCoreDetector
-
-        def _load_rgb(paths):
-            return [Image.open(p).convert("RGB").resize((image_size, image_size))
-                    for p in paths]
-
         det = PatchCoreDetector(backbone="resnet18", device=device, image_size=image_size)
         det.fit(_load_rgb(clean_paths))
-        return np.asarray(det.score(_load_rgb(stream_paths)), dtype=float)
-    except Exception as exc:  # pragma: no cover - optional baseline
-        print(f"[openset] PatchCore baseline skipped: {exc}")
-        return None
+    except (ImportError, OSError) as exc:
+        raise BaselineUnavailable(f"{type(exc).__name__}: {exc}") from exc
+    return np.asarray(det.score(_load_rgb(stream_paths)), dtype=float)

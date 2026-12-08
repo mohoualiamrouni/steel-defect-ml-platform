@@ -37,10 +37,13 @@ _os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 # subprocess; giving it the count directly avoids that crash.
 _os.environ.setdefault("LOKY_MAX_CPU_COUNT", str(_os.cpu_count() or 4))
 
-# Make console output robust to non-cp1252 chars (Δ, ·, …) on Windows terminals.
+# Make console output robust to non-cp1252 chars (Δ, ·, …) on Windows terminals. A stream
+# that cannot be reconfigured (no reconfigure(), as in a notebook, or a stream already
+# read from) is left as it is.
+import io as _io  # noqa: E402
 import sys as _sys  # noqa: E402
 for _stream in (_sys.stdout, _sys.stderr):
     try:
         _stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
-    except Exception:
+    except (AttributeError, _io.UnsupportedOperation):
         pass

@@ -202,17 +202,14 @@ def _extract_seg_features_from_mask(
         feats.append(float(region.axis_major_length) / max(region.axis_minor_length, 1e-8))  # elongation
         feats.append(perimeter / max(float(region.equivalent_diameter_area) * np.pi, 1e-8))  # roughness
 
-        # Skeleton features -------------------------------------------------
-        try:
-            skel = morphology.skeletonize(component_mask.astype(bool))
-            skel_length = float(skel.sum())
-            # Branch points: pixels with > 2 neighbours in the skeleton.
-            kernel = np.ones((3, 3), dtype=int)
-            neighbour_count = ndimage.convolve(skel.astype(int), kernel, mode="constant")
-            branch_pts = float(((neighbour_count > 3) & skel).sum())
-        except Exception:
-            skel_length = 0.0
-            branch_pts = 0.0
+        # Skeleton features (not wrapped: an error raises, where it used to store a
+        # length and a branch count of 0.0 that nothing had measured) ------------
+        skel = morphology.skeletonize(component_mask.astype(bool))
+        skel_length = float(skel.sum())
+        # Branch points: pixels with > 2 neighbours in the skeleton.
+        kernel = np.ones((3, 3), dtype=int)
+        neighbour_count = ndimage.convolve(skel.astype(int), kernel, mode="constant")
+        branch_pts = float(((neighbour_count > 3) & skel).sum())
         feats.append(skel_length)                               # skeleton_length
         feats.append(branch_pts)                                # skeleton_branch_points
 

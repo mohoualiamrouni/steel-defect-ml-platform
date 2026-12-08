@@ -76,6 +76,7 @@ from steeldefect_active_learning.active_learning.uncertainty import compute_unce
 from steeldefect_active_learning.config import PipelineConfig, load_config
 from steeldefect_active_learning.data.dataset import SteelDefectDataset
 from steeldefect_active_learning.models.model_loader import load_model
+from steeldefect_platform.optional_steps import OptionalSteps, exit_on_failed_steps
 
 
 # ---------------------------------------------------------------------------
@@ -387,17 +388,67 @@ def _plot_selection_diversity(
 
 
 # ---------------------------------------------------------------------------
+# Anomaly scoring helpers (section 3f)
+# ---------------------------------------------------------------------------
+
+def _image_class(path: str) -> str:
+    """The class of an image: the name of its folder (``<root>/<class>/<file>``)."""
+    return Path(path).parent.name
+
+
+def _read_rgb(paths):
+    """Open each image in RGB; return ``(images, unreadable paths)``. An image that cannot
+    be read (an OSError: a missing file, or bytes Pillow does not recognise) is listed."""
+    from PIL import Image
+
+    images, unreadable = [], []
+    for p in paths:
+        try:
+            with Image.open(p) as im:
+                images.append(im.convert("RGB"))
+        except OSError:
+            unreadable.append(p)
+    return images, unreadable
+
+
+def _anomaly_scores(detector, paths) -> np.ndarray:
+    """The detector's score of each image, NaN for an image that cannot be read. The
+    readable images are scored in one call, and an error of the detector raises."""
+    images, unreadable = _read_rgb(paths)
+    scores = np.full(len(paths), np.nan)
+    missing = set(unreadable)
+    readable = [i for i, p in enumerate(paths) if p not in missing]
+    if images:
+        scores[readable] = np.asarray(detector.score(images), dtype=float)
+    return scores
+
+
+def _anomaly_flags(scores: np.ndarray, threshold: float):
+    """Whether each score is above the threshold, as a nullable boolean array: missing
+    (NA) where there is no score."""
+    scores = np.asarray(scores, dtype=float)
+    return pd.array([None if np.isnan(s) else bool(s > threshold) for s in scores],
+                    dtype="boolean")
+
+
+# ---------------------------------------------------------------------------
 # Main pipeline
 # ---------------------------------------------------------------------------
 
-def run_pipeline(cfg: PipelineConfig) -> None:
+def run_pipeline(cfg: PipelineConfig) -> Dict[str, Any]:
     """Execute the full pipeline according to config.
 
     Args:
         cfg: Populated PipelineConfig dataclass (from load_config).
+
+    Returns:
+        ``{"failed_steps": [...]}``: the optional steps (the two selection figures) that
+        failed, also written to ``failed_steps.json`` in the output directory; the
+        command line exits with status 1 when there are any.
     """
     run_start = datetime.now()
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    steps = OptionalSteps("[pipeline]")
 
     # Reproducibility + structured logging — must run before any RNG is used.
     _setup_logging(level=cfg.runtime.log_level, log_file=cfg.runtime.log_file)
@@ -623,31 +674,25 @@ def run_pipeline(cfg: PipelineConfig) -> None:
     )
     _ok(f"Selected {len(candidates)} candidates  (method={selection_method})")
 
-    # 3e. Candidate uncertainty histogram (Settles 2010 validation)
-    try:
+    # 3e. Candidate uncertainty histogram (Settles 2010 validation). The two figures are
+    # optional steps: one that fails is recorded and fails the command line at the end,
+    # where it used to leave a traceback in a run that ended with status 0.
+    with steps.run("Candidate uncertainty plot"):
         _plot_candidate_uncertainty(
             uncertainty_scores=uncertainty_scores,
             selected_candidates=candidates,
             output_path=os.path.join(cfg.output.plots_dir, "candidate_uncertainty.png"),
         )
         _ok(f"Candidate uncertainty plot: {cfg.output.plots_dir}/candidate_uncertainty.png")
-    except Exception as _exc:
-        import traceback
-        _warn(f"Candidate uncertainty plot skipped: {_exc}")
-        traceback.print_exc()
 
     # 3f. Selection diversity scatter (Sener & Savarese 2018 CoreSet validation)
-    try:
+    with steps.run("Selection diversity plot"):
         _plot_selection_diversity(
             embeddings=embeddings,
             selected_candidates=candidates,
             output_path=os.path.join(cfg.output.plots_dir, "selection_diversity.png"),
         )
         _ok(f"Selection diversity plot: {cfg.output.plots_dir}/selection_diversity.png")
-    except Exception as _exc:
-        import traceback
-        _warn(f"Selection diversity plot skipped: {_exc}")
-        traceback.print_exc()
 
     # 3g. Export candidates
     candidates_df = candidates_to_dataframe(candidates, uncertainty_scores, cluster_ids)
@@ -668,23 +713,19 @@ def run_pipeline(cfg: PipelineConfig) -> None:
                   "with a global threshold only, so that is what runs.")
         try:
             from steeldefect_active_learning.active_learning.anomaly import PatchCoreDetector
-            from PIL import Image as _PILImage
 
-            # Collect normal-class images from the dataset
-            _normal_images = []
-            for i in range(len(dataset)):
-                item = dataset[i]
-                meta = getattr(item, "metadata", {})
-                label_str = str(meta.get("defect_type", meta.get("label", "")))
-                if label_str == str(cfg.anomaly.normal_class):
-                    img_path = item["path"] if isinstance(item, dict) else dataset.paths[i]
-                    try:
-                        _normal_images.append(_PILImage.open(img_path).convert("RGB"))
-                    except Exception:
-                        pass
+            # The normal-class images, by their folder (<root>/<class>/<file>, the layout
+            # of data/generate_sample_data.py). The loop read a "metadata" attribute that
+            # the dataset's (tensor, path) items do not have, so it never found one.
+            normal_paths = [p for p in dataset.paths
+                            if _image_class(p) == str(cfg.anomaly.normal_class)]
+            _normal_images, unread = _read_rgb(normal_paths)
+            if unread:
+                _warn(f"{len(unread)} of {len(normal_paths)} normal images could not be "
+                      f"read and are left out of the fit (first: {unread[0]})")
 
             if len(_normal_images) == 0:
-                _warn(f"No images found for normal_class='{cfg.anomaly.normal_class}' — "
+                _warn(f"No readable image in a folder named '{cfg.anomaly.normal_class}' — "
                       "trying to load saved PatchCore model.")
                 if os.path.exists(cfg.anomaly.model_path):
                     detector = PatchCoreDetector.load(cfg.anomaly.model_path)
@@ -706,35 +747,25 @@ def run_pipeline(cfg: PipelineConfig) -> None:
                 threshold = detector.threshold(fpr=cfg.anomaly.fpr)
                 _info(f"Anomaly threshold (FPR={cfg.anomaly.fpr:.2f}): {threshold:.4f}")
 
-                # Score all unlabeled images
+                # Score all unlabeled images. One that cannot be read gets no score (NaN)
+                # and no flag; a scoring error raises. Both used to give a score of 0.0,
+                # below any threshold, so a broken detector reported no anomaly.
                 _anom_paths = list(uncertainty_scores.keys())
-                _anom_images = []
-                for p in _anom_paths:
-                    try:
-                        _anom_images.append(_PILImage.open(p).convert("RGB"))
-                    except Exception:
-                        _anom_images.append(None)
-
-                anom_scores_list = []
-                for img in _anom_images:
-                    if img is not None:
-                        try:
-                            anom_scores_list.append(detector.score([img])[0])
-                        except Exception:
-                            anom_scores_list.append(0.0)
-                    else:
-                        anom_scores_list.append(0.0)
-
-                anom_scores_map = dict(zip(_anom_paths, anom_scores_list))
-                n_anomalies = sum(1 for s in anom_scores_list if s > threshold)
-                _ok(f"Anomaly scoring complete: {n_anomalies}/{len(_anom_paths)} "
-                    f"images above threshold ({cfg.anomaly.fpr:.0%} FPR)")
+                anom_scores = _anomaly_scores(detector, _anom_paths)
+                anom_flags = _anomaly_flags(anom_scores, threshold)
+                n_unscored = int(np.isnan(anom_scores).sum())
+                n_anomalies = int(anom_flags.sum())
+                _ok(f"Anomaly scoring complete: {n_anomalies}/{len(_anom_paths) - n_unscored} "
+                    f"scored images above threshold ({cfg.anomaly.fpr:.0%} FPR)")
+                if n_unscored:
+                    _warn(f"{n_unscored} of {len(_anom_paths)} images could not be read: "
+                          "no anomaly score")
 
                 # Annotate candidates CSV
-                candidates_df["anomaly_score"] = candidates_df["path"].map(
-                    lambda p: anom_scores_map.get(p, 0.0)
-                )
-                candidates_df["is_anomaly"] = candidates_df["anomaly_score"] > threshold
+                by_path = pd.Series(anom_scores, index=_anom_paths)
+                candidates_df["anomaly_score"] = candidates_df["path"].map(by_path)
+                candidates_df["is_anomaly"] = _anomaly_flags(
+                    candidates_df["anomaly_score"].to_numpy(dtype=float), threshold)
                 candidates_df.to_csv(out_path, index=False)
                 _ok(f"Candidates CSV updated with anomaly scores: {out_path}")
 
@@ -742,8 +773,8 @@ def run_pipeline(cfg: PipelineConfig) -> None:
                 anom_csv = os.path.join(cfg.output.dir, "anomaly_scores.csv")
                 pd.DataFrame({
                     "path": _anom_paths,
-                    "anomaly_score": anom_scores_list,
-                    "is_anomaly": [s > threshold for s in anom_scores_list],
+                    "anomaly_score": anom_scores,
+                    "is_anomaly": anom_flags,
                 }).to_csv(anom_csv, index=False)
                 _ok(f"Full anomaly scores: {anom_csv}")
 
@@ -759,8 +790,13 @@ def run_pipeline(cfg: PipelineConfig) -> None:
         _run_ab_testing(cfg, model_a, loader, device)
 
     # ── Done ─────────────────────────────────────────────────────────
+    steps.write(cfg.output.dir)
+    if steps.failed:
+        _warn(f"{len(steps.failed)} optional step(s) failed: see "
+              f"{os.path.join(cfg.output.dir, 'failed_steps.json')}")
     elapsed = (datetime.now() - run_start).total_seconds()
     _banner(f"DONE  (elapsed: {elapsed:.1f}s)")
+    return {"failed_steps": list(steps.failed)}
 
 
 # ---------------------------------------------------------------------------
@@ -985,7 +1021,7 @@ def main(argv=None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     args = _parse_args(argv)
-    run_pipeline(load_config(args.config))
+    exit_on_failed_steps(run_pipeline(load_config(args.config)), prefix="[pipeline]")
 
 
 if __name__ == "__main__":

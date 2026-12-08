@@ -454,13 +454,11 @@ def generate_synthetic_defect_data(
     # discriminative signal the CNN alone misses.  This is the calibration that
     # makes the H2 gain ("DefChars add NMI") an honest, reproducible effect
     # rather than an artifact: without it the CNN is near-perfectly separable
-    # and morphology adds nothing.
-    try:
-        from defect_clustering.analysis.regrouping_proposal import (
-            METALLURGICAL_FAMILIES as _FAM,
-        )
-    except Exception:
-        _FAM = {}
+    # and morphology adds nothing. The import is not wrapped: a failure used to leave every
+    # group its own family, so the data came out without the overlap, without a word.
+    from defect_clustering.analysis.regrouping_proposal import (
+        METALLURGICAL_FAMILIES as _FAM,
+    )
 
     # one anchor direction per family (families ~7 apart), groups offset ~2.5
     # from their family anchor (so within-family groups overlap in CNN space)
