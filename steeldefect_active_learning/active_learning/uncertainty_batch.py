@@ -9,9 +9,10 @@ uncertainty scores, and nothing in the package calls
 
 Strategies
 ----------
-* :func:`compute_powerbald_scores` — Kirsch et al. 2021 (arXiv:2106.12059).
-  Cheap stochastic batch acquisition: sample without replacement from
-  ``softmax(BALD / temperature)``.  $\\mathcal{O}(B)$ per step.
+* :func:`compute_powerbald_scores` — Kirsch et al. 2023, TMLR
+  (arXiv:2106.12059). Stochastic batch acquisition: draws without
+  replacement with probabilities proportional to ``BALD ** (1 / temperature)``,
+  their power acquisition.
 * :func:`compute_batchbald_canonical` — named after BatchBALD, Kirsch et al.
   2019 (arXiv:1906.08158), but its joint entropy treats the images as
   independent, so it selects as top-K BALD does: see its docstring.
@@ -105,8 +106,54 @@ def _individual_bald(probs: torch.Tensor, eps: float = 1e-10) -> torch.Tensor:
 
 
 # ---------------------------------------------------------------------------
-# PowerBALD — Kirsch et al. 2021 (arXiv:2106.12059)
+# PowerBALD — Kirsch et al. 2023, TMLR (arXiv:2106.12059)
 # ---------------------------------------------------------------------------
+
+# Scores down to this value are rounding in a BALD estimate and count as 0.
+POWER_SCORE_TOLERANCE = 1e-6
+
+
+def _power_acquisition(
+    scores: np.ndarray,
+    k: int,
+    temperature: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Indices of ``k`` items drawn without replacement with p_i ∝ s_i ** (1 / temperature).
+
+    Power acquisition (Kirsch et al. 2023, Table 2), with β = 1 / temperature:
+    temperature 1 is their β = 1, temperature → 0 tends to the top-k by score,
+    and a large temperature to a uniform draw among the items of positive score.
+    The draw is the Gumbel-top-k: the k largest β·log(s_i) + G_i, with G_i
+    independent standard Gumbel variables, are a sample without replacement
+    from p ∝ s ** β (their Proposition 3.1), in the order of the draws.
+
+    The rule needs non-negative scores: values down to -POWER_SCORE_TOLERANCE
+    count as 0, lower ones raise ValueError, as do non-finite ones. An item of
+    score 0 has probability 0; when fewer than k items score above 0, the rest
+    are drawn uniformly among the items of score 0.
+    """
+    if temperature <= 0:
+        raise ValueError("temperature must be > 0")
+    s = np.asarray(scores, dtype=np.float64)
+    if not np.isfinite(s).all():
+        raise ValueError("power acquisition needs finite scores")
+    if s.size and s.min() < -POWER_SCORE_TOLERANCE:
+        raise ValueError(
+            f"power acquisition needs non-negative scores; the lowest is {s.min():.3g}"
+        )
+    k = min(int(k), s.size)
+    if k <= 0:
+        return np.empty(0, dtype=np.int64)
+
+    positive = np.flatnonzero(s > 0)
+    keys = np.log(s[positive]) / float(temperature) + rng.gumbel(size=positive.size)
+    chosen = positive[np.argsort(-keys, kind="stable")[:k]]
+    if chosen.size < k:
+        zero = np.flatnonzero(s <= 0)
+        chosen = np.concatenate([chosen, rng.choice(zero, size=k - chosen.size, replace=False)])
+    return chosen
+
 
 def compute_powerbald_scores(
     model: nn.Module,
@@ -117,21 +164,21 @@ def compute_powerbald_scores(
     device: str = "cpu",
     random_state: int = 42,
 ) -> List[str]:
-    """PowerBALD stochastic batch acquisition (Kirsch et al. 2021).
+    """PowerBALD stochastic batch acquisition (Kirsch et al. 2023, TMLR).
 
     Algorithm
     ---------
     1. Compute per-item BALD scores ``s_i`` from MC probabilities.
-    2. Form sampling weights ``w_i = exp(s_i / T)`` where ``T`` is a
-       temperature parameter (``temperature=0`` recovers the deterministic
-       top-K BALD baseline; ``temperature=1`` is the recommended default).
-    3. Sample ``batch_size`` items without replacement using
-       ``np.random.choice`` with weights ``w_i / sum(w_i)``.
+    2. Sampling probabilities ``p_i ∝ s_i ** (1 / T)``, the power acquisition
+       of Kirsch et al. (their Table 2) with β = 1 / T: ``temperature=1`` is
+       their β = 1, and ``temperature`` → 0 tends to the top-K BALD baseline.
+    3. Draw ``batch_size`` items without replacement (Gumbel-top-k, see
+       :func:`_power_acquisition`).
 
-    Cost is :math:`\\mathcal{O}(B)` per step *after* the MC passes — much
-    cheaper than canonical BatchBALD's :math:`\\mathcal{O}(B \\cdot |U|)`
-    while empirically retaining most of its diversity benefit (see
-    Kirsch 2021 §3 and figures 2–3).
+    After the MC passes, the draw costs one sort of the pool, where BatchBALD
+    evaluates every remaining candidate at each of its ``batch_size`` greedy
+    steps. On Repeated-MNIST, Kirsch et al. find PowerBALD above BALD and
+    BADGE and on par with BatchBALD (their §3, figure 2).
 
     Parameters
     ----------
@@ -145,9 +192,9 @@ def compute_powerbald_scores(
     n_mc_passes : int
         T in BALD, default 10.
     temperature : float
-        Temperature for the softmax over BALD scores.  ``> 0``.  Larger
-        values flatten the distribution (more exploration), smaller
-        values concentrate on top BALD items (more exploitation).
+        ``> 0``; β = 1 / temperature in ``p ∝ BALD ** β``. Larger values
+        flatten the distribution (more exploration), smaller values
+        concentrate it on the top BALD items (more exploitation).
     device : str
         Torch device.
     random_state : int
@@ -167,18 +214,9 @@ def compute_powerbald_scores(
     if len(paths) == 0 or batch_size <= 0:
         return []
 
-    bald = _individual_bald(probs)  # (N,)
-    bald_np = bald.numpy()
-
-    # Numerically-stable softmax (subtract max).
-    log_w = bald_np / float(temperature)
-    log_w -= log_w.max()
-    w = np.exp(log_w, dtype=np.float64)
-    w = w / w.sum()
-
+    bald = _individual_bald(probs).numpy()  # (N,)
     rng = np.random.default_rng(random_state)
-    n_pick = min(batch_size, len(paths))
-    sampled_idx = rng.choice(len(paths), size=n_pick, replace=False, p=w)
+    sampled_idx = _power_acquisition(bald, batch_size, temperature, rng)
     return [paths[i] for i in sampled_idx]
 
 
@@ -196,8 +234,12 @@ def powerbald_select_from_scores(
     forward passes are run.  Suitable for the
     :func:`candidate_selector.select_candidates` dispatcher.
 
-    Algorithm: sample ``batch_size`` paths without replacement using
-    weights ``softmax(score / temperature)`` (Kirsch et al. 2021).
+    Algorithm: draw ``batch_size`` paths without replacement with
+    probabilities ``∝ score ** (1 / temperature)``, the power acquisition of
+    Kirsch et al. (2023); on scores other than BALD (entropy, margin) it is
+    the same rule applied to them. The scores must be non-negative, as all
+    those of :func:`uncertainty.compute_uncertainty` are (see
+    :func:`_power_acquisition`).
     """
     if temperature <= 0:
         raise ValueError("temperature must be > 0")
@@ -205,17 +247,8 @@ def powerbald_select_from_scores(
     if not paths or batch_size <= 0:
         return []
     scores = np.asarray([uncertainty_scores[p] for p in paths], dtype=np.float64)
-    log_w = scores / float(temperature)
-    log_w -= log_w.max()
-    w = np.exp(log_w)
-    if not np.isfinite(w).all() or w.sum() <= 0:
-        # Degenerate distribution → fall back to top-K.
-        order = np.argsort(scores)[::-1][:batch_size]
-        return [paths[i] for i in order]
-    w = w / w.sum()
     rng = np.random.default_rng(random_state)
-    n_pick = min(batch_size, len(paths))
-    sampled_idx = rng.choice(len(paths), size=n_pick, replace=False, p=w)
+    sampled_idx = _power_acquisition(scores, batch_size, temperature, rng)
     return [paths[i] for i in sampled_idx]
 
 

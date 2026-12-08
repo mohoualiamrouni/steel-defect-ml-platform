@@ -295,9 +295,9 @@ def select_candidates(
         return sorted_paths[:labeling_budget]
 
     elif method == "powerbald":
-        # PowerBALD: temperature-softmax sampling without replacement over
-        # the existing uncertainty scores (Kirsch et al. 2021, arXiv:2106.12059).
-        # Cheap O(B), no MC passes beyond what was already done to populate
+        # PowerBALD: power acquisition, p ∝ score ** β with β = 1, drawn without
+        # replacement over the existing uncertainty scores (Kirsch et al. 2023,
+        # TMLR; arXiv:2106.12059). No MC passes beyond those that produced
         # uncertainty_scores.
         from steeldefect_active_learning.active_learning.uncertainty_batch import (
             powerbald_select_from_scores,
