@@ -19,11 +19,13 @@ coreset (Sener & Savarese ICLR 2018)
     δ(S) = max_{x∉S} min_{s∈S} d(x,s) and bounds generalization gap.
     Requires `embeddings_dict` to be provided.
 
-sensitivity (Axiotis et al. 2024)
+sensitivity (after Axiotis et al. 2024)
     Clustering-based sensitivity sampling:
         s(x_i) = d(x_i, μ_{C(i)})² / Φ_k  +  1 / |C(i)|
-    Samples proportional to s(x_i); provably preserves average loss
-    up to (1±ε) factor.
+    Draws the batch without replacement with weights s(x_i) and returns no
+    importance weights: a subset biased towards outlying points and small
+    clusters. The (1±ε) guarantee on the average loss, claimed here before,
+    holds for a weighted sample drawn with replacement, which this is not.
     Requires `embeddings_dict` to be provided.
 
 badge (Ash et al. 2020)
