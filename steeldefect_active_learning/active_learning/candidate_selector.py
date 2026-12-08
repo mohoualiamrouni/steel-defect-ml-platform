@@ -435,7 +435,7 @@ def _typiclust_select(
 ) -> List[str]:
     """TypiClust: select the most typical (densest) point per cluster.
 
-    Algorithm (Hacohen et al. 2022, NeurIPS):
+    Algorithm (Hacohen et al. 2022, ICML):
       1. Cluster the unlabeled pool into K = labeling_budget clusters
          with k-means.
       2. For each cluster, compute typicality via k-NN density:

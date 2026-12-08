@@ -8,7 +8,7 @@ Grading is **defect-driven**: each candidate piece is evaluated by
 querying the defects that fall within its physical bounds and taking
 the maximum predicted severity.  This eliminates the information loss
 inherent in heatmap-based grading (COAML principle: align prediction
-with decision, cf. Schiffer et al. 2026).
+with decision, cf. Schiffer et al. 2026, arXiv:2601.10583).
 """
 
 from __future__ import annotations

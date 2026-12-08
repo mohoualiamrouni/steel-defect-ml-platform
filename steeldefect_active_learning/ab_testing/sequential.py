@@ -13,7 +13,7 @@ are diagnostics: the promotion gate (``promotion.decide_promotion``) reads neith
    stopping (:class:`MSPRT` gives simulated rates for other differences). It mixes the
    likelihood ratio over a normal prior N(0, mixing_var) on the standardised effect
    theta / sigma:
-     - known variance (``sigma_sq``): the Gaussian mixture of Johari, Pekelis & Walsh (2017);
+     - known variance (``sigma_sq``): the Gaussian mixture of Johari, Pekelis & Walsh (2015);
      - unknown variance (the default): the scale-invariant mixture of Lai (1976), a function
        of the one-sample t statistic.
 2. O'Brien & Fleming (1979) boundaries for K equally spaced looks, with the constant
@@ -38,10 +38,12 @@ References:
         Ann. Math. Statist. 41(5).
     Lai (1976) "On confidence sequences", Ann. Statist. 4(2): the t statistic's
         boundary-crossing probabilities.
-    Johari, Pekelis & Walsh (2017) "Always valid inference: bringing sequential analysis
-        to A/B testing", arXiv:1512.04922.
+    Johari, Pekelis & Walsh (2015) "Always valid inference: bringing sequential analysis
+        to A/B testing", arXiv:1512.04922; published as Johari, Koomen, Pekelis & Walsh
+        (2022) "Always valid inference: continuous monitoring of A/B tests", Operations
+        Research 70(3):1806-1821.
     Perez-Ortiz, Lardy, de Heide & Grunwald (2024) "E-statistics, group invariance and
-        anytime-valid testing", Ann. Statist. 52(4).
+        anytime-valid testing", Ann. Statist. 52(4):1410-1432.
     O'Brien & Fleming (1979) "A multiple testing procedure for clinical trials",
         Biometrics 35(3).
     Armitage, McPherson & Rowe (1969) "Repeated significance tests on accumulating data",
@@ -82,7 +84,7 @@ class MSPRT:
     with probability at least 1 - alpha it holds theta at every n at once, so the
     intersection of the looks' intervals does too.
 
-    - Known variance sigma^2 (Johari et al. 2017, with their tau^2 = g * sigma^2), where
+    - Known variance sigma^2 (Johari et al. 2015, with their tau^2 = g * sigma^2), where
       z = sqrt(n) (mean - theta0) / sigma:
           log Lambda_n = -1/2 log(1 + n g) + n g / (1 + n g) * z^2 / 2.
     - Unknown variance (Lai 1976): the Bayes factor of the same mixture with the right

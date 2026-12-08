@@ -25,7 +25,7 @@ Ensemble-based:
                        Requires passing multiple model checkpoints.
 
 Single-pass deterministic:
-    ddu              — Deep Deterministic Uncertainty (Mukhoti et al. 2022)
+    ddu              — Deep Deterministic Uncertainty (Mukhoti et al. 2023)
                        Fits a Gaussian per class in embedding space post-training;
                        uncertainty = -max_c log N(z; μ_c, Σ_c)  (negative log-likelihood)
                        Single forward pass — no MC dropout required.
@@ -37,7 +37,7 @@ References:
     Ash et al. (2020) "BADGE" — arXiv:1906.03671.
     Lakshminarayanan et al. (2017) "Deep Ensembles" — arXiv:1612.01474.
     Kendall & Gal (2017) "What Uncertainties Do We Need?" — arXiv:1703.04977.
-    Mukhoti et al. (2022) "Deep Deterministic Uncertainty" — arXiv:2102.11582.
+    Mukhoti et al. (2023) "Deep Deterministic Uncertainty: A New Simple Baseline", CVPR — arXiv:2102.11582.
 """
 
 from __future__ import annotations
@@ -296,7 +296,7 @@ def compute_ensemble_uncertainty(
 
 
 # ---------------------------------------------------------------------------
-# DDU — Deep Deterministic Uncertainty (Mukhoti et al. 2022)
+# DDU — Deep Deterministic Uncertainty (Mukhoti et al. 2023)
 # ---------------------------------------------------------------------------
 
 def fit_ddu_model(
@@ -305,7 +305,7 @@ def fit_ddu_model(
 ) -> Dict[str, object]:
     """Fit per-class Gaussians in embedding space for DDU.
 
-    DDU (Mukhoti et al. 2022, arXiv:2102.11582) fits a Gaussian Discriminant
+    DDU (Mukhoti et al. 2023, arXiv:2102.11582) fits a Gaussian Discriminant
     Analysis (GDA) model on labeled embeddings post-training.  At inference,
     uncertainty = -max_c log N(z; μ_c, Σ_c) (negative log-likelihood under
     the most likely class Gaussian).
@@ -364,7 +364,7 @@ def apply_spectral_normalization(
     model: nn.Module,
     skip_final_layer: bool = True,
 ) -> nn.Module:
-    """Apply spectral normalization for DDU (Mukhoti et al. 2022).
+    """Apply spectral normalization for DDU (Mukhoti et al. 2023).
 
     Spectral normalization constrains the Lipschitz constant of each layer
     to be <= 1, ensuring the network is distance-preserving in feature space.
@@ -408,7 +408,7 @@ def apply_spectral_normalization(
 
     print(f"[uncertainty] Spectral normalization applied to {n_normalized} layers"
           + (f" ({n_already} already normalized)" if n_already else "")
-          + " (Mukhoti et al. 2022 — DDU)")
+          + " (Mukhoti et al. 2023 — DDU)")
     return model
 
 
@@ -483,7 +483,7 @@ def compute_uncertainty(
                      'bald', 'mc_entropy' — MC Dropout (Houlsby 2011, Gal 2016)
                      'badge' — use compute_badge_embeddings() instead (Ash 2020)
                      'ensemble' — use compute_ensemble_uncertainty() instead
-                     'ddu' — use compute_ddu_uncertainty() instead (Mukhoti 2022)
+                     'ddu' — use compute_ddu_uncertainty() instead (Mukhoti 2023)
         device:      Torch device string.
         task:        'classification' or 'segmentation'.
         normalize:   If True, divide entropy-based scores by log(n_classes) → [0,1].

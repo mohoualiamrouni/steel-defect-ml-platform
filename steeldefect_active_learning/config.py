@@ -150,7 +150,7 @@ class ABTestingConfig:
                                        sequential diagnostic block on the paired
                                        confidence differences: the mSPRT's always-valid
                                        p-value and confidence sequence (Lai 1976; Johari
-                                       et al. 2017), or O'Brien-Fleming at the run's single
+                                       et al. 2015), or O'Brien-Fleming at the run's single
                                        look. The gate does not read it.
         bayesian_decision_threshold:   The level that the diagnostic Bayesian blocks
                                        compare P(B > A) with, in their

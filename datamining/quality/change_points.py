@@ -1,6 +1,6 @@
 """Change-point detection on 1D quality profiles.
 
-Wraps the *ruptures* library (Truong, Oudre & Vayer, 2020) to find
+Wraps the *ruptures* library (Truong, Oudre & Vayatis, 2020, Signal Processing 167:107299) to find
 natural quality transitions along the length or width of a coil.
 These change points serve as candidate cut positions for the
 guillotine optimiser.

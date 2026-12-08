@@ -14,14 +14,16 @@ Advanced selection strategies (do not cluster — directly select a budget):
                   Minimizes the covering radius δ(S) = max_{x∉S} min_{s∈S} d(x,s).
                   Selects the most geometrically diverse subset.
     sensitivity — Clustering-based sensitivity sampling (after Axiotis et al., 2024)
-                  s(x_i) = d(x_i, μ_{C(i)})² / Φ_k + 1 / |C(i)|
-                  Draws without replacement and returns no weights, so the (1±ε)
-                  guarantee of weighted sampling with replacement does not apply.
+                  s(x_i) = d(x_i, μ_{C(i)})² / Φ_k + 1 / |C(i)|, the classic sensitivity
+                  bound of k-means. Draws without replacement and returns no weights, so
+                  the guarantee of Axiotis et al. (a weighted sample, see
+                  sensitivity_sample) does not apply.
 
 References:
-    Sener & Savarese (2018) "Active Learning for CNNs: A Core-Set Approach" ICLR.
+    Sener & Savarese (2018) "Active Learning for Convolutional Neural Networks: A Core-Set
+        Approach", ICLR.
     Axiotis et al. (2024) "Data-Efficient Learning via Clustering-Based Sensitivity
-        Sampling: Foundation Models and Beyond" NeurIPS.
+        Sampling: Foundation Models and Beyond", ICML (PMLR 235) — arXiv:2402.17327.
 """
 
 from __future__ import annotations
