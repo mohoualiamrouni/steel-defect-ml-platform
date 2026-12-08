@@ -204,6 +204,13 @@ def _validate(cfg: SSLPipelineConfig) -> None:
     d, e, s = cfg.data, cfg.encoder, cfg.ssl
     if d.image_size < 16:
         raise ValueError("data.image_size must be >= 16")
+    if d.source == "synthetic":
+        # The synthetic pools are drawn by P1's class generators, which need 42 px; below,
+        # the run crashed in the pool builder, on a seed-dependent image.
+        from steeldefect_active_learning.data.generate_sample_data import MIN_IMAGE_SIZE
+        if d.image_size < MIN_IMAGE_SIZE:
+            raise ValueError(f"data.image_size must be >= {MIN_IMAGE_SIZE} with synthetic "
+                             f"data: P1's class generators draw the pools")
     if d.n_labeled_per_class < 5:
         raise ValueError("data.n_labeled_per_class must be >= 5 (Mahalanobis estimable)")
     if not (0.0 < d.novel_frac_in_stream < 1.0):

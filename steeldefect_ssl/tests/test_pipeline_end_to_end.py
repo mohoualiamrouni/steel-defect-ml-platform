@@ -19,7 +19,7 @@ FIGURES = ("ssl_loss_curve.png", "embedding_umap.png", "probe_bar.png",
 def test_a_tiny_run_goes_through_every_stage(tmp_path):
     out = tmp_path / "out"
     cfg = from_dict({
-        # 48 px: the P1 generators need images of 40 px at least.
+        # 48 px: the P1 generators need images of 42 px at least (MIN_IMAGE_SIZE).
         "data": {"image_dir": str(tmp_path / "pools"), "image_size": 48,
                  "n_total_unlabeled": 64, "n_labeled_per_class": 5, "n_eval_per_class": 4,
                  "stream_n": 40, "novel_frac_in_stream": 0.25, "seed": 0},

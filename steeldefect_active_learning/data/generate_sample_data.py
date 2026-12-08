@@ -794,6 +794,21 @@ GENERATORS = {
 # Main generation routine
 # ─────────────────────────────────────────────────────────────────────────────
 
+#: The smallest image side that every class generator supports. The roll marks' spots
+#: draw a height in [2, size // 14), which is empty below 42 px; measured over 300 seeds
+#: per class, every generator passes from 42 px on, and the roll marks fail for some
+#: seeds at 38 to 41 px (so the failure below 42 px depends on the seed).
+MIN_IMAGE_SIZE = 42
+
+
+def check_image_size(size: int) -> int:
+    """Return ``size``, or raise ValueError when the class generators cannot draw it."""
+    if int(size) < MIN_IMAGE_SIZE:
+        raise ValueError(f"image size {size} px is below {MIN_IMAGE_SIZE} px, the smallest "
+                         "that every class generator can draw")
+    return int(size)
+
+
 def generate_dataset(
     output_dir: str = "data/sample_images",
     n_per_class: int = 100,
@@ -816,7 +831,10 @@ def generate_dataset(
     Args:
         output_dir:  Root directory (created if missing).
         n_per_class: Number of images per defect class (11 classes total).
-        image_size:  Square image side length in pixels.
+        image_size:  Square image side length in pixels, at least
+                     :data:`MIN_IMAGE_SIZE` (a smaller size raises ValueError before
+                     anything is written; it used to crash partway, on a seed-dependent
+                     image).
         seed:        Random seed for reproducibility.
         train_frac:  Fraction of images assigned to the training split.
         val_frac:    Fraction assigned to validation.
@@ -824,6 +842,7 @@ def generate_dataset(
     Returns:
         DataFrame: path, class_id, class_name, has_defect, split
     """
+    check_image_size(image_size)
     rng = np.random.default_rng(seed)
     out = Path(output_dir)
     records = []
@@ -1071,9 +1090,12 @@ def _parse():
     p.add_argument("--n_per_class", type=int, default=100,
                    help="Images per class — 11 classes total (default: 100)")
     p.add_argument("--size",        type=int, default=128,
-                   help="Image side length in pixels (default: 128)")
+                   help=f"Image side length in pixels, at least {MIN_IMAGE_SIZE} (default: 128)")
     p.add_argument("--seed",        type=int, default=42)
-    return p.parse_args()
+    args = p.parse_args()
+    if args.size < MIN_IMAGE_SIZE:
+        p.error(f"--size {args.size}: the class generators need at least {MIN_IMAGE_SIZE} px")
+    return args
 
 
 if __name__ == "__main__":
