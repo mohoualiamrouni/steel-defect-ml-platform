@@ -8,6 +8,7 @@ with interaction values (Lundberg et al. 2020).
 from __future__ import annotations
 
 import inspect
+import textwrap
 import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
@@ -289,19 +290,21 @@ def plot_optuna_history(study: "optuna.Study") -> plt.Figure:
     ax.set_ylabel("Normalized value")
     ax.set_title("Top-10 Trials (parallel coordinates)")
 
-    # Panel 3: Hyperparameter importances
+    # Panel 3: Hyperparameter importances. Optuna raises ValueError without a completed
+    # trial and RuntimeError with a single one; the panel prints its message. It used to
+    # print "Not enough trials" for any error, whatever it was.
     ax = axes[1, 0]
+    ax.set_title("Hyperparameter Importances")
     try:
         importances = optuna.importance.get_param_importances(study)
+    except (ValueError, RuntimeError) as exc:
+        ax.text(0.5, 0.5, "\n".join(textwrap.wrap(f"Not computed: {exc}", 40)),
+                ha="center", va="center", transform=ax.transAxes, fontsize=8)
+    else:
         names = list(importances.keys())
         vals = list(importances.values())
         ax.barh(names[::-1], vals[::-1], color="#3498db")
         ax.set_xlabel("Importance")
-        ax.set_title("Hyperparameter Importances")
-    except Exception:
-        ax.text(0.5, 0.5, "Not enough trials\nfor importance",
-                ha="center", va="center", transform=ax.transAxes)
-        ax.set_title("Hyperparameter Importances")
 
     # Panel 4: Best params summary table
     ax = axes[1, 1]
@@ -447,7 +450,7 @@ def compute_shap_explanations(
     n_background: int = 500,
     output_dir: str | None = None,
     random_state: int = 42,
-) -> tuple[np.ndarray, plt.Figure, plt.Figure, plt.Figure, plt.Figure | None]:
+) -> tuple[np.ndarray, plt.Figure, plt.Figure, plt.Figure, plt.Figure]:
     """Compute SHAP values, dependence plots, and interaction values.
 
     Uses TreeExplainer (Lundberg et al. 2020) for exact Shapley values
@@ -458,7 +461,9 @@ def compute_shap_explanations(
         fig_beeswarm: SHAP beeswarm summary plot
         fig_bar: SHAP mean absolute bar plot
         fig_dep: SHAP dependence plots for top-3 features
-        fig_interact: SHAP interaction heatmap (or None if failed)
+        fig_interact: SHAP interaction heatmap, or, when SHAP could not compute the
+            interaction values, a page that gives its error (it was None, and the
+            report dropped the page)
     If output_dir is provided, saves figures there.
     """
     # Use a background subset if the dataset is larger than n_background
@@ -539,10 +544,20 @@ def compute_shap_explanations(
     fig_dep.tight_layout(rect=[0, 0, 1, 0.94])
 
     # --- Interaction heatmap ---
-    fig_interact = None
+    # Only SHAP's computation is guarded: TreeExplainer fails on some shap/xgboost version
+    # pairs. The page then says why, where it used to vanish from the report behind a
+    # warning, and the plotting below, this module's own code, raises on an error.
     try:
-        explainer_interact = shap.TreeExplainer(model)
-        interaction_values = explainer_interact.shap_interaction_values(background)
+        interaction_values = shap.TreeExplainer(model).shap_interaction_values(background)
+    except Exception as exc:  # noqa: BLE001 — shown on its page of the report, and warned
+        reason = f"{type(exc).__name__}: {exc}"
+        warnings.warn(f"SHAP interaction computation failed: {reason}")
+        fig_interact, ax_int = plt.subplots(figsize=(11.69, 8.27))
+        ax_int.axis("off")
+        ax_int.set_title("SHAP Interaction Values (Lundberg et al. 2020)")
+        ax_int.text(0.5, 0.5, "\n".join(["Not computed:"] + textwrap.wrap(reason, 90)),
+                    ha="center", va="center", transform=ax_int.transAxes, fontsize=10)
+    else:
         # interaction_values shape: (n_samples, n_features, n_features)
         mean_interact = np.abs(interaction_values).mean(axis=0)
         n_show = min(10, mean_interact.shape[0])
@@ -569,8 +584,6 @@ def compute_shap_explanations(
         plt.colorbar(im, ax=ax_int, shrink=0.8, label="Mean |SHAP interaction|")
         ax_int.set_title("SHAP Interaction Values (Lundberg et al. 2020)")
         fig_interact.tight_layout()
-    except Exception as e:
-        warnings.warn(f"SHAP interaction computation failed: {e}")
 
     if output_dir is not None:
         out = Path(output_dir)
@@ -578,8 +591,7 @@ def compute_shap_explanations(
         fig_beeswarm.savefig(out / "shap_beeswarm.png", dpi=150, bbox_inches="tight")
         fig_bar.savefig(out / "shap_bar.png", dpi=150, bbox_inches="tight")
         fig_dep.savefig(out / "shap_dependence.png", dpi=150, bbox_inches="tight")
-        if fig_interact is not None:
-            fig_interact.savefig(out / "shap_interactions.png", dpi=150, bbox_inches="tight")
+        fig_interact.savefig(out / "shap_interactions.png", dpi=150, bbox_inches="tight")
 
     return shap_values, fig_beeswarm, fig_bar, fig_dep, fig_interact
 

@@ -296,6 +296,24 @@ def _save_existing_fig(pdf: PdfPages, fig) -> None:
     plt.close(fig)
 
 
+def _page_shap_bar(pdf: PdfPages, shap_values: np.ndarray, feature_names: List[str]) -> None:
+    """The 15 features of largest mean |SHAP value|. Not wrapped: an error raises, where a
+    try dropped the page from the PDF without a word."""
+    fig_bar, ax_bar = plt.subplots(figsize=(11.69, 8.27))
+    mean_abs = np.abs(shap_values).mean(axis=0)
+    top_idx = np.argsort(mean_abs)[-15:]
+    ax_bar.barh(
+        [feature_names[i] for i in top_idx],
+        mean_abs[top_idx],
+        color="#3498db",
+    )
+    ax_bar.set_xlabel("Mean |SHAP value|")
+    ax_bar.set_title("Top 15 Feature Importances (SHAP)")
+    fig_bar.tight_layout()
+    pdf.savefig(fig_bar)
+    plt.close(fig_bar)
+
+
 def generate_datamining_report(
     coil_id: str,
     defects_df: pd.DataFrame,
@@ -345,22 +363,7 @@ def generate_datamining_report(
 
         # Page 7: SHAP bar chart (if provided)
         if shap_values is not None and feature_names is not None:
-            try:
-                fig_bar, ax_bar = plt.subplots(figsize=(11.69, 8.27))
-                mean_abs = np.abs(shap_values).mean(axis=0)
-                top_idx = np.argsort(mean_abs)[-15:]
-                ax_bar.barh(
-                    [feature_names[i] for i in top_idx],
-                    mean_abs[top_idx],
-                    color="#3498db",
-                )
-                ax_bar.set_xlabel("Mean |SHAP value|")
-                ax_bar.set_title("Top 15 Feature Importances (SHAP)")
-                fig_bar.tight_layout()
-                pdf.savefig(fig_bar)
-                plt.close(fig_bar)
-            except Exception:
-                pass
+            _page_shap_bar(pdf, shap_values, feature_names)
 
         # Page 8: SHAP dependence plots (top-3 features)
         _save_existing_fig(pdf, shap_dependence_fig)
