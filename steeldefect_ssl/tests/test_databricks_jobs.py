@@ -1,7 +1,7 @@
 """The P4 Databricks tasks: a registration or a write they were asked for either happens or
 fails the task. Both used to be best-effort, printed as "skipped" in a task that ended as
 a success. The training and the scoring are stood in for; the Spark write itself runs in
-test_databricks_spark.py."""
+steeldefect_platform/tests/test_novelty_candidates_spark.py."""
 from __future__ import annotations
 
 import sys

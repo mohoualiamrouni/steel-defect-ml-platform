@@ -1,10 +1,12 @@
-"""The novelty-candidate write of 03_openset_score on a local Spark session with Delta Lake.
+"""The novelty-candidate write of P4's 03_openset_score on a local Spark session with
+Delta Lake: the rows of a companion table, under its DDL.
 
 The CI's ``spark`` job runs this module (Spark 3.5 and Delta 3.2, as on the bundle's 15.4
 runtime, with Java 17). It is skipped where pyspark, delta-spark or Java is missing, which
 includes the ``test`` job; with ``STEELDEFECT_REQUIRE_SPARK=1``, as in the ``spark`` job, a
-missing piece fails the module instead. The scoring itself needs torch, which that job does
-not install: the rows are made by ``candidate_frame``, as the task makes them.
+missing piece fails the module instead. That job installs no torch, which the scoring
+needs: the rows are made by ``candidate_frame``, as the task makes them, and the module
+sits with the platform's tests, since the P4 tests' conftest imports torch.
 """
 from __future__ import annotations
 

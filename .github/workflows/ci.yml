@@ -85,7 +85,7 @@ jobs:
           "$JAVA_HOME/bin/java" -version
           pytest -q -rfs -m spark flatness_clustering/tests/test_databricks_spark.py \
             defect_clustering/tests/test_databricks_spark.py \
-            steeldefect_ssl/tests/test_databricks_spark.py
+            steeldefect_platform/tests/test_novelty_candidates_spark.py
 
   # The notebooks are published with their outputs. Running them every week, and on
   # demand, shows when a change in the code or a new release of a dependency breaks one.
