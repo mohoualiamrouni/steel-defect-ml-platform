@@ -9,6 +9,9 @@ stratified (default)
     3. Pick top-K images per cluster where K = budget // n_clusters.
     4. Distribute any remainder to the clusters with the highest
        average uncertainty.
+    5. A cluster smaller than its share hands the rest on to the clusters
+       that still have images, in the same way, until the budget or the
+       pool is spent.
 
 coreset (Sener & Savarese ICLR 2018)
     Greedy k-center: iteratively select the unlabeled point farthest
@@ -307,7 +310,15 @@ def _stratified_select(
     cluster_assignments: Dict[str, int],
     labeling_budget: int,
 ) -> List[str]:
-    """Original stratified uncertainty + diversity selection."""
+    """Stratified uncertainty + diversity selection: the budget is shared evenly among the
+    clusters, the remainder going to those of highest mean uncertainty, and each cluster
+    gives its most uncertain images.
+
+    A cluster smaller than its share gives all it has, and the shortfall is shared again,
+    the same way, among the clusters that still have images, until the budget or the pool
+    is spent. It used to be dropped: with a cluster of 1 image and another of 10, a budget
+    of 6 returned 4 images. When no cluster falls short, the selection is unchanged.
+    """
     paths = list(uncertainty_scores.keys())
     df = pd.DataFrame({
         "path": paths,
@@ -317,26 +328,30 @@ def _stratified_select(
     df = df.sort_values("uncertainty", ascending=False)
 
     clusters = sorted(df["cluster"].unique())
-    n_clusters = len(clusters)
-
-    if n_clusters == 0:
+    if len(clusters) == 0:
         return []
 
-    base_budget = labeling_budget // n_clusters
-    remainder = labeling_budget % n_clusters
-
-    cluster_mean_unc = (
+    sizes = df.groupby("cluster").size()
+    by_mean_uncertainty = (
         df.groupby("cluster")["uncertainty"].mean()
-        .sort_values(ascending=False)
+        .sort_values(ascending=False).index.tolist()
     )
-    top_clusters_for_remainder = cluster_mean_unc.index[:remainder].tolist()
+    quota = {c: 0 for c in clusters}
+    remaining = min(int(labeling_budget), len(df))
+    open_clusters = list(clusters)
+    while remaining > 0 and open_clusters:
+        share, extra = divmod(remaining, len(open_clusters))
+        gets_extra = set([c for c in by_mean_uncertainty if c in open_clusters][:extra])
+        for c in open_clusters:
+            take = min(share + (c in gets_extra), int(sizes[c]) - quota[c])
+            quota[c] += take
+            remaining -= take
+        open_clusters = [c for c in open_clusters if quota[c] < sizes[c]]
 
     selected: List[str] = []
     for cluster_id in clusters:
         cluster_df = df[df["cluster"] == cluster_id]
-        extra = 1 if cluster_id in top_clusters_for_remainder else 0
-        quota = base_budget + extra
-        selected.extend(cluster_df.head(quota)["path"].tolist())
+        selected.extend(cluster_df.head(quota[cluster_id])["path"].tolist())
 
     return selected
 
