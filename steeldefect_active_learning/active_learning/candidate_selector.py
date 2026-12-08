@@ -48,10 +48,12 @@ typiclust (Hacohen et al. 2022, ICML)
     Does NOT require precomputed uncertainty scores.
     Requires `embeddings_dict` to be provided.
 
-cal (Margatina et al. 2021, Contrastive Active Learning)
+cal (Margatina et al. 2021, EMNLP, Contrastive Active Learning)
     Selects points that are close to labeled examples in feature space
     but have divergent predictions — contrastive border cases.
     score(x_p) = max_{x_i in KNN_labeled(x_p)} KL(p(y|x_i) || p(y|x_p))
+    The paper scores with the mean of these KL (their Algorithm 1); the
+    max is a variant their §5 reports to perform similarly.
     Requires `embeddings_dict` and `label_probs_dict` (softmax probs for
     both labeled and unlabeled images).
 
@@ -532,6 +534,11 @@ def _cal_select(
       - But have very different predictions (high KL divergence)
 
     score(x_p) = max_{x_i in KNN_labeled(x_p, k)} KL(p(y|x_i) || p(y|x_p))
+
+    with the model's predictions on the labeled neighbours, found by cosine
+    similarity. Margatina et al. score with the mean of these KL (their
+    Algorithm 1, line 6) over Euclidean neighbours; the max is a variant
+    their §5 reports to perform similarly.
 
     This targets the decision boundary from the labeled side, finding
     the most confusing examples near already-labeled regions.
