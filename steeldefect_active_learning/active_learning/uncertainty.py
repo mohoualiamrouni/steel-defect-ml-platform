@@ -25,7 +25,7 @@ Ensemble-based:
                        Requires passing multiple model checkpoints.
 
 Single-pass deterministic:
-    ddu              — Deep Deterministic Uncertainty (Mukhoti et al. 2022)
+    ddu              — Deep Deterministic Uncertainty (Mukhoti et al. 2023)
                        Fits a Gaussian per class in embedding space post-training;
                        uncertainty = -max_c log N(z; μ_c, Σ_c)  (negative log-likelihood)
                        Single forward pass — no MC dropout required.
@@ -37,7 +37,7 @@ References:
     Ash et al. (2020) "BADGE" — arXiv:1906.03671.
     Lakshminarayanan et al. (2017) "Deep Ensembles" — arXiv:1612.01474.
     Kendall & Gal (2017) "What Uncertainties Do We Need?" — arXiv:1703.04977.
-    Mukhoti et al. (2022) "Deep Deterministic Uncertainty" — arXiv:2102.11582.
+    Mukhoti et al. (2023) "Deep Deterministic Uncertainty: A New Simple Baseline", CVPR — arXiv:2102.11582.
 """
 
 from __future__ import annotations
@@ -296,7 +296,7 @@ def compute_ensemble_uncertainty(
 
 
 # ---------------------------------------------------------------------------
-# DDU — Deep Deterministic Uncertainty (Mukhoti et al. 2022)
+# DDU — Deep Deterministic Uncertainty (Mukhoti et al. 2023)
 # ---------------------------------------------------------------------------
 
 def fit_ddu_model(
@@ -305,7 +305,7 @@ def fit_ddu_model(
 ) -> Dict[str, object]:
     """Fit per-class Gaussians in embedding space for DDU.
 
-    DDU (Mukhoti et al. 2022, arXiv:2102.11582) fits a Gaussian Discriminant
+    DDU (Mukhoti et al. 2023, arXiv:2102.11582) fits a Gaussian Discriminant
     Analysis (GDA) model on labeled embeddings post-training.  At inference,
     uncertainty = -max_c log N(z; μ_c, Σ_c) (negative log-likelihood under
     the most likely class Gaussian).
@@ -364,7 +364,7 @@ def apply_spectral_normalization(
     model: nn.Module,
     skip_final_layer: bool = True,
 ) -> nn.Module:
-    """Apply spectral normalization for DDU (Mukhoti et al. 2022).
+    """Apply spectral normalization for DDU (Mukhoti et al. 2023).
 
     Spectral normalization constrains the Lipschitz constant of each layer
     to be <= 1, ensuring the network is distance-preserving in feature space.
@@ -408,7 +408,7 @@ def apply_spectral_normalization(
 
     print(f"[uncertainty] Spectral normalization applied to {n_normalized} layers"
           + (f" ({n_already} already normalized)" if n_already else "")
-          + " (Mukhoti et al. 2022 — DDU)")
+          + " (Mukhoti et al. 2023 — DDU)")
     return model
 
 
@@ -483,7 +483,7 @@ def compute_uncertainty(
                      'bald', 'mc_entropy' — MC Dropout (Houlsby 2011, Gal 2016)
                      'badge' — use compute_badge_embeddings() instead (Ash 2020)
                      'ensemble' — use compute_ensemble_uncertainty() instead
-                     'ddu' — use compute_ddu_uncertainty() instead (Mukhoti 2022)
+                     'ddu' — use compute_ddu_uncertainty() instead (Mukhoti 2023)
         device:      Torch device string.
         task:        'classification' or 'segmentation'.
         normalize:   If True, divide entropy-based scores by log(n_classes) → [0,1].
@@ -690,21 +690,23 @@ def compute_batchbald_scores(
 
     IMPORTANT — scientific rigor note:
     This is NOT the canonical BatchBALD from Kirsch et al. 2019. That
-    algorithm computes joint mutual information I(y_B; theta | x_B, D)
-    via MC sampling over the joint output distribution, with greedy
-    (1 - 1/e)-optimal selection. Implementing the true joint-MI
-    computation requires materialising an (N, T^B, C^B) tensor or
-    equivalent MC sampling over the joint, which is O(T^B) per step.
+    algorithm greedily maximises the joint mutual information
+    I(y_B; theta | x_B, D), with a (1 - 1/e) guarantee for the greedy
+    selection (their §3.2). Computed exactly, the joint entropy sums over
+    the C^|B| label configurations of the batch, each averaged over the MC
+    samples; they sample configurations instead once there are too many
+    (their §3.3-3.4).
 
     What this function actually does (approximation):
         score(x | B) = BALD(x) + mean_{s in B} KL(p(y|x) || p(y|s))
 
     i.e. individual BALD plus a pairwise KL diversity term. This biases
     selection toward uncertain AND mutually dissimilar samples, but it
-    is a heuristic — not information-theoretically optimal. Empirically
-    it behaves like a fast approximation of BatchBALD on well-separated
-    pools; on pools with highly correlated candidates the approximation
-    can diverge from true BatchBALD.
+    is a heuristic — not information-theoretically optimal. The KL is taken
+    pass by pass between predictions made under different dropout masks
+    (each image draws its own), so even an exact copy of a selected image
+    gets a diversity bonus; nothing here measures how close the selection
+    comes to BatchBALD's.
 
     Algorithm (this heuristic):
         1. Run T MC forward passes to get probability tensor P (N, T, C)
@@ -715,7 +717,8 @@ def compute_batchbald_scores(
     Reference (canonical algorithm this approximates):
         Kirsch et al. (2019) "BatchBALD: Efficient and Diverse Batch
         Acquisition for Deep Bayesian Active Learning" — arXiv:1906.08158.
-        A true BatchBALD reimplementation is tracked as a follow-up.
+        uncertainty_batch.compute_batchbald_canonical is not BatchBALD
+        either, despite its name (see its docstring).
 
     Args:
         model:        PyTorch model (must have dropout layers for MC sampling).
@@ -769,10 +772,9 @@ def compute_batchbald_scores(
     expected_entropy = per_pass_entropy.mean(dim=1)
     individual_bald = total_entropy - expected_entropy  # (N,)
 
-    # Step 3: Greedy selection maximizing joint MI
-    # For computational tractability, use the scoring approximation from
-    # Kirsch et al. 2019 Section 3.2: track the conditional entropy
-    # contribution of each new candidate given already-selected samples.
+    # Step 3: greedy selection, as in Kirsch et al. 2019 (§3.2), but scoring
+    # each candidate by its BALD plus its mean KL to the images already
+    # selected, in place of the joint mutual information (§3.3).
     selected_indices: List[int] = []
     remaining = set(range(N))
 

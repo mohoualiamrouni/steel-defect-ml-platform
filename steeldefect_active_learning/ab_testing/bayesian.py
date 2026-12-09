@@ -30,7 +30,6 @@ Every block reports:
       (``promotion.decide_promotion``), which thresholds no posterior
 
 References:
-    Carpenter (2008) "Bayesian A/B testing".
     Stucchio (2015) "Bayesian A/B Testing at VWO" (Beta-Binomial expected loss).
     Kruschke (2018) "Rejecting or accepting parameter values in Bayesian
         estimation".

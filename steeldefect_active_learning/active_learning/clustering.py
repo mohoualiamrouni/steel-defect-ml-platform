@@ -14,14 +14,16 @@ Advanced selection strategies (do not cluster — directly select a budget):
                   Minimizes the covering radius δ(S) = max_{x∉S} min_{s∈S} d(x,s).
                   Selects the most geometrically diverse subset.
     sensitivity — Clustering-based sensitivity sampling (after Axiotis et al., 2024)
-                  s(x_i) = d(x_i, μ_{C(i)})² / Φ_k + 1 / |C(i)|
-                  Draws without replacement and returns no weights, so the (1±ε)
-                  guarantee of weighted sampling with replacement does not apply.
+                  s(x_i) = d(x_i, μ_{C(i)})² / Φ_k + 1 / |C(i)|, the classic sensitivity
+                  bound of k-means. Draws without replacement and returns no weights, so
+                  the guarantee of Axiotis et al. (a weighted sample, see
+                  sensitivity_sample) does not apply.
 
 References:
-    Sener & Savarese (2018) "Active Learning for CNNs: A Core-Set Approach" ICLR.
+    Sener & Savarese (2018) "Active Learning for Convolutional Neural Networks: A Core-Set
+        Approach", ICLR.
     Axiotis et al. (2024) "Data-Efficient Learning via Clustering-Based Sensitivity
-        Sampling: Foundation Models and Beyond" NeurIPS.
+        Sampling: Foundation Models and Beyond", ICML (PMLR 235) — arXiv:2402.17327.
 """
 
 from __future__ import annotations
@@ -88,8 +90,10 @@ def greedy_k_center(
     Minimizes the covering radius δ(S) = max_{x∉S} min_{s∈S} d(x,s) by
     iteratively adding the unlabeled point farthest from its nearest labeled
     center.  This is a 2-approximation to the optimal k-center problem
-    (Gonzalez 1985) and bounds the generalization gap as per Theorem 1 in
-    Sener & Savarese (2018).
+    (Gonzalez 1985). Theorem 1 of Sener & Savarese (2018) bounds the core-set
+    loss, the gap between the mean loss on the whole pool and on the labelled
+    set, by a term proportional to that radius; the generalization error is a
+    separate term of their decomposition (their eq. 3).
 
     Args:
         embeddings:      {path: embedding} for all unlabeled candidates.
@@ -146,7 +150,7 @@ def sensitivity_sample(
 ) -> List[str]:
     """Clustering-based sensitivity sampling (after Axiotis et al. 2024).
 
-    Computes per-point sensitivity scores:
+    Computes per-point sensitivity scores, the classic sensitivity bound of k-means:
         s(x_i) = d(x_i, μ_{C(i)})² / Φ_k  +  1 / |C(i)|
     where:
         μ_{C(i)} = centroid of x_i's cluster
@@ -158,10 +162,13 @@ def sensitivity_sample(
     replacement), and returns them without weights: a subset to label, biased towards
     points far from their centroid and points of small clusters.
 
-    It does not carry the guarantee of sensitivity sampling, which this docstring used
-    to claim: the (1±ε) approximation of the average loss holds for a sample drawn with
-    replacement, i.i.d. with probabilities p_i ∝ s(x_i), and weighted by 1 / (m p_i),
-    neither of which this function does.
+    It does not carry the guarantee of Axiotis et al. (2024, ICML; arXiv:2402.17327),
+    which this docstring used to claim. Their sampling probabilities use the loss at each
+    cluster centre (k queries of the loss) and the distance to it; their O(1/ε²) points
+    are drawn independently and weighted by 1 / (s p); and their Theorem 2 bounds the
+    error of that weighted estimate of the total loss by ε times the total loss plus a
+    term in the clustering cost, for a loss Hölder-continuous in the embedding. No loss
+    is known here before the labels, and none of the rest is done.
 
     Args:
         embeddings:   {path: embedding} for all candidates.

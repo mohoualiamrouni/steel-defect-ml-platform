@@ -582,10 +582,10 @@ def run_pipeline(cfg: PipelineConfig) -> Dict[str, Any]:
     _row("Labeling budget",    cfg.active_learning.labeling_budget)
 
     # 3a. Uncertainty
-    # Apply spectral normalization for DDU (Mukhoti et al. 2022) — CRITICAL
+    # Apply spectral normalization for DDU (Mukhoti et al. 2023) — CRITICAL
     if cfg.active_learning.uncertainty_method == "ddu":
         from steeldefect_active_learning.active_learning.uncertainty import apply_spectral_normalization
-        _info("Applying spectral normalization for DDU (Mukhoti 2022) ...")
+        _info("Applying spectral normalization for DDU (Mukhoti 2023) ...")
         apply_spectral_normalization(model_a)
 
     # Temperature scaling for calibrated uncertainty (Guo 2017, Minderer 2021)
@@ -662,7 +662,7 @@ def run_pipeline(cfg: PipelineConfig) -> Dict[str, Any]:
         _info(
             f"  [Auto-strategy] Budget={cfg.active_learning.labeling_budget}  "
             f"Configured='{selection_method}'  Recommended='{recommended}'  "
-            f"({'Hacohen 2022: TypiClust optimal for budget<100' if recommended=='typiclust' else 'SIMILAR for imbalanced'})"
+            f"({'Hacohen 2022: typical examples suit low budgets' if recommended=='typiclust' else 'SIMILAR for imbalanced'})"
         )
     candidates = select_candidates(
         uncertainty_scores=uncertainty_scores,

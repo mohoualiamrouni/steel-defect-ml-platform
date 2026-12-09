@@ -1,5 +1,5 @@
 """
-CAM-contradiction active-learning acquisition (Guélorget 2022, Ch. 4).
+CAM-contradiction active-learning acquisition (after Guélorget 2022).
 
 Idea
 ----
@@ -15,27 +15,34 @@ extracted from the same forward pass:
     norm of the same feature map, ‖A^k‖_2 — i.e. *where* the model
     "looks" before any class-specific reweighting.
 
-Guélorget (Télécom SudParis, 2022) shows in Chapter 4 that **images where
-the two saliency maps disagree** carry more useful information for the
-oracle than images chosen by classical entropy/BALD acquisition. The score
-is a normalized distance between the two maps:
+Guélorget's thesis (2022) studies active learning on open-source multimedia
+content: text, images and text-image pairs, mostly press articles. It states
+that it "introduced and evaluated alternative sampling criteria for active
+learning based on attention uncertainty, region diversity and disagreement
+between attention scores and class activation maps, the last one of which
+yielded the best results". This module transposes that disagreement to a CNN,
+which has no attention scores: the spatial norm above stands in for them. The
+score is a normalized distance between the two maps:
 
     s(x) = 1 − cos(vec(GradCAM(x)), vec(SpatialAttention(x)))
 
-Selecting the top-k by s(x) outperformed standard uncertainty in the
-multimedia detection benchmarks of the thesis. Adapted here to the plant
-defect-classification head, where Grad-CAM localizes the predicted defect
-and spatial attention shows the regions activated regardless of class.
+Applied here to the defect-classification head, where Grad-CAM localizes the
+predicted defect and the spatial norm shows the regions activated regardless
+of class. The thesis's full text, which would say on which data and against
+which baselines that result was obtained, was not read; and the score has not
+been compared with entropy or BALD on steel images.
 
-This module is **opt-in** — wired into the dispatcher as
-``method='cam_contradiction'`` (or surfaced via the ActiveLearningConfig
-``uncertainty_method`` knob). It is only relevant for classification heads
-on a CNN backbone with an identifiable last conv layer.
+Nothing in the package calls this module: neither ``compute_uncertainty`` nor
+the pipeline accepts ``'cam_contradiction'`` (the pipeline stops with a
+ValueError if the config asks for it). Call ``compute_cam_contradiction_scores``
+or ``select_cam_contradiction`` directly. It is only relevant for
+classification heads on a CNN backbone with an identifiable last conv layer.
 
 References:
     Guélorget, P. (2022). *Active learning for the detection of objects of
         operational interest in open-source multimedia content*. PhD thesis,
-        Télécom SudParis / Institut Polytechnique de Paris. NNT 2022IPPAS018.
+        Institut Polytechnique de Paris (Télécom SudParis), defended
+        9 December 2022. NNT 2022IPPAS018.
     Selvaraju et al. (2017). *Grad-CAM: Visual Explanations from Deep
         Networks via Gradient-based Localization*. ICCV.
 """
@@ -100,9 +107,10 @@ def compute_cam_contradiction_scores(
                       Defaults to the last Conv2d found in the model.
 
     Returns:
-        Dict {path: score}. score ∈ [0, 2]; higher = more disagreement
-        between the two saliency maps and therefore more informative under
-        the Guélorget 2022 hypothesis.
+        Dict {path: score}. score ∈ [0, 1]: both maps are non-negative
+        (Grad-CAM after its ReLU, the spatial norm by construction), so their
+        cosine lies in [0, 1]. Higher = more disagreement between the two
+        maps, the criterion this module takes from Guélorget (2022).
 
     Notes:
         - Uses backward hooks; runs in eval() mode but with grad enabled on

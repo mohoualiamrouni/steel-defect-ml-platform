@@ -79,7 +79,7 @@ def boruta_select(
     feature_names: list[str],
     random_state: int = 42,
 ) -> dict:
-    """Run Boruta feature selection (Kursa & Rudnicki, JOSS 2010).
+    """Run Boruta feature selection (Kursa & Rudnicki, J. Stat. Softw. 36(11), 2010).
 
     Boruta compares each feature's importance Z-score against the MZSA
     (Maximum Z-Score Among Shadow Attributes — shuffled copies of all
