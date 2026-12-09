@@ -62,25 +62,32 @@ UncertaintyMethod = Literal[
 # Aleatoric and epistemic components are returned separately via
 # compute_uncertainty_bald_full() if needed.
 
+# The dropout layers MC dropout samples with. Alpha dropout, for SELU networks, is not
+# one of them and stays as it is.
+DROPOUT_TYPES = (nn.Dropout, nn.Dropout1d, nn.Dropout2d, nn.Dropout3d)
+
+
+def dropout_layers(model: nn.Module) -> List[nn.Module]:
+    """The model's dropout layers, those MC dropout samples with (DROPOUT_TYPES)."""
+    return [m for m in model.modules() if isinstance(m, DROPOUT_TYPES)]
+
 
 @contextlib.contextmanager
 def _enable_dropout(model: nn.Module):
     """Temporarily set all Dropout layers to training mode for MC sampling.
 
     This is the standard approach for MC Dropout inference (Gal & Ghahramani 2016):
-    keep the rest of the model in eval() but force stochastic dropout.
+    keep the rest of the model in eval() but force stochastic dropout. Each image
+    of a batch draws its own masks.
     """
-    dropout_layers = [
-        m for m in model.modules()
-        if isinstance(m, (nn.Dropout, nn.Dropout2d, nn.Dropout3d))
-    ]
-    original_training = [m.training for m in dropout_layers]
+    layers = dropout_layers(model)
+    original_training = [m.training for m in layers]
     try:
-        for m in dropout_layers:
+        for m in layers:
             m.train()
         yield
     finally:
-        for m, was_training in zip(dropout_layers, original_training):
+        for m, was_training in zip(layers, original_training):
             m.training = was_training
 
 
@@ -512,11 +519,7 @@ def compute_uncertainty(
 
     if method in mc_methods:
         import warnings
-        _dropouts = [
-            m for m in model.modules()
-            if isinstance(m, (nn.Dropout, nn.Dropout2d, nn.Dropout3d))
-        ]
-        if not _dropouts:
+        if not dropout_layers(model):
             warnings.warn(
                 f"'{method}' requires dropout layers for MC sampling, but model "
                 f"has none. All {n_mc_passes} passes will be deterministic — "
@@ -717,8 +720,9 @@ def compute_batchbald_scores(
     Reference (canonical algorithm this approximates):
         Kirsch et al. (2019) "BatchBALD: Efficient and Diverse Batch
         Acquisition for Deep Bayesian Active Learning" — arXiv:1906.08158.
-        uncertainty_batch.compute_batchbald_canonical is not BatchBALD
-        either, despite its name (see its docstring).
+        BatchBALD itself is uncertainty_batch.compute_batchbald_canonical
+        (consistent MC dropout, then the joint entropies computed exactly or
+        by importance sampling, as Kirsch et al. do).
 
     Args:
         model:        PyTorch model (must have dropout layers for MC sampling).

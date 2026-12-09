@@ -74,6 +74,16 @@ similar_submodular
     the standard active-learning case of Kothawade et al.'s framework (their
     §3.1), not their rare-class criterion.
     Requires `embeddings_dict` to be provided.
+
+batchbald (Kirsch, van Amersfoort & Gal 2019, NeurIPS)
+    The batch that greedily maximises the mutual information between its
+    labels and the model parameters (uncertainty_batch.batchbald_from_probs).
+    Requires `mc_probs`: each image's (K, C) class probabilities under K
+    MC-dropout passes that share their masks across the pool.
+
+powerbald (Kirsch et al. 2023, TMLR)
+    Draws without replacement with probabilities proportional to the
+    uncertainty score, their power acquisition with β = 1.
 """
 
 from __future__ import annotations
@@ -87,7 +97,7 @@ import pandas as pd
 
 SelectionMethod = Literal[
     "stratified", "coreset", "sensitivity", "badge", "typiclust", "cal", "similar",
-    "similar_submodular", "batchbald", "batchbald_canonical", "powerbald",
+    "similar_submodular", "batchbald", "powerbald",
 ]
 
 
@@ -199,6 +209,9 @@ def select_candidates(
     label_probs_dict: Optional[Dict[str, np.ndarray]] = None,
     class_counts: Optional[Dict[int, int]] = None,
     cal_k_neighbors: int = 10,
+    # BatchBALD extras
+    mc_probs: Optional[Dict[str, np.ndarray]] = None,
+    n_joint_samples: int = 10_000,
 ) -> List[str]:
     """Select the most informative and diverse candidates for labeling.
 
@@ -207,16 +220,24 @@ def select_candidates(
         cluster_assignments: Dict {path: cluster_id}.
         labeling_budget:     Total number of images to select.
         method:              One of: stratified | coreset | sensitivity | badge |
-                             typiclust | cal | similar.
+                             typiclust | cal | similar | similar_submodular |
+                             batchbald | powerbald.
         embeddings_dict:     Required for coreset / sensitivity / badge / typiclust / cal.
                              Dict {path: embedding_vector (1-D np.ndarray)}.
         already_labeled:     Paths already labeled (used as initial centers for coreset).
-        random_state:        Random seed (sensitivity / typiclust only).
+        random_state:        Random seed (sensitivity / badge / typiclust / batchbald /
+                             powerbald).
         label_probs_dict:    Dict {path: softmax_probs (np.ndarray shape [n_classes])}.
                              Required for 'cal' and 'similar' methods. Must cover both
                              labeled (already_labeled) and unlabeled candidates.
         class_counts:        Dict {class_id: count} of the labeled set. Used by 'similar'.
         cal_k_neighbors:     Number of labeled neighbors to use in CAL scoring.
+        mc_probs:            Required for 'batchbald': Dict {path: (K, C) class
+                             probabilities under K MC-dropout passes with the same
+                             masks for every image}, e.g. dict(zip(paths, probs)) from
+                             uncertainty_batch.mc_probabilities(..., consistent=True).
+                             Its paths are the pool.
+        n_joint_samples:     'batchbald': see uncertainty_batch.batchbald_from_probs.
 
     Returns:
         List of selected image paths (length ≤ labeling_budget).
@@ -288,13 +309,25 @@ def select_candidates(
         return _similar_submodular_select(embeddings_dict, labeling_budget)
 
     elif method == "batchbald":
-        # Not BatchBALD: the top of the uncertainty scores. Nothing in the package
-        # runs a BatchBALD selection: compute_batchbald_scores (uncertainty) is a
-        # BALD + KL heuristic, and compute_batchbald_canonical (uncertainty_batch)
-        # selects as top-K BALD does; see their docstrings.
-        sorted_paths = sorted(uncertainty_scores.keys(),
-                              key=lambda p: uncertainty_scores[p], reverse=True)
-        return sorted_paths[:labeling_budget]
+        # BatchBALD from the MC probabilities; it used to return the top of the
+        # uncertainty scores under this name.
+        if mc_probs is None:
+            raise ValueError(
+                "'batchbald' needs mc_probs: {path: (K, C) class probabilities under K "
+                "MC-dropout passes with the same masks for every image}, from "
+                "uncertainty_batch.mc_probabilities(..., consistent=True)"
+            )
+        from steeldefect_active_learning.active_learning.uncertainty_batch import (
+            batchbald_from_probs,
+        )
+        pool = list(mc_probs)
+        if not pool:
+            return []
+        indices, _ = batchbald_from_probs(
+            np.stack([mc_probs[p] for p in pool]), labeling_budget,
+            n_joint_samples=n_joint_samples, random_state=random_state,
+        )
+        return [pool[i] for i in indices]
 
     elif method == "powerbald":
         # PowerBALD: power acquisition, p ∝ score ** β with β = 1, drawn without
@@ -315,7 +348,7 @@ def select_candidates(
         raise ValueError(
             f"Unknown method '{method}'. Choose: "
             "stratified | coreset | sensitivity | badge | typiclust | cal | similar | "
-            "batchbald | powerbald"
+            "similar_submodular | batchbald | powerbald"
         )
 
 

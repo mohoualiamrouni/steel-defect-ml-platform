@@ -189,6 +189,10 @@ Known limitations, not fixed yet:
   tasks import.
 - The silhouette, Davies-Bouldin and Calinski-Harabasz helpers of P2 and flatness return
   0.0 for a clustering of fewer than two clusters, which is a perfect Davies-Bouldin score.
+- The BALD family needs a model trained with dropout, and none of the architectures P1
+  builds (ResNet-18/34/50, DenseNet-121, the U-Net) has a dropout layer: `bald` then
+  scores every image 0, with a warning, `mc_entropy` reduces to the plain entropy, and the
+  MC functions of PowerBALD and BatchBALD refuse the model.
 
 The P1 command-line run of the pipeline active learner is one labeling cycle per run: it
 keeps its state between runs, and its stage weights move only after the stages were
