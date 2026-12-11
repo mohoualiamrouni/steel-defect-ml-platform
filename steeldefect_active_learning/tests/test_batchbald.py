@@ -143,6 +143,28 @@ def test_long_batches_do_not_underflow():
                                     rel=1e-12)
 
 
+class EdgeRng:
+    """A generator whose random() is 0.5 everywhere, but for one draw at the largest
+    float below 1."""
+
+    def random(self, shape):
+        u = np.full(shape, 0.5)
+        u.flat[0] = 1.0 - 2.0 ** -53
+        return u
+
+
+def test_a_configuration_that_rounding_makes_impossible_is_dropped():
+    # Ten classes of probability 0.1 and an eleventh of probability 0: in float64 the
+    # cumulative sum of the first ten is 1 - 2^-53, which a uniform draw can equal. That
+    # draw lands on the eleventh class, impossible under every sample.
+    P_sel = np.zeros((1, 2, 11))
+    P_sel[..., :10] = 0.1
+    assert np.cumsum(P_sel[0, 0])[-1] == 1.0 - 2.0 ** -53
+    log_w = ub._sample_configurations(P_sel, 10, EdgeRng())
+    assert log_w.shape == (9, 2)                     # 10 drawn, the impossible one dropped
+    assert np.isfinite(log_w).all()
+
+
 def test_probabilities_are_checked():
     with pytest.raises(ValueError, match="shape"):
         ub.batchbald_from_probs(np.ones((3, 2)), 1)
@@ -214,19 +236,61 @@ def test_masks_are_reproducible_and_scaled_as_torch_does():
     model = nn.Sequential(nn.Dropout(0.25))
     ones = torch.ones(2, 4000)
     with ub._ConsistentDropout(model, seed=5) as dropout:
-        dropout.pass_index = 0
+        dropout.begin_pass(0)
         first = model(ones)
-        dropout.pass_index = 1
+        dropout.begin_pass(1)
         second = model(ones)
-        dropout.pass_index = 0
+        dropout.begin_pass(0)
         again = model(ones)
     assert torch.equal(first[0], first[1]) and torch.equal(first, again)
     assert not torch.equal(first, second)
     values = first.unique().tolist()
     assert len(values) == 2 and values[0] == 0.0 and values[1] == pytest.approx(1 / 0.75)
     assert abs((first[0] > 0).float().mean().item() - 0.75) < 0.03
-    with ub._ConsistentDropout(model, seed=6):
+    with ub._ConsistentDropout(model, seed=6) as dropout:
+        dropout.begin_pass(0)
         assert not torch.equal(model(ones), first)
+
+
+class Reused(nn.Module):
+    """One dropout module applied after two layers of different widths."""
+
+    def __init__(self):
+        super().__init__()
+        self.first, self.second, self.head = nn.Linear(4, 32), nn.Linear(32, 16), nn.Linear(16, 3)
+        self.drop = nn.Dropout(0.5)
+
+    def forward(self, x):
+        x = self.drop(torch.relu(self.first(x)))
+        x = self.drop(torch.relu(self.second(x)))
+        return self.head(x)
+
+
+def test_a_dropout_layer_used_twice_gets_one_mask_per_use():
+    torch.manual_seed(1)
+    probs, _ = ub.mc_probabilities(Reused(), loader(pool_with_a_copy((4,)), batch_size=1),
+                                   n_mc_passes=6, consistent=True, seed=3)
+    assert np.array_equal(probs[0], probs[2])                     # the copy, another batch
+    assert not np.allclose(probs[0, 0], probs[0, 1])
+
+    # Two uses of one layer in a forward draw two masks, the same two at the next forward.
+    drop = nn.Dropout(0.5)
+    ones = torch.ones(1, 2000)
+    with ub._ConsistentDropout(nn.Sequential(drop), seed=5) as dropout:
+        dropout.begin_pass(0)
+        first_use, second_use = drop(ones), drop(ones)
+        dropout.begin_pass(0)
+        first_again, second_again = drop(ones), drop(ones)
+    assert not torch.equal(first_use, second_use)
+    assert torch.equal(first_use, first_again) and torch.equal(second_use, second_again)
+
+
+def test_mask_shapes_follow_each_dropout_type():
+    assert ub._mask_shape(nn.Dropout(), torch.zeros(5, 7)) == (7,)
+    assert ub._mask_shape(nn.Dropout(), torch.zeros(5, 3, 4, 4)) == (3, 4, 4)
+    assert ub._mask_shape(nn.Dropout1d(), torch.zeros(5, 3, 9)) == (3, 1)
+    assert ub._mask_shape(nn.Dropout2d(), torch.zeros(5, 3, 4, 4)) == (3, 1, 1)
+    assert ub._mask_shape(nn.Dropout3d(), torch.zeros(5, 3, 2, 4, 4)) == (3, 1, 1, 1)
 
 
 def test_the_model_is_left_as_it_was():

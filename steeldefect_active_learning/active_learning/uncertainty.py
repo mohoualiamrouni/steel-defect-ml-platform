@@ -68,7 +68,11 @@ DROPOUT_TYPES = (nn.Dropout, nn.Dropout1d, nn.Dropout2d, nn.Dropout3d)
 
 
 def dropout_layers(model: nn.Module) -> List[nn.Module]:
-    """The model's dropout layers, those MC dropout samples with (DROPOUT_TYPES)."""
+    """The model's dropout layers, those MC dropout samples with (DROPOUT_TYPES).
+
+    Layers only: dropout that a forward applies through torch.nn.functional, as
+    torchvision's DenseNet does when its drop_rate is above 0, is not found.
+    """
     return [m for m in model.modules() if isinstance(m, DROPOUT_TYPES)]
 
 

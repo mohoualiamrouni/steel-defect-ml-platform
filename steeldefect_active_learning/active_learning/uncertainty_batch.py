@@ -52,22 +52,33 @@ def _mask_shape(layer: nn.Module, x: torch.Tensor) -> torch.Size:
 
 
 class _ConsistentDropout:
-    """Inside the block, each dropout layer applies at pass ``pass_index`` one mask to
-    every input it sees: the same for all the images of the pool, whatever their batch.
+    """Inside the block, every use of a dropout layer applies, at a given pass, one mask
+    to all the inputs it sees: the same for all the images of the pool, whatever their
+    batch.
 
-    A layer's mask at pass k is drawn on its first use, from a generator seeded with
-    (seed, layer, k), then reused; kept units are scaled by 1 / (1 - p), as torch's
-    dropout does. The layers run in eval mode inside the block; their modes are
+    ``begin_pass(k)`` must be called before each forward of the model. A layer called
+    several times in one forward (one module reused after several layers) gets one
+    mask per call, as independent dropout draws would give it. The mask of (layer,
+    call, pass k) is drawn on its first use, from a generator seeded with (seed, layer,
+    call, k), then reused; kept units are scaled by 1 / (1 - p), as torch's dropout
+    does. The forward must make the same dropout calls, on inputs of the same size,
+    for every batch. The layers run in eval mode inside the block; their modes are
     restored and the hooks removed on exit.
     """
 
     def __init__(self, model: nn.Module, seed: int) -> None:
         self.layers = dropout_layers(model)
         self.seed = int(seed)
-        self.pass_index = 0
-        self._masks: Dict[Tuple[int, int], torch.Tensor] = {}
+        self._pass = 0
+        self._calls = [0] * len(self.layers)
+        self._masks: Dict[Tuple[int, int, int], torch.Tensor] = {}
         self._handles: list = []
         self._modes: List[bool] = []
+
+    def begin_pass(self, k: int) -> None:
+        """Start one forward of the model at pass ``k``."""
+        self._pass = int(k)
+        self._calls = [0] * len(self.layers)
 
     def __enter__(self) -> "_ConsistentDropout":
         self._modes = [layer.training for layer in self.layers]
@@ -87,20 +98,23 @@ class _ConsistentDropout:
         def apply_mask(layer, inputs, output):
             x = inputs[0]
             shape = _mask_shape(layer, x)
-            key = (index, self.pass_index)
+            call = self._calls[index]
+            self._calls[index] += 1
+            key = (index, call, self._pass)
             mask = self._masks.get(key)
             if mask is None:
                 mask = self._draw(layer.p, shape, key)
                 self._masks[key] = mask
             elif mask.shape != shape:
                 raise ValueError(
-                    f"dropout layer {index} received an input of shape {tuple(x.shape)} after "
-                    f"masks of shape {tuple(mask.shape)}: consistent masks need inputs of one size"
+                    f"dropout layer {index} (call {call}) received an input of shape "
+                    f"{tuple(x.shape)} after masks of shape {tuple(mask.shape)}: consistent "
+                    "masks need inputs of one size"
                 )
             return x * mask.to(device=x.device, dtype=x.dtype)
         return apply_mask
 
-    def _draw(self, p: float, shape: torch.Size, key: Tuple[int, int]) -> torch.Tensor:
+    def _draw(self, p: float, shape: torch.Size, key: Tuple[int, int, int]) -> torch.Tensor:
         keep = 1.0 - float(p)
         if keep <= 0.0:
             return torch.zeros(shape)
@@ -146,7 +160,7 @@ def _mc_probability_tensor(
             per_pass = []
             for k in range(n_mc_passes):
                 if consistent:
-                    context.pass_index = k
+                    context.begin_pass(k)
                 with torch.no_grad():
                     logits = model(tensors)
                 if logits.dim() != 2:
@@ -430,6 +444,11 @@ def _sample_configurations(
     each label from p(y_i | x_i, ω_k) independently. With the K samples weighing 1/K
     each, the mean over the configurations stays an unbiased estimate of an
     expectation under p(y_A).
+
+    A label is drawn by inverting the cumulative probabilities, so a class of
+    probability 0 is never drawn, except the last one when rounding leaves the
+    cumulative sum just under 1 and the uniform draw falls above it. A configuration
+    that this makes impossible under every sample is dropped.
     """
     A, K, C = P_sel.shape
     per_sample = max(1, int(round(n_samples / K)))
@@ -442,7 +461,7 @@ def _sample_configurations(
     log_w = np.zeros((K * per_sample, K))
     for i in range(A):
         log_w += log_p[i][:, labels[:, i]].T
-    return log_w
+    return log_w[np.isfinite(log_w.max(axis=1))]
 
 
 def batchbald_from_probs(
