@@ -1,29 +1,30 @@
 """Batch-aware Bayesian active-learning acquisition functions.
 
-This module contains two batch-acquisition functions that complement the
-per-item BALD score in :mod:`uncertainty`. Only PowerBALD is reachable from
-the strategy dispatcher in :mod:`candidate_selector` (``method='powerbald'``,
-on precomputed scores); its ``method='batchbald'`` returns the top of the
-uncertainty scores, and nothing in the package calls
-:func:`compute_batchbald_canonical`.
+Two batch acquisitions that complement the per-item BALD score of :mod:`uncertainty`:
 
-Strategies
-----------
-* :func:`compute_powerbald_scores` — Kirsch et al. 2023, TMLR
-  (arXiv:2106.12059). Stochastic batch acquisition: draws without
-  replacement with probabilities proportional to ``BALD ** (1 / temperature)``,
-  their power acquisition.
-* :func:`compute_batchbald_canonical` — named after BatchBALD, Kirsch et al.
-  2019 (arXiv:1906.08158), but its joint entropy treats the images as
-  independent, so it selects as top-K BALD does: see its docstring.
+* PowerBALD — Kirsch et al. 2023, TMLR (arXiv:2106.12059): draws without replacement
+  with probabilities proportional to ``BALD ** (1 / temperature)``, their power
+  acquisition. :func:`compute_powerbald_scores` runs the MC passes;
+  :func:`powerbald_select_from_scores` (``select_candidates(method='powerbald')``)
+  draws from precomputed scores.
+* BatchBALD — Kirsch, van Amersfoort & Gal 2019, NeurIPS (arXiv:1906.08158): the batch
+  that greedily maximises the mutual information between its labels and the model
+  parameters. :func:`compute_batchbald_canonical` runs the MC passes;
+  :func:`batchbald_from_probs` (``select_candidates(method='batchbald', mc_probs=...)``)
+  selects from precomputed probabilities.
 
-Each function runs its own MC passes through :func:`_mc_probability_tensor`,
-which returns the (N, T, C) probabilities; neither reuses the passes of
-:func:`uncertainty.compute_uncertainty`.
+MC dropout provides the posterior samples (Gal & Ghahramani 2016). For BALD, Kirsch et
+al. let every image draw its own dropout masks; BatchBALD needs them consistent (their
+§4): the same masks for every image at a given pass, so that pass k is one posterior
+sample shared by the whole pool and the joint of several images' labels can be
+computed. :func:`mc_probabilities` gives either. A model without a dropout layer has no
+posterior samples: its passes are identical and every BALD-type score is 0, so these
+functions refuse it. None of the architectures built by ``models/model_loader.py`` has
+one.
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 import torch
@@ -34,12 +35,93 @@ from tqdm import tqdm
 
 from steeldefect_active_learning.active_learning.uncertainty import (
     _enable_dropout,
+    dropout_layers,
 )
 
 
 # ---------------------------------------------------------------------------
-# Shared MC-pass helper: full (N, T, C) probability tensor
+# MC dropout passes: (N, K, C) class probabilities
 # ---------------------------------------------------------------------------
+
+def _mask_shape(layer: nn.Module, x: torch.Tensor) -> torch.Size:
+    """Shape of one dropout mask of ``layer`` for the input ``x``, batch dimension left
+    out: element-wise for nn.Dropout, one value per channel for nn.Dropout1d/2d/3d."""
+    if isinstance(layer, nn.Dropout):
+        return x.shape[1:]
+    return torch.Size([x.shape[1]] + [1] * (x.dim() - 2))
+
+
+class _ConsistentDropout:
+    """Inside the block, every use of a dropout layer applies, at a given pass, one mask
+    to all the inputs it sees: the same for all the images of the pool, whatever their
+    batch.
+
+    ``begin_pass(k)`` must be called before each forward of the model. A layer called
+    several times in one forward (one module reused after several layers) gets one
+    mask per call, as independent dropout draws would give it. The mask of (layer,
+    call, pass k) is drawn on its first use, from a generator seeded with (seed, layer,
+    call, k), then reused; kept units are scaled by 1 / (1 - p), as torch's dropout
+    does. The forward must make the same dropout calls, on inputs of the same size,
+    for every batch. The layers run in eval mode inside the block; their modes are
+    restored and the hooks removed on exit.
+    """
+
+    def __init__(self, model: nn.Module, seed: int) -> None:
+        self.layers = dropout_layers(model)
+        self.seed = int(seed)
+        self._pass = 0
+        self._calls = [0] * len(self.layers)
+        self._masks: Dict[Tuple[int, int, int], torch.Tensor] = {}
+        self._handles: list = []
+        self._modes: List[bool] = []
+
+    def begin_pass(self, k: int) -> None:
+        """Start one forward of the model at pass ``k``."""
+        self._pass = int(k)
+        self._calls = [0] * len(self.layers)
+
+    def __enter__(self) -> "_ConsistentDropout":
+        self._modes = [layer.training for layer in self.layers]
+        for index, layer in enumerate(self.layers):
+            layer.eval()
+            self._handles.append(layer.register_forward_hook(self._hook(index)))
+        return self
+
+    def __exit__(self, *exc) -> None:
+        for handle in self._handles:
+            handle.remove()
+        self._handles.clear()
+        for layer, mode in zip(self.layers, self._modes):
+            layer.train(mode)
+
+    def _hook(self, index: int):
+        def apply_mask(layer, inputs, output):
+            x = inputs[0]
+            shape = _mask_shape(layer, x)
+            call = self._calls[index]
+            self._calls[index] += 1
+            key = (index, call, self._pass)
+            mask = self._masks.get(key)
+            if mask is None:
+                mask = self._draw(layer.p, shape, key)
+                self._masks[key] = mask
+            elif mask.shape != shape:
+                raise ValueError(
+                    f"dropout layer {index} (call {call}) received an input of shape "
+                    f"{tuple(x.shape)} after masks of shape {tuple(mask.shape)}: consistent "
+                    "masks need inputs of one size"
+                )
+            return x * mask.to(device=x.device, dtype=x.dtype)
+        return apply_mask
+
+    def _draw(self, p: float, shape: torch.Size, key: Tuple[int, int, int]) -> torch.Tensor:
+        keep = 1.0 - float(p)
+        if keep <= 0.0:
+            return torch.zeros(shape)
+        state = np.random.SeedSequence([self.seed, *key]).generate_state(1)[0]
+        generator = torch.Generator().manual_seed(int(state))
+        return (torch.rand(shape, generator=generator) < keep).float() / keep
+
 
 def _mc_probability_tensor(
     model: nn.Module,
@@ -47,50 +129,74 @@ def _mc_probability_tensor(
     n_mc_passes: int = 10,
     device: str = "cpu",
     desc: str = "MC passes",
+    *,
+    consistent: bool = False,
+    seed: int = 0,
 ) -> Tuple[torch.Tensor, List[str]]:
-    """Run T forward passes with MC dropout and return (N, T, C) probs.
+    """Class probabilities of every image under ``n_mc_passes`` MC-dropout passes.
 
-    Used by both PowerBALD and BatchBALD so the expensive part (MC
-    forward passes) is computed once per acquisition cycle.
-
-    Returns
-    -------
-    probs : torch.Tensor of shape (N, T, C), float32, on CPU
-    paths : list of N image paths in the order they appear in the loader
+    Returns ``(probs, paths)``: probs of shape (N, K, C), float32 on the CPU, row n for
+    paths[n], in the loader's order. With ``consistent=True``, pass k applies the same
+    dropout masks to every image (:class:`_ConsistentDropout`); otherwise each image
+    draws its own. Raises ValueError for a model without a dropout layer, for fewer
+    than 2 passes, and for outputs other than (batch, classes) logits.
     """
+    if n_mc_passes < 2:
+        raise ValueError(f"MC dropout needs at least 2 passes, got {n_mc_passes}")
+    if not dropout_layers(model):
+        raise ValueError(
+            "the model has no dropout layer, so its MC passes are identical and every "
+            "BALD-type score is 0; these acquisitions need a model trained with dropout"
+        )
     model.eval()
     model.to(device)
 
     chunks: List[torch.Tensor] = []
     paths: List[str] = []
-
-    with _enable_dropout(model):
+    context = _ConsistentDropout(model, seed) if consistent else _enable_dropout(model)
+    with context:
         for tensors, batch_paths in tqdm(dataloader, desc=desc, leave=False):
             tensors = tensors.to(device)
-            B = tensors.shape[0]
-            probs_t: Optional[torch.Tensor] = None
-
-            for t in range(n_mc_passes):
+            per_pass = []
+            for k in range(n_mc_passes):
+                if consistent:
+                    context.begin_pass(k)
                 with torch.no_grad():
                     logits = model(tensors)
-                    p = F.softmax(logits, dim=1).cpu()
-                if probs_t is None:
-                    probs_t = torch.zeros(n_mc_passes, B, p.shape[1], dtype=torch.float32)
-                probs_t[t] = p
-
-            if probs_t is None:
-                continue
-
-            # Reshape (T, B, C) -> (B, T, C) for batch-major storage
-            chunks.append(probs_t.permute(1, 0, 2).contiguous())
+                if logits.dim() != 2:
+                    raise ValueError(
+                        f"expected (batch, classes) logits, got shape {tuple(logits.shape)}"
+                    )
+                per_pass.append(F.softmax(logits.float(), dim=1).cpu())
+            chunks.append(torch.stack(per_pass, dim=1))      # (B, K, C)
             paths.extend(list(batch_paths))
 
     if not chunks:
-        empty = torch.zeros(0, n_mc_passes, 1, dtype=torch.float32)
-        return empty, paths
+        return torch.zeros(0, n_mc_passes, 1, dtype=torch.float32), paths
+    return torch.cat(chunks, dim=0), paths
 
-    probs = torch.cat(chunks, dim=0)  # (N, T, C)
-    return probs, paths
+
+def mc_probabilities(
+    model: nn.Module,
+    dataloader: DataLoader,
+    n_mc_passes: int = 10,
+    device: str = "cpu",
+    *,
+    consistent: bool = True,
+    seed: int = 0,
+) -> Tuple[np.ndarray, List[str]]:
+    """``(probs, paths)``: each image's class probabilities under ``n_mc_passes``
+    MC-dropout passes, as an (N, K, C) float64 array, row n for paths[n].
+
+    ``consistent`` defaults to True, the masks BatchBALD needs: for
+    :func:`batchbald_from_probs`, or ``select_candidates(method='batchbald',
+    mc_probs=dict(zip(paths, probs)))``. Errors as :func:`_mc_probability_tensor`.
+    """
+    probs, paths = _mc_probability_tensor(
+        model, dataloader, n_mc_passes, device, desc="MC passes",
+        consistent=consistent, seed=seed,
+    )
+    return probs.numpy().astype(np.float64), paths
 
 
 def _individual_bald(probs: torch.Tensor, eps: float = 1e-10) -> torch.Tensor:
@@ -168,7 +274,8 @@ def compute_powerbald_scores(
 
     Algorithm
     ---------
-    1. Compute per-item BALD scores ``s_i`` from MC probabilities.
+    1. Compute per-item BALD scores ``s_i`` from MC probabilities, each image with
+       its own dropout masks, as for BALD.
     2. Sampling probabilities ``p_i ∝ s_i ** (1 / T)``, the power acquisition
        of Kirsch et al. (their Table 2) with β = 1 / T: ``temperature=1`` is
        their β = 1, and ``temperature`` → 0 tends to the top-K BALD baseline.
@@ -183,8 +290,8 @@ def compute_powerbald_scores(
     Parameters
     ----------
     model : torch.nn.Module
-        Classifier with at least one dropout layer (else MC passes are
-        deterministic and BALD ≡ 0).
+        Classifier with at least one dropout layer; ValueError otherwise (its
+        passes would be identical and every BALD 0).
     dataloader : DataLoader
         Yields ``(tensor, path)`` batches.
     batch_size : int
@@ -253,147 +360,239 @@ def powerbald_select_from_scores(
 
 
 # ---------------------------------------------------------------------------
-# Canonical BatchBALD — Kirsch et al. 2019 (arXiv:1906.08158)
+# BatchBALD — Kirsch, van Amersfoort & Gal 2019, NeurIPS (arXiv:1906.08158)
 # ---------------------------------------------------------------------------
+
+# Candidates are scored by blocks small enough that one block of p(y_A, y_x)
+# values stays under about 8 million floats (64 MB).
+_BLOCK_FLOATS = 8_000_000
+
+
+def _check_probs(probs) -> np.ndarray:
+    """(N, K, C) float64 probabilities, each row renormalised, or ValueError."""
+    P = np.asarray(probs, dtype=np.float64)
+    if P.ndim != 3:
+        raise ValueError(
+            f"probs must be (images, posterior samples, classes), got shape {P.shape}"
+        )
+    if P.shape[1] < 2:
+        raise ValueError("BatchBALD needs at least 2 posterior samples (MC passes)")
+    if not np.isfinite(P).all() or (P < 0).any():
+        raise ValueError("probs must be finite and non-negative")
+    sums = P.sum(axis=2)
+    if np.abs(sums - 1.0).max(initial=0.0) > 1e-3:
+        raise ValueError("each image's probabilities must sum to 1 under every sample")
+    return P / sums[..., None]
+
+
+def _sum_plogp(q: np.ndarray, axis: int) -> np.ndarray:
+    """Σ q log q along ``axis``, with 0 log 0 = 0. The logarithm is taken only where
+    q > 0; on large blocks this is ten times faster than scipy's xlogy."""
+    log_q = np.zeros_like(q)
+    np.log(q, out=log_q, where=q > 0)
+    log_q *= q
+    return log_q.sum(axis=axis)
+
+
+def _conditional_entropies(P: np.ndarray) -> np.ndarray:
+    """E_ω H(y_n | ω) for every image n, as (1/K) Σ_k H(p(y | x_n, ω_k)): their eq. (9)."""
+    return -_sum_plogp(P, axis=2).mean(axis=1)
+
+
+def _joint_entropies(log_w: np.ndarray, P: np.ndarray, exact: bool) -> np.ndarray:
+    """H(y_A, y_x) for every image x of ``P`` (N, K, C), A being the selected batch.
+
+    ``log_w[m, k] = log p(y_A = c_m | ω_k)`` for configurations c_m of A's labels: all
+    those of non-zero probability when ``exact`` (their eqs. 10-13), else M
+    configurations drawn from p(y_A) (their Appendix C, eqs. 36-37):
+
+        exact:    H = -Σ_m Σ_c p(c_m, c) log p(c_m, c)
+        sampled:  H ≈ -(1/M) Σ_m Σ_c [p(c_m, c) / p(c_m)] log p(c_m, c)
+
+    with p(c_m, c) = (1/K) Σ_k p(y_A = c_m | ω_k) p(y_x = c | ω_k). Each row of
+    ``log_w`` is scaled by its maximum before exponentiation; the scale cancels in
+    the ratio and is added back in the logarithm, so long batches do not underflow.
+    """
+    M, K = log_w.shape
+    N, _, C = P.shape
+    top = log_w.max(axis=1)                       # (M,)
+    w = np.exp(log_w - top[:, None])              # (M, K), each row's maximum is 1
+    w_bar = w.mean(axis=1)                        # (M,): p(c_m) / exp(top_m)
+    block = max(1, _BLOCK_FLOATS // (M * C))
+    out = np.empty(N)
+    for start in range(0, N, block):
+        Pb = P[start:start + block]               # (n, K, C)
+        n = Pb.shape[0]
+        # q[m, j, c] = p(c_m, y_x = c) / exp(top_m), x the image start + j
+        q = (w @ Pb.transpose(1, 0, 2).reshape(K, n * C)).reshape(M, n, C) / K
+        # Σ_c p log p / exp(top_m) = top_m Σ_c q + Σ_c q log q, with Σ_c q = w_bar_m
+        inner = top[:, None] * w_bar[:, None] + _sum_plogp(q, axis=2)      # (M, n)
+        if exact:
+            out[start:start + n] = -(np.exp(top)[:, None] * inner).sum(axis=0)
+        else:
+            out[start:start + n] = -(inner / w_bar[:, None]).mean(axis=0)
+    return out
+
+
+def _sample_configurations(
+    P_sel: np.ndarray, n_samples: int, rng: np.random.Generator
+) -> np.ndarray:
+    """log p(y_A = c_m | ω_k), shape (M, K), for configurations c_m drawn from p(y_A).
+
+    p(y_A) = (1/K) Σ_k Π_{i∈A} p(y_i | x_i, ω_k): the same number of configurations,
+    round(n_samples / K) and at least one, is drawn under each posterior sample k,
+    each label from p(y_i | x_i, ω_k) independently. With the K samples weighing 1/K
+    each, the mean over the configurations stays an unbiased estimate of an
+    expectation under p(y_A).
+
+    A label is drawn by inverting the cumulative probabilities, so a class of
+    probability 0 is never drawn, except the last one when rounding leaves the
+    cumulative sum just under 1 and the uniform draw falls above it. A configuration
+    that this makes impossible under every sample is dropped.
+    """
+    A, K, C = P_sel.shape
+    per_sample = max(1, int(round(n_samples / K)))
+    cdf = np.cumsum(P_sel, axis=2).transpose(1, 0, 2)              # (K, A, C)
+    u = rng.random((K, per_sample, A))
+    labels = (u[..., None] >= cdf[:, None]).sum(axis=-1)           # (K, S, A)
+    labels = np.minimum(labels, C - 1).reshape(K * per_sample, A)
+    with np.errstate(divide="ignore"):
+        log_p = np.log(P_sel)                                      # (A, K, C)
+    log_w = np.zeros((K * per_sample, K))
+    for i in range(A):
+        log_w += log_p[i][:, labels[:, i]].T
+    return log_w[np.isfinite(log_w.max(axis=1))]
+
+
+def batchbald_from_probs(
+    probs,
+    batch_size: int,
+    *,
+    n_joint_samples: int = 10_000,
+    random_state: int = 0,
+) -> Tuple[List[int], List[float]]:
+    """Greedy BatchBALD from each image's class probabilities under K posterior samples.
+
+    Args:
+        probs: (N, K, C) array, ``probs[n, k]`` the class probabilities of image n
+            under posterior sample k. With MC dropout, the K passes must apply the
+            same masks to every image (:func:`mc_probabilities`, ``consistent=True``).
+        batch_size: number of images to select.
+        n_joint_samples: m, the number of configurations of the selected labels drawn
+            once enumerating them all would cost more; 10,000 as in Kirsch et al. (§4).
+        random_state: seed of those draws.
+
+    Returns:
+        ``(indices, scores)``: the rows selected, in order, and a_BatchBALD of the
+        batch after each pick, in nats.
+
+    Algorithm 1 of Kirsch et al.: each step adds the image x that maximises
+    a_BatchBALD(A ∪ {x}) = H(y_A, y_x) - Σ_{i ∈ A ∪ {x}} E_ω H(y_i | ω), the mutual
+    information between the batch's labels and ω (their eqs. 4, 8 and 9), under the
+    uniform distribution over the K samples. The joint entropies are computed exactly
+    while the C^|A| configurations of the selected labels are no more than
+    ``n_joint_samples``, then by importance sampling over ``n_joint_samples``
+    configurations drawn from p(y_A), redrawn at each step. Both cost in proportion
+    to their number of configurations, so this takes the cheaper, as they do (their
+    §4: about the first 4 picks exact). Cost: O(batch_size · N · K · C ·
+    min(C^|A|, n_joint_samples)), their §3.4.
+
+    a_BatchBALD is submodular (their Appendix A, Lemma A.2) and does not decrease as
+    the batch grows, so the greedy batch reaches at least (1 - 1/e) of the best batch
+    of its size (Nemhauser, Wolsey & Fisher 1978), for the objective computed from the
+    K samples and as long as it is computed exactly; sampled configurations add
+    Monte Carlo noise to the scores. A tie goes to the lowest index.
+
+    Under the K samples, a_BatchBALD is at most log K, the entropy of K equally
+    likely samples. Once the batch's labels almost tell the samples apart, the
+    scores approach log K and the later picks rest on small differences, within
+    the Monte Carlo noise once configurations are sampled. With K = 10, 11 classes
+    and 1,000 images whose probabilities are drawn from a Dirichlet(0.3), the
+    scores reach 2.29 nats by the sixth pick (log 10 = 2.30). More passes raise
+    that ceiling.
+    """
+    P = _check_probs(probs)
+    N, K, C = P.shape
+    b = min(int(batch_size), N)
+    if b <= 0:
+        return [], []
+    rng = np.random.default_rng(random_state)
+    with np.errstate(divide="ignore"):
+        log_p = np.log(P)
+    cond = _conditional_entropies(P)
+
+    selected: List[int] = []
+    scores: List[float] = []
+    log_w = np.zeros((1, K))          # A empty: one configuration, of probability 1
+    exact = True
+    remaining = np.ones(N, dtype=bool)
+    while True:
+        candidates = np.flatnonzero(remaining)
+        gains = (_joint_entropies(log_w, P[candidates], exact)
+                 - cond[candidates] - cond[selected].sum())
+        best_position = int(np.argmax(gains))
+        best = int(candidates[best_position])
+        selected.append(best)
+        scores.append(float(gains[best_position]))
+        remaining[best] = False
+        if len(selected) == b:
+            return selected, scores
+        if exact and C ** len(selected) <= n_joint_samples:
+            # Every configuration of the selected labels, the new label varying fastest.
+            log_w = (log_w[:, None, :] + log_p[best].T[None, :, :]).reshape(-1, K)
+            log_w = log_w[np.isfinite(log_w.max(axis=1))]   # drop those of probability 0
+        else:
+            exact = False
+            log_w = _sample_configurations(P[selected], n_joint_samples, rng)
+
 
 def compute_batchbald_canonical(
     model: nn.Module,
     dataloader: DataLoader,
     batch_size: int = 10,
     n_mc_passes: int = 10,
-    n_joint_samples: int = 1000,
+    n_joint_samples: int = 10_000,
     device: str = "cpu",
     random_state: int = 42,
 ) -> List[str]:
-    """Greedy BALD with a sampled entropy estimate: NOT BatchBALD, despite the name.
+    """BatchBALD (Kirsch, van Amersfoort & Gal 2019): the selected paths, in order.
 
-    What BatchBALD computes
-    -----------------------
-    BatchBALD (Kirsch et al. 2019) scores a batch by the joint mutual
-    information :math:`I(\\{y_b\\}_{b\\in B}; \\omega \\mid D)`. Greedy step
-    :math:`b` adds the candidate ``x*`` that maximises::
-
-        Δa_b(x) = H(y_x, y_A) - H(y_A) - E_ω[H(y_x | ω)]
-
-    where ``A = A_{b-1}`` is the already-selected batch (their §3.2). The joint
-    predictive p(y_A, y_x) = E_ω[p(y_x | ω) Π_{a∈A} p(y_a | ω)] does not factorise
-    over the images: two images on which the posterior samples disagree in the
-    same way share information, and the second one adds little.
-
-    What this function computes
-    ---------------------------
-    It samples joint label configurations, but scores them with
-    log p(y_A) + log p(y_x), the product of the marginal predictives. That drops
-    the dependence through ω: H(y_x, y_A) - H(y_A) becomes an estimate of
-    H(y_x), each increment estimates the candidate's own BALD, and the
-    selection is top-K BALD up to sampling noise. In a pool where the image of
-    highest BALD has an exact copy, it takes both; BatchBALD, computed exactly,
-    takes another informative image second. The MC passes would not support
-    the joint anyway: each image draws its own dropout masks, so pass t of two
-    images is not one shared posterior sample ω. Nothing in the package calls
-    this function.
+    Runs ``n_mc_passes`` MC-dropout passes with the same masks for every image
+    (:func:`mc_probabilities`, ``consistent=True``), as BatchBALD needs to capture
+    the dependence between images through the model parameters (their §4), then
+    :func:`batchbald_from_probs`. Kirsch et al. use 10 to 100 passes and batches of
+    5 to 40 (their §4); the selection's cost grows with N, the batch size and
+    min(C^|A|, n_joint_samples), so batches of hundreds are slow on a CPU.
 
     Parameters
     ----------
-    model, dataloader, n_mc_passes, device : as in PowerBALD.
+    model : torch.nn.Module
+        Classifier with at least one dropout layer (ValueError otherwise), trained
+        with it: MC dropout approximates the posterior of a network trained with
+        dropout (Gal & Ghahramani 2016).
+    dataloader : DataLoader
+        Yields ``(tensor, path)`` batches.
     batch_size : int
-        :math:`|B|`, the number of items to acquire.
+        Number of images to select.
+    n_mc_passes : int
+        K, the posterior samples.
     n_joint_samples : int
-        Number of joint configurations sampled from the MC mixture for the
-        entropy estimate.  ``1000`` is a good default; lower values trade
-        accuracy for speed.
+        See :func:`batchbald_from_probs`.
+    device : str
+        Torch device.
+    random_state : int
+        Seeds the dropout masks and the sampled configurations.
 
     Returns
     -------
-    list of ``batch_size`` paths in selection order.
+    list of ``batch_size`` paths (fewer if the pool is smaller), in selection order.
     """
-    probs, paths = _mc_probability_tensor(
-        model, dataloader, n_mc_passes=n_mc_passes, device=device,
-        desc="BatchBALD [MC passes]",
+    probs, paths = mc_probabilities(
+        model, dataloader, n_mc_passes, device, consistent=True, seed=random_state,
     )
-    if len(paths) == 0 or batch_size <= 0:
+    if not paths or batch_size <= 0:
         return []
-
-    bald = _individual_bald(probs)  # (N,)
-    N, T, C = probs.shape
-    eps = 1e-10
-    rng = np.random.default_rng(random_state)
-
-    # Pre-compute per-item E_ω[H(y|ω)] = mean_t H(p_t).  Shape (N,).
-    Hi = -(probs.clamp(min=eps) * probs.clamp(min=eps).log()).sum(dim=2)
-    cond_entropy = Hi.mean(dim=1).numpy()
-
-    # Greedy selection
-    selected_idx: List[int] = []
-    selected_set = set()
-    log_pjoint_samples: Optional[np.ndarray] = None  # (n_joint_samples,) running log p(y_A^(k))
-
-    for step in range(min(batch_size, N)):
-        if step == 0:
-            # First pick: argmax individual BALD.
-            best = int(bald.argmax().item())
-            selected_idx.append(best)
-            selected_set.add(best)
-            # Initialise sampled joint configurations from the MC mixture
-            # of the first selected item: y_A^(k) ~ (1/T) sum_t p_t(y | x_first).
-            t_choices = rng.integers(0, T, size=n_joint_samples)
-            cls_probs = probs[best, t_choices, :].numpy()  # (K, C)
-            cls_choices = np.array([
-                rng.choice(C, p=cls_probs[k])
-                for k in range(n_joint_samples)
-            ])
-            # log p(y_A^(k)) = log( (1/T) sum_t p_t(c_k | x_first) )
-            mix = probs[best].mean(dim=0).numpy()  # (C,) marginal mixture
-            log_pjoint_samples = np.log(mix[cls_choices] + eps).astype(np.float64)
-            continue
-
-        # For each remaining candidate x, evaluate the score increment.
-        # H(y_A) is the mean negative log of the joint mixture density on
-        # the K samples drawn so far.
-        H_A = float(-np.mean(log_pjoint_samples))
-
-        best_delta = -np.inf
-        best_idx = -1
-        # Re-sample classes for x given the already-drawn t indices, so
-        # that the joint sample for y_x|y_A is consistent with the same
-        # mixture component.  We pre-sample t indices once per outer step.
-        if step == 1:
-            joint_t = rng.integers(0, T, size=n_joint_samples)
-        # Reuse joint_t from previous step — the joint expansion is
-        # self-consistent because we always sample t i.i.d.
-
-        for idx in range(N):
-            if idx in selected_set:
-                continue
-            # Sample y_x^(k) ~ p_{joint_t[k]}(y | x_idx)
-            cand_probs = probs[idx, joint_t, :].numpy()  # (K, C)
-            cand_choices = np.array([
-                rng.choice(C, p=cand_probs[k])
-                for k in range(n_joint_samples)
-            ])
-            # log p(y_x^(k), y_A^(k)) = log p(y_A^(k)) + log p(y_x^(k))
-            #   under the mixture, where p(y_x^(k)) = mean_t p_t(c_k | x_idx).
-            mix_x = probs[idx].mean(dim=0).numpy()
-            log_pjoint_new = log_pjoint_samples + np.log(mix_x[cand_choices] + eps)
-
-            H_AX = float(-np.mean(log_pjoint_new))
-            # Δa = [H(y_x, y_A) - H(y_A)] - E_ω[H(y_x | ω)]
-            delta = (H_AX - H_A) - float(cond_entropy[idx])
-            if delta > best_delta:
-                best_delta = delta
-                best_idx = idx
-
-        if best_idx < 0:
-            break
-
-        # Commit best candidate: extend the joint samples in-place.
-        cand_probs = probs[best_idx, joint_t, :].numpy()
-        cand_choices = np.array([
-            rng.choice(C, p=cand_probs[k]) for k in range(n_joint_samples)
-        ])
-        mix_x = probs[best_idx].mean(dim=0).numpy()
-        log_pjoint_samples = log_pjoint_samples + np.log(mix_x[cand_choices] + eps)
-        selected_idx.append(best_idx)
-        selected_set.add(best_idx)
-
-    return [paths[i] for i in selected_idx]
+    indices, _ = batchbald_from_probs(
+        probs, batch_size, n_joint_samples=n_joint_samples, random_state=random_state,
+    )
+    return [paths[i] for i in indices]
