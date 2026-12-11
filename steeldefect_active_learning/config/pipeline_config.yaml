@@ -12,6 +12,9 @@ model_a:
   checkpoint: null                        # null = random weights (demo); set path for real model
   num_classes: 11                         # scratch/pit/roll_mark/edge_crack/inclusion/coil_break/scale/streak/sliver/orange_peel/clean
   task: "classification"                  # classification | segmentation
+  dropout: 0.0                            # dropout before the classification head; 0 = no dropout layer.
+                                          # bald, mc_entropy and batchbald need it above 0, and a
+                                          # checkpoint trained with it
 
 # ─── Model B (A/B testing challenger) ────────────────────────────────────────
 model_b:
@@ -22,12 +25,19 @@ model_b:
 
 # ─── Standard single-stage active learning ───────────────────────────────────
 active_learning:
-  uncertainty_method: "entropy"           # entropy | margin | least_confidence
+  # entropy | margin | least_confidence | cam_contradiction, and with model_a.dropout
+  # above 0: bald | mc_entropy. Any other name is refused when this file loads.
+  uncertainty_method: "entropy"
+  # stratified: the most uncertain images of each cluster, the budget shared among the clusters
+  # coreset | sensitivity | typiclust | similar_submodular: on the CNN embeddings
+  # badge: on gradient embeddings      powerbald: a draw in proportion to the uncertainty scores
+  # batchbald: on MC-dropout probabilities (model_a.dropout above 0; batches of 5 to 40)
+  selection_method: "stratified"
+  mc_passes: 10                          # MC-dropout passes of bald, mc_entropy and batchbald
   feature_layer: "avgpool"               # Layer name to hook for embeddings
   clustering_method: "kmeans"            # kmeans | hdbscan
   n_clusters: 11                         # Number of diversity clusters (1 per defect class)
   labeling_budget: 200                   # Images selected per weekly cycle (production)
-  # budget is distributed equally across clusters: budget / n_clusters per cluster
 
 # ─── Anomaly detection (PatchCore / PaDiM) ───────────────────────────────────
 anomaly:

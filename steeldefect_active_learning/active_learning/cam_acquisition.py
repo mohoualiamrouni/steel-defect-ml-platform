@@ -32,11 +32,10 @@ of class. The thesis's full text, which would say on which data and against
 which baselines that result was obtained, was not read; and the score has not
 been compared with entropy or BALD on steel images.
 
-Nothing in the package calls this module: neither ``compute_uncertainty`` nor
-the pipeline accepts ``'cam_contradiction'`` (the pipeline stops with a
-ValueError if the config asks for it). Call ``compute_cam_contradiction_scores``
-or ``select_cam_contradiction`` directly. It is only relevant for
-classification heads on a CNN backbone with an identifiable last conv layer.
+The pipeline computes this score when the configuration sets
+``active_learning.uncertainty_method: cam_contradiction``; ``compute_uncertainty``
+does not know it. It is only relevant for classification heads on a CNN backbone
+with an identifiable last conv layer.
 
 References:
     Guélorget, P. (2022). *Active learning for the detection of objects of

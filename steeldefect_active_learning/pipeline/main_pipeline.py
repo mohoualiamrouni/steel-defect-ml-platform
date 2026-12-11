@@ -6,10 +6,11 @@ Orchestration steps:
     2. Discover and load images (SteelDefectDataset)
     3. Load model(s)
     4. Active Learning
-        a. Compute uncertainty scores  (entropy / BALD / mc_entropy / margin)
+        a. Compute uncertainty scores  (active_learning.uncertainty_method), at the
+           fitted temperature when calibration is enabled
         b. Extract CNN embeddings
         c. Cluster embeddings for diversity  (kmeans / hdbscan)
-        d. Select stratified / coreset / sensitivity candidates
+        d. Select the candidates  (active_learning.selection_method)
         e. Export candidates CSV (for Vision Toolbox)
     5. Pipeline Active Learning (optional, Roth & Small 2008)
         a. Multi-stage β-weight adaptation over N cycles
@@ -65,7 +66,6 @@ from steeldefect_active_learning.ab_testing.promotion import decide_promotion
 from steeldefect_active_learning.ab_testing.serialization import dumps as json_dumps
 from steeldefect_active_learning.ab_testing.report import generate_ab_report
 from steeldefect_active_learning.active_learning.candidate_selector import (
-    _auto_budget_strategy,
     candidates_to_dataframe,
     select_candidates,
 )
@@ -215,6 +215,7 @@ def _run_pipeline_al(
             num_classes=stage_cfg.num_classes,
             device=device,
             task=stage_cfg.task,
+            dropout=stage_cfg.dropout,
         )
         stage_models.append(m)
         stage_labels.append(stage_cfg.label)
@@ -430,6 +431,150 @@ def _anomaly_flags(scores: np.ndarray, threshold: float):
 
 
 # ---------------------------------------------------------------------------
+# The steps of the active-learning block
+# ---------------------------------------------------------------------------
+
+def _fit_temperature(cfg: PipelineConfig, model, device: str):
+    """Fit the temperature of ``model`` on the labeled validation set and return the scaler.
+
+    ``calibration.val_labels_csv`` lists the validation images ('path') and their class
+    ids ('label'). Writes the temperature to ``calibration.temperature_path`` and the
+    reliability diagram, with ``calibration.n_bins`` bins, to the plots directory.
+
+    The loop used to read ``batch["image"]`` from a loader that yields (tensor, path)
+    pairs, so an enabled calibration stopped the run with a TypeError; and a missing CSV
+    was a warning, after which the run scored at temperature 1. It raises
+    FileNotFoundError now.
+    """
+    from steeldefect_active_learning.active_learning.calibration import TemperatureScaler
+
+    _banner("CALIBRATION  (Temperature Scaling — Guo et al. 2017)")
+    csv_path = cfg.calibration.val_labels_csv
+    if not os.path.exists(csv_path):
+        raise FileNotFoundError(
+            f"calibration.val_labels_csv not found: '{csv_path}' (a CSV with the columns "
+            "'path' and 'label')"
+        )
+    val_df = pd.read_csv(csv_path)
+    _row("Val set size",     len(val_df))
+    _row("Temperature path", cfg.calibration.temperature_path)
+
+    _info("Running model on validation set to get logits ...")
+    val_dataset = SteelDefectDataset(
+        source=val_df["path"].tolist(),
+        image_size=tuple(cfg.data.image_size),
+        extensions=cfg.data.extensions,
+    )
+    val_loader = DataLoader(val_dataset, batch_size=cfg.data.batch_size,
+                            num_workers=cfg.data.num_workers, shuffle=False)
+    model.eval()
+    logits = []
+    with torch.no_grad():
+        for tensors, _paths in val_loader:
+            logits.append(model(tensors.to(device)).cpu().numpy())
+    logits = np.concatenate(logits, axis=0)
+    labels = val_df["label"].to_numpy(dtype=np.int64)
+
+    scaler = TemperatureScaler()
+    scaler.calibrate(logits, labels)
+    scaler.save(cfg.calibration.temperature_path)
+    probs = scaler.scale(logits)
+    accuracy = float((probs.argmax(axis=1) == labels).mean())
+    _ok(f"Temperature T* = {scaler.temperature_:.4f}, accuracy = {accuracy:.4f}")
+    _ok(f"Saved to: {cfg.calibration.temperature_path}")
+
+    diagram = os.path.join(cfg.output.plots_dir, "calibration_reliability.png")
+    scaler.reliability_diagram(
+        probs, labels, output_path=diagram, n_bins=cfg.calibration.n_bins,
+        title=f"Model A Reliability Diagram (T={scaler.temperature_:.3f})",
+    )
+    _ok(f"Reliability diagram: {diagram}")
+    return scaler
+
+
+def _uncertainty_scores(cfg: PipelineConfig, model, loader: DataLoader, device: str,
+                        temperature: float = 1.0) -> Dict[str, float]:
+    """The configured uncertainty score of every image of the loader.
+
+    ``cam_contradiction`` has its own function; the other methods are those of
+    :func:`compute_uncertainty`, with ``active_learning.mc_passes`` passes for the
+    MC-dropout ones. The configuration loader has refused any other name.
+    """
+    method = cfg.active_learning.uncertainty_method
+    if method == "cam_contradiction":
+        from steeldefect_active_learning.active_learning.cam_acquisition import (
+            compute_cam_contradiction_scores,
+        )
+        return compute_cam_contradiction_scores(model, loader, device=device)
+    return compute_uncertainty(
+        model=model,
+        dataloader=loader,
+        method=method,
+        device=device,
+        task=cfg.model_a.task,
+        normalize=True,
+        n_mc_passes=cfg.active_learning.mc_passes,
+        temperature=temperature,
+    )
+
+
+# Kirsch et al. (2019) select batches of 5 to 40 images with BatchBALD.
+_BATCHBALD_USUAL_BATCH = 40
+
+
+def _select_candidates(cfg: PipelineConfig, model, loader: DataLoader, device: str,
+                       uncertainty_scores: Dict[str, float], cluster_ids: Dict[str, int],
+                       embeddings: Dict[str, np.ndarray]) -> list:
+    """Select ``active_learning.labeling_budget`` images with the configured method.
+
+    Each method gets the input it works on: the uncertainty scores and the clusters
+    (stratified), the scores alone (powerbald), the CNN embeddings (coreset, sensitivity,
+    typiclust, similar_submodular), the BADGE gradient embeddings (badge) or the class
+    probabilities under MC-dropout passes that share their masks (batchbald). The seed is
+    ``runtime.seed``, or a fresh one when it is null.
+    """
+    al = cfg.active_learning
+    method = al.selection_method
+    seed = cfg.runtime.seed
+    if seed is None:
+        seed = int(np.random.SeedSequence().generate_state(1)[0])
+        _info(f"runtime.seed is null: selection seed {seed}")
+
+    inputs: Dict[str, Any] = {}
+    if method in ("coreset", "sensitivity", "typiclust", "similar_submodular"):
+        inputs["embeddings_dict"] = embeddings
+    elif method == "badge":
+        from steeldefect_active_learning.active_learning.uncertainty import (
+            compute_badge_embeddings,
+        )
+        _info("Computing BADGE gradient embeddings ...")
+        inputs["embeddings_dict"] = compute_badge_embeddings(model, loader, device=device)
+    elif method == "batchbald":
+        from steeldefect_active_learning.active_learning.uncertainty_batch import (
+            mc_probabilities,
+        )
+        if al.labeling_budget > _BATCHBALD_USUAL_BATCH:
+            _warn(f"BatchBALD with a budget of {al.labeling_budget}: under {al.mc_passes} "
+                  f"MC passes its score cannot exceed log({al.mc_passes}) = "
+                  f"{np.log(al.mc_passes):.2f} nats, so once the first picks reach it the "
+                  "next ones rest on Monte Carlo noise. Kirsch et al. use batches of 5 to "
+                  f"{_BATCHBALD_USUAL_BATCH}; powerbald suits larger ones.")
+        _info(f"Running {al.mc_passes} MC-dropout passes with consistent masks ...")
+        probs, paths = mc_probabilities(model, loader, al.mc_passes, device,
+                                        consistent=True, seed=seed)
+        inputs["mc_probs"] = dict(zip(paths, probs))
+
+    return select_candidates(
+        uncertainty_scores=uncertainty_scores,
+        cluster_assignments=cluster_ids,
+        labeling_budget=al.labeling_budget,
+        method=method,
+        random_state=seed,
+        **inputs,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Main pipeline
 # ---------------------------------------------------------------------------
 
@@ -516,101 +661,39 @@ def run_pipeline(cfg: PipelineConfig) -> Dict[str, Any]:
         num_classes=cfg.model_a.num_classes,
         device=device,
         task=cfg.model_a.task,
+        dropout=cfg.model_a.dropout,
     )
 
     # ── 2b. Calibration (optional, Guo et al. 2017) ──────────────────
-    _temperature_scaler = None
+    _temperature = 1.0
     if cfg.calibration.enabled:
-        _banner("CALIBRATION  (Temperature Scaling — Guo et al. 2017)")
-        if cfg.calibration.val_labels_csv and os.path.exists(cfg.calibration.val_labels_csv):
-            from steeldefect_active_learning.active_learning.calibration import TemperatureScaler
-            import pandas as _pd_cal
-            val_df = _pd_cal.read_csv(cfg.calibration.val_labels_csv)
-            _row("Val set size",    len(val_df))
-            _row("Temperature path", cfg.calibration.temperature_path)
-
-            # Run model on val set to get logits
-            _info("Running model on validation set to get logits ...")
-            val_dataset = SteelDefectDataset(
-                source=val_df["path"].tolist(),
-                image_size=tuple(cfg.data.image_size),
-                extensions=cfg.data.extensions,
-            )
-            val_loader = DataLoader(val_dataset, batch_size=cfg.data.batch_size,
-                                    num_workers=cfg.data.num_workers, shuffle=False)
-            import torch as _torch
-            all_logits = []
-            model_a.eval()
-            with _torch.no_grad():
-                for batch in val_loader:
-                    imgs = batch["image"].to(device)
-                    logits = model_a(imgs)
-                    all_logits.append(logits.cpu().numpy())
-            import numpy as _np_cal
-            all_logits = _np_cal.concatenate(all_logits, axis=0)
-            val_labels_arr = val_df["label"].values.astype(_np_cal.int64)
-
-            _temperature_scaler = TemperatureScaler()
-            _temperature_scaler.calibrate(all_logits, val_labels_arr)
-            _temperature_scaler.save(cfg.calibration.temperature_path)
-
-            cal_probs = _temperature_scaler.scale(all_logits)
-            accuracy_after_cal = float((
-                cal_probs.argmax(axis=1) == val_labels_arr
-            ).astype(float).mean())  # accuracy on calibrated probs
-            _ok(f"Temperature T* = {_temperature_scaler.temperature_:.4f}, accuracy = {accuracy_after_cal:.4f}")
-            _ok(f"Saved to: {cfg.calibration.temperature_path}")
-
-            # Save reliability diagram
-            rel_diag_path = os.path.join(cfg.output.plots_dir, "calibration_reliability.png")
-            _temperature_scaler.reliability_diagram(
-                cal_probs, val_labels_arr,
-                output_path=rel_diag_path,
-                title=f"Model A Reliability Diagram (T={_temperature_scaler.temperature_:.3f})",
-            )
-            _ok(f"Reliability diagram: {rel_diag_path}")
-        else:
-            _warn("Calibration enabled but val_labels_csv not found — skipping.")
-            _warn("  Set calibration.val_labels_csv in config to a CSV with 'path','label' columns.")
+        _temperature = float(_fit_temperature(cfg, model_a, device).temperature_)
 
     # ── 3. Active Learning ───────────────────────────────────────────
     _banner("ACTIVE LEARNING")
     _row("Uncertainty method", cfg.active_learning.uncertainty_method)
+    _row("Selection method",   cfg.active_learning.selection_method)
     _row("Feature layer",      cfg.active_learning.feature_layer)
     _row("Clustering method",  cfg.active_learning.clustering_method)
     _row("n_clusters",         cfg.active_learning.n_clusters)
     _row("Labeling budget",    cfg.active_learning.labeling_budget)
 
-    # 3a. Uncertainty
-    # Apply spectral normalization for DDU (Mukhoti et al. 2023) — CRITICAL
-    if cfg.active_learning.uncertainty_method == "ddu":
-        from steeldefect_active_learning.active_learning.uncertainty import apply_spectral_normalization
-        _info("Applying spectral normalization for DDU (Mukhoti 2023) ...")
-        apply_spectral_normalization(model_a)
-
-    # Temperature scaling for calibrated uncertainty (Guo 2017, Minderer 2021)
-    _temperature = 1.0
-    if _temperature_scaler is not None and hasattr(_temperature_scaler, "temperature_"):
-        _temperature = float(_temperature_scaler.temperature_)
+    # 3a. Uncertainty, at the fitted temperature when calibration is enabled
+    # (Guo 2017, Minderer 2021)
+    if cfg.calibration.enabled:
         _info(f"Using calibrated temperature T={_temperature:.4f} for uncertainty scoring")
-
     _info(f"Computing uncertainty [{cfg.active_learning.uncertainty_method}] ...")
-    uncertainty_scores = compute_uncertainty(
-        model=model_a,
-        dataloader=loader,
-        method=cfg.active_learning.uncertainty_method,
-        device=device,
-        task=cfg.model_a.task,
-        normalize=True,
-        temperature=_temperature,
-    )
+    uncertainty_scores = _uncertainty_scores(cfg, model_a, loader, device, _temperature)
     scores_arr = list(uncertainty_scores.values())
     _ok(f"Uncertainty: n={len(scores_arr)}  "
         f"mean={sum(scores_arr)/len(scores_arr):.4f}  "
         f"max={max(scores_arr):.4f}")
 
-    # Optional: compare a second uncertainty method for diagnostics
-    alt_method = {"entropy": "bald", "bald": "entropy", "margin": "entropy"}.get(
+    # Optional: compare a second uncertainty method for diagnostics. BALD is compared with
+    # the entropy only on a model with dropout: without it BALD is 0 for every image, and
+    # the rank correlation printed here was that of the entropy with rounding noise.
+    alt_method = {"entropy": "bald" if cfg.model_a.dropout > 0 else None,
+                  "bald": "entropy", "margin": "entropy"}.get(
         cfg.active_learning.uncertainty_method, None
     )
     if alt_method:
@@ -619,6 +702,7 @@ def run_pipeline(cfg: PipelineConfig) -> Dict[str, Any]:
             model=model_a, dataloader=loader,
             method=alt_method, device=device,
             task=cfg.model_a.task, normalize=True,
+            n_mc_passes=cfg.active_learning.mc_passes, temperature=_temperature,
         )
         alt_arr = list(alt_scores.values())
         _info(f"  [{alt_method}] mean={sum(alt_arr)/len(alt_arr):.4f}  "
@@ -654,22 +738,13 @@ def run_pipeline(cfg: PipelineConfig) -> Dict[str, Any]:
     _ok(f"Clusters: {len(cluster_sizes)} groups  "
         f"sizes={sorted(cluster_sizes.values(), reverse=True)}")
 
-    # 3d. Candidate selection — with budget-aware strategy recommendation
-    _info(f"Selecting {cfg.active_learning.labeling_budget} candidates ...")
-    selection_method = getattr(cfg.active_learning, "selection_method", "stratified")
-    recommended = _auto_budget_strategy(cfg.active_learning.labeling_budget, n_labeled=0)
-    if recommended != selection_method:
-        _info(
-            f"  [Auto-strategy] Budget={cfg.active_learning.labeling_budget}  "
-            f"Configured='{selection_method}'  Recommended='{recommended}'  "
-            f"({'Hacohen 2022: typical examples suit low budgets' if recommended=='typiclust' else 'SIMILAR for imbalanced'})"
-        )
-    candidates = select_candidates(
-        uncertainty_scores=uncertainty_scores,
-        cluster_assignments=cluster_ids,
-        labeling_budget=cfg.active_learning.labeling_budget,
-        method=selection_method,
-    )
+    # 3d. Candidate selection, with active_learning.selection_method. The run used to
+    # select with 'stratified' whatever the configuration, and to print a recommendation
+    # computed for an empty labeled set, 'typiclust' at every run.
+    selection_method = cfg.active_learning.selection_method
+    _info(f"Selecting {cfg.active_learning.labeling_budget} candidates [{selection_method}] ...")
+    candidates = _select_candidates(cfg, model_a, loader, device, uncertainty_scores,
+                                    cluster_ids, embeddings)
     _ok(f"Selected {len(candidates)} candidates  (method={selection_method})")
 
     # 3e. Candidate uncertainty histogram (Settles 2010 validation). The two figures are
@@ -693,7 +768,8 @@ def run_pipeline(cfg: PipelineConfig) -> Dict[str, Any]:
         _ok(f"Selection diversity plot: {cfg.output.plots_dir}/selection_diversity.png")
 
     # 3g. Export candidates
-    candidates_df = candidates_to_dataframe(candidates, uncertainty_scores, cluster_ids)
+    candidates_df = candidates_to_dataframe(candidates, uncertainty_scores, cluster_ids,
+                                            selection_method=selection_method)
     out_path = os.path.join(cfg.output.dir, cfg.output.candidates_file)
     candidates_df.to_csv(out_path, index=False)
     _ok(f"Candidates CSV: {out_path}")
@@ -845,6 +921,7 @@ def _run_ab_testing(cfg: PipelineConfig, model_a, loader, device: str) -> Dict[s
             num_classes=cfg.model_b.num_classes,
             device=device,
             task=cfg.model_b.task,
+            dropout=cfg.model_b.dropout,
         )
         _info("Running A/B comparison ...")
         ab_df = run_ab_comparison(

@@ -184,15 +184,20 @@ Known limitations, not fixed yet:
   (`01_al_pool_build.py`), write `created_ts` as text where the table's DDL declares a
   TIMESTAMP. On a table created from that DDL (the seed creates them), Delta refuses the
   write; without one, the job creates a table of other types. The P2 and flatness jobs
-  write the declared types.
+  write the declared types. P1's pool build stops before its write: it passes
+  `cluster_embeddings` a keyword that the function does not have (a TypeError).
 - The environment of the P4 bundle job lists neither torch nor torchvision, which its
   tasks import.
 - The silhouette, Davies-Bouldin and Calinski-Harabasz helpers of P2 and flatness return
   0.0 for a clustering of fewer than two clusters, which is a perfect Davies-Bouldin score.
-- The BALD family needs a model trained with dropout, and none of the architectures P1
-  builds (ResNet-18/34/50, DenseNet-121, the U-Net) has a dropout layer: `bald` then
-  scores every image 0, with a warning, `mc_entropy` reduces to the plain entropy, and the
-  MC functions of PowerBALD and BatchBALD refuse the model.
+- The BALD family (`bald`, `mc_entropy`, `batchbald`) samples the model with MC dropout,
+  which approximates the posterior of a network trained with dropout. `model_a.dropout`
+  adds the layer before the classification head of P1's ResNets and DenseNet, and the
+  configuration refuses these methods without it. Nothing can check that a checkpoint
+  was trained with it, and the repository ships none.
+- The P1 command line does not run `ddu`, the ensembles, `cal` or `similar`: they need
+  labeled images or several models, which it does not have. The configuration refuses
+  them when it loads, with the function to call.
 
 The P1 command-line run of the pipeline active learner is one labeling cycle per run: it
 keeps its state between runs, and its stage weights move only after the stages were
