@@ -142,9 +142,11 @@ def _setup_logging(level: str = "INFO", log_file: Optional[str] = None) -> None:
     lvl = getattr(logging, level.upper(), logging.INFO)
     logger.setLevel(lvl)
     # Avoid duplicate handlers when run_pipeline is called more than once
-    # in the same process (e.g., from a notebook).
+    # in the same process (e.g., from a notebook). A removed handler is closed: a file
+    # handler left open kept the previous run's log file open.
     for h in list(logger.handlers):
         logger.removeHandler(h)
+        h.close()
 
     fmt = logging.Formatter(
         "%(asctime)s %(levelname)-7s %(name)s :: %(message)s",

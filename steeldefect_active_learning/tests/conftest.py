@@ -1,9 +1,34 @@
 """Shared pytest fixtures for the steeldefect_active_learning test suite."""
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pandas as pd
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def package_logger_left_as_found():
+    """Give the package's logger back as the test found it.
+
+    ``run_pipeline`` configures it: its own handlers, a level, and no propagation to the
+    root logger. A test that runs the pipeline would leave that to the tests that follow,
+    and caplog, which listens on the root logger, would no longer see the package's
+    records.
+    """
+    logger = logging.getLogger("steeldefect_active_learning")
+    handlers, level, propagate = list(logger.handlers), logger.level, logger.propagate
+    yield
+    for handler in list(logger.handlers):
+        if handler not in handlers:
+            logger.removeHandler(handler)
+            handler.close()
+    for handler in handlers:
+        if handler not in logger.handlers:
+            logger.addHandler(handler)
+    logger.setLevel(level)
+    logger.propagate = propagate
 
 
 @pytest.fixture
