@@ -425,14 +425,21 @@ def _badge_select(
     labeling_budget: int,
     random_state: int = 42,
 ) -> List[str]:
-    """BADGE: k-means++ seeding on gradient embeddings (Ash et al. 2020).
+    """BADGE's batch: k-means++ seeding on the gradient embeddings (Ash et al. 2020).
 
-    Selects a diverse batch by treating gradient embeddings as points and
-    applying k-means++ initialization. Points with large gradient norms
-    (uncertain) and far from already-selected points (diverse) are preferred.
+    The seeding of k-means++ (Arthur & Vassilvitskii 2007) as BADGE uses it (their
+    Algorithm 1, step 5; Algorithm 2 in their Appendix A): the first centre is drawn
+    uniformly at random, each next one with probability proportional to its squared
+    distance to the nearest centre already chosen. A confident prediction has a short
+    gradient embedding (``uncertainty.compute_badge_embeddings``), close to those of
+    the other confident images: once one of them is a centre, the others are unlikely.
+    Uncertain images have long embeddings that lie far apart, and are likely. One pass
+    thus combines uncertainty and diversity.
 
-    The gradient magnitude encodes uncertainty; k-means++ spacing encodes
-    diversity — so BADGE combines both in a single selection pass.
+    The first centre used to be drawn in proportion to its squared norm. When every
+    remaining image coincides with a centre (identical embeddings), the rest of the
+    batch is drawn uniformly among them; the loop used to stop one image later, short
+    of the budget.
 
     Args:
         badge_embeddings: Dict {path: gradient_embedding (1-D np.ndarray)}.
@@ -440,41 +447,34 @@ def _badge_select(
         random_state:     Random seed.
 
     Returns:
-        List of selected paths.
+        List of selected paths, in the order of the draws.
     """
     rng = np.random.default_rng(random_state)
     paths = list(badge_embeddings.keys())
     if len(paths) <= labeling_budget:
         return paths
 
-    G = np.stack([badge_embeddings[p] for p in paths])  # (N, d)
+    G = np.stack([badge_embeddings[p] for p in paths])  # (N, K·d)
     N = len(paths)
-    budget = min(labeling_budget, N)
 
-    # k-means++ seeding: first center sampled proportional to ||g||²
-    norms_sq = np.sum(G ** 2, axis=1)  # (N,)
-    probs = norms_sq / (norms_sq.sum() + 1e-12)
-    first_idx = rng.choice(N, p=probs)
+    def squared_distances_to(index: int) -> np.ndarray:
+        diff = G - G[index]
+        return np.einsum("ij,ij->i", diff, diff, dtype=np.float64)
 
-    selected_indices = [first_idx]
-    # D²[i] = min distance² from point i to any selected center
-    D_sq = np.sum((G - G[first_idx]) ** 2, axis=1)  # (N,)
-
-    for _ in range(budget - 1):
-        D_sq_sum = D_sq.sum()
-        if D_sq_sum < 1e-12:
-            # All remaining points are identical; fill randomly
-            remaining = list(set(range(N)) - set(selected_indices))
-            selected_indices.append(int(rng.choice(remaining)))
+    selected = [int(rng.integers(N))]
+    D_sq = squared_distances_to(selected[0])     # to the nearest centre chosen so far
+    while len(selected) < labeling_budget:
+        total = D_sq.sum()
+        if not total > 0.0:
+            rest = np.setdiff1d(np.arange(N), selected)
+            fill = rng.choice(rest, size=labeling_budget - len(selected), replace=False)
+            selected.extend(int(i) for i in fill)
             break
-        sample_probs = D_sq / D_sq_sum
-        next_idx = int(rng.choice(N, p=sample_probs))
-        selected_indices.append(next_idx)
-        # Update D² with distances to new center
-        new_dists = np.sum((G - G[next_idx]) ** 2, axis=1)
-        D_sq = np.minimum(D_sq, new_dists)
+        centre = int(rng.choice(N, p=D_sq / total))
+        selected.append(centre)
+        D_sq = np.minimum(D_sq, squared_distances_to(centre))
 
-    return [paths[i] for i in selected_indices]
+    return [paths[i] for i in selected]
 
 
 def _typiclust_select(

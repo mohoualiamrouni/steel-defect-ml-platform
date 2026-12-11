@@ -16,19 +16,21 @@ Bayesian Deep Active Learning:
 
 Gradient-based + diversity:
     badge            — BADGE: gradient embedding + k-means++ diversity (Ash et al. 2020)
-                       g_x = ∇_{θ_last} CE(f(x), ŷ);  diversity via k-means++ seeding
+                       g_x = ∇_W CE(f(x), ŷ) = (p - e_ŷ) ⊗ z(x), W the output layer's weights
+                       and z(x) its input;  diversity via k-means++ seeding
                        Use compute_badge_embeddings() then candidate_selector method='badge'
 
 Ensemble-based:
     ensemble         — Deep Ensembles (Lakshminarayanan 2017): entropy of averaged
                        softmax over M independently trained models
-                       Requires passing multiple model checkpoints.
+                       compute_ensemble_uncertainty() takes the M models.
 
 Single-pass deterministic:
     ddu              — Deep Deterministic Uncertainty (Mukhoti et al. 2023)
-                       Fits a Gaussian per class in embedding space post-training;
-                       uncertainty = -max_c log N(z; μ_c, Σ_c)  (negative log-likelihood)
-                       Single forward pass — no MC dropout required.
+                       Fits a Gaussian per class in embedding space after training;
+                       uncertainty = -log q(z), q(z) = Σ_c π_c N(z; μ_c, Σ_c) the density of
+                       the class mixture, π_c the class frequencies
+                       fit_ddu_model() then compute_ddu_uncertainty(); no MC dropout.
 
 References:
     Settles (2010) "Active Learning Literature Survey."
@@ -43,7 +45,7 @@ References:
 from __future__ import annotations
 
 import contextlib
-from typing import Dict, List, Literal, Optional, Tuple
+from typing import Dict, List, Literal, Tuple
 
 import numpy as np
 import torch
@@ -160,88 +162,84 @@ def _bald_score(
 # BADGE — Gradient embedding extraction (Ash et al. 2020)
 # ---------------------------------------------------------------------------
 
+def _output_linear(model: nn.Module) -> nn.Linear:
+    """The model's last nn.Linear in module order, or ValueError when it has none."""
+    linears = [m for m in model.modules() if isinstance(m, nn.Linear)]
+    if not linears:
+        raise ValueError(
+            "BADGE takes the gradient of the loss with respect to the weights of a linear "
+            "output layer, and the model has no nn.Linear"
+        )
+    return linears[-1]
+
+
 def compute_badge_embeddings(
     model: nn.Module,
     dataloader: DataLoader,
     device: str = "cpu",
 ) -> Dict[str, np.ndarray]:
-    """Extract BADGE gradient embeddings for batch active learning.
+    """BADGE gradient embeddings (Ash et al. 2020, ICLR; arXiv:1906.03671).
 
-    Algorithm (Ash et al. 2020, arXiv:1906.03671):
-    1. For each unlabeled image x, compute pseudo-label ŷ = argmax softmax(f(x))
-    2. Compute gradient of CE loss w.r.t. last-layer weights:
-           g_x = ∇_{θ_last} CE(f(x), ŷ)
-       This is equivalent to (p(ŷ) - 1) ⊗ φ(x) where φ(x) is the penultimate
-       embedding and ⊗ is the outer product.
-    3. Flatten g_x to a vector; this is the BADGE embedding.
+    For an image x, let p be the model's class probabilities, ŷ = argmax p its predicted
+    class and z(x) the input of the output layer (the penultimate features, of dimension
+    d). The gradient of the cross-entropy at the predicted label with respect to the
+    output layer's weights W (K × d) has the blocks
 
-    High ||g_x|| → uncertain prediction (large gradient = large correction needed).
-    Diverse {g_x} → diverse batch (k-means++ on these embeddings gives jointly
-    uncertain AND diverse candidates without any hyperparameter tuning).
+        (g_x)_i = (p_i - 1[ŷ = i]) · z(x),    i = 1..K        (their eq. 1)
+
+    that is g_x = (p - e_ŷ) ⊗ z(x), returned flattened class by class (K·d values). The
+    bias is left out, as in the paper's model f = softmax(W z). No backward pass is
+    needed.
+
+    The norm of g_x is a lower bound of the norm of the gradient that the true label
+    would give (their Proposition 1), so a confident prediction gives a short vector;
+    k-means++ seeding on the embeddings (``select_candidates(method='badge')``) then
+    favours images that are both uncertain and unlike one another.
+
+    An embedding has K·d values: 5,632 for 11 classes on a ResNet-18 (d = 512), 22,528
+    on a ResNet-50 (d = 2,048).
+
+    The function used to return (p - e_ŷ)ᵀ W, the gradient with respect to the features,
+    which depends on the image only through its probabilities.
 
     Args:
-        model:      PyTorch model in eval() mode. Must have a linear final layer
-                    accessible as `model.fc` (ResNet) or `model.classifier[-1]`
-                    (DenseNet). Falls back to output-layer jacobian if not found.
+        model:      Classifier whose output is the output of its last nn.Linear (the
+                    class logits), as the ResNets and the DenseNet of model_loader.
+                    ValueError otherwise.
         dataloader: Yields (tensor, path) batches.
         device:     Torch device string.
 
     Returns:
-        Dict mapping image_path -> gradient embedding (1-D numpy array).
+        Dict mapping image_path -> gradient embedding (1-D float32 array of K·d values).
     """
     model.eval()
     model.to(device)
+    head = _output_linear(model)
+    seen: Dict[str, torch.Tensor] = {}
 
-    # Find the last linear layer
-    last_linear: Optional[nn.Linear] = None
-    for name in ("fc", "classifier"):
-        layer = getattr(model, name, None)
-        if isinstance(layer, nn.Linear):
-            last_linear = layer
-            break
-        if isinstance(layer, nn.Sequential):
-            for sub in reversed(list(layer.children())):
-                if isinstance(sub, nn.Linear):
-                    last_linear = sub
-                    break
-            if last_linear is not None:
-                break
+    def keep(_module, inputs, output):
+        seen["z"], seen["out"] = inputs[0].detach(), output.detach()
 
     embeddings: Dict[str, np.ndarray] = {}
-
-    for tensors, paths in tqdm(dataloader, desc="BADGE embeddings", leave=False):
-        tensors = tensors.to(device)
-
-        # Forward pass — keep grad
-        model.zero_grad()
-        logits = model(tensors)                            # (B, C)
-        probs  = F.softmax(logits, dim=1)                 # (B, C)
-        pseudo_labels = probs.argmax(dim=1)               # (B,)
-
-        # Compute gradient of CE w.r.t. last-layer parameters
-        loss = F.cross_entropy(logits, pseudo_labels)
-        loss.backward()
-
-        if last_linear is not None and last_linear.weight.grad is not None:
-            # Per-image gradient: approximate via (p - one_hot(ŷ)) ⊗ last embedding
-            # More efficient than full per-sample gradient:
-            p_np = probs.detach().cpu().numpy()              # (B, C)
-            one_hot = np.zeros_like(p_np)
-            one_hot[np.arange(len(pseudo_labels)), pseudo_labels.cpu().numpy()] = 1.0
-            residual = p_np - one_hot                        # (B, C)
-
-            # Embed via last linear weight rows: g_x ≈ residual @ W  (B, d_in)
-            W = last_linear.weight.detach().cpu().numpy()    # (C, d_in)
-            per_sample_grad = residual @ W                   # (B, d_in)
-        else:
-            # Fallback: use logit norm as scalar uncertainty proxy
-            per_sample_grad = logits.detach().cpu().numpy()  # (B, C)
-
-        model.zero_grad()
-
-        for path, g in zip(paths, per_sample_grad):
-            embeddings[path] = g.astype(np.float32)
-
+    handle = head.register_forward_hook(keep)
+    try:
+        with torch.no_grad():
+            for tensors, paths in tqdm(dataloader, desc="BADGE embeddings", leave=False):
+                logits = model(tensors.to(device))                    # (B, K)
+                z, out = seen["z"], seen["out"]
+                if logits.dim() != 2 or out.shape != logits.shape or not torch.equal(out, logits):
+                    raise ValueError(
+                        "BADGE needs the model's output to be the output of its last "
+                        "nn.Linear (the class logits); this model returns something else"
+                    )
+                residual = F.softmax(logits, dim=1)                   # p, then p - e_ŷ
+                residual[torch.arange(len(residual)), residual.argmax(dim=1)] -= 1.0
+                z = z.reshape(len(z), -1)                             # (B, d)
+                grads = (residual[:, :, None] * z[:, None, :]).reshape(len(z), -1)
+                for path, g in zip(paths, grads.cpu().numpy().astype(np.float32)):
+                    embeddings[path] = g
+    finally:
+        handle.remove()
     return embeddings
 
 
@@ -257,17 +255,17 @@ def compute_ensemble_uncertainty(
 ) -> Dict[str, float]:
     """Uncertainty via Deep Ensembles (Lakshminarayanan et al. 2017, arXiv:1612.01474).
 
-    Trains M independent models; uncertainty = entropy of averaged softmax.
+    Given M models trained independently (this function trains none), the score is
+    the entropy of their averaged softmax:
 
         p̄(y|x) = (1/M) Σ_m softmax(f_m(x))
         H_ensemble(x) = -Σ_c p̄_c log p̄_c    (predictive entropy)
-        Var_epistemic  = (1/M) Σ_m p_m² - p̄²  (variance across ensemble)
 
     Deep Ensembles typically outperform MC Dropout on calibration under
     dataset shift (Ovadia et al. 2019) and is embarrassingly parallelizable.
 
     Args:
-        models:     List of M independently trained models (same architecture).
+        models:     List of M independently trained models (same classes).
         dataloader: Yields (tensor, path) batches.
         device:     Torch device string.
         normalize:  Divide entropy by log(C) → [0,1].
@@ -313,61 +311,87 @@ def compute_ensemble_uncertainty(
 def fit_ddu_model(
     embeddings: Dict[str, np.ndarray],
     labels: Dict[str, int],
+    jitter: float = 1e-6,
 ) -> Dict[str, object]:
-    """Fit per-class Gaussians in embedding space for DDU.
+    """Fit the class Gaussians of DDU on labeled embeddings (Mukhoti et al. 2023).
 
-    DDU (Mukhoti et al. 2023, arXiv:2102.11582) fits a Gaussian Discriminant
-    Analysis (GDA) model on labeled embeddings post-training.  At inference,
-    uncertainty = -max_c log N(z; μ_c, Σ_c) (negative log-likelihood under
-    the most likely class Gaussian).
+    After training, DDU fits a Gaussian discriminant analysis on the features of the
+    training set, in one pass: one Gaussian per class, with the class's own mean and
+    covariance, and the class frequencies as mixture weights (their §3; Algorithm 1,
+    lines 5-7, in their Appendix C):
 
-    Key advantage: single forward pass, no MC dropout.  Matches Deep Ensembles
-    on OOD benchmarks while being computationally cheaper.
+        μ_c = mean of z over class c,   Σ_c = sample covariance of z over class c,
+        π_c = n_c / n.
+
+    ``jitter`` is added to the diagonal of every Σ_c so that it can be factorised. A
+    class with fewer images than the embedding has dimensions has a singular sample
+    covariance: the jitter then decides the density of every point off the span of
+    that class's images, and the scores mean little. Reduce the dimension first (PCA,
+    say) when labels are that few.
+
+    A covariance needs 2 images: a class with 1 image is left out of the mixture, with
+    a warning, and listed under ``left_out``. It used to get a Gaussian of identity
+    covariance, and a class id without any image one at the origin.
+
+    DDU relies on a feature extractor TRAINED with residual connections and spectral
+    normalisation (their §3), for distances in feature space to mean something; this
+    function only fits the Gaussians. Single forward pass, no MC dropout.
 
     Args:
         embeddings: Dict path -> embedding array (d,) for labeled images.
-        labels:     Dict path -> class_id for the same labeled images.
+        labels:     Dict path -> class id for the same labeled images.
+        jitter:     Added to the diagonal of each covariance.
 
     Returns:
-        Dict with keys 'class_means', 'class_covs_inv', 'class_log_dets', 'n_classes'.
+        Dict with 'classes' (the ids of the fitted classes), 'log_priors' (log π_c),
+        'means', 'cholesky' (the lower Cholesky factors of the Σ_c), 'left_out' and
+        'dim'.
     """
-    from scipy.linalg import inv as scipy_inv
+    import warnings
 
     paths = [p for p in embeddings if p in labels]
-    Z = np.stack([embeddings[p] for p in paths], axis=0)   # (N, d)
-    y = np.array([labels[p] for p in paths], dtype=int)    # (N,)
-    n_classes = int(y.max()) + 1
+    if not paths:
+        raise ValueError("DDU needs labeled embeddings: none of the embeddings has a label")
+    Z = np.stack([np.asarray(embeddings[p], dtype=np.float64) for p in paths])   # (N, d)
+    y = np.array([labels[p] for p in paths])
     d = Z.shape[1]
-    eps = 1e-6
 
-    class_means: List[np.ndarray] = []
-    class_covs_inv: List[np.ndarray] = []
-    class_log_dets: List[float] = []
-
-    for c in range(n_classes):
-        mask = y == c
-        Z_c = Z[mask]
+    classes, log_priors, means, cholesky, left_out = [], [], [], [], []
+    for c in np.unique(y):
+        Z_c = Z[y == c]
         if len(Z_c) < 2:
-            # Not enough samples: use identity covariance
-            mu_c = Z_c.mean(axis=0) if len(Z_c) else np.zeros(d)
-            class_means.append(mu_c)
-            class_covs_inv.append(np.eye(d))
-            class_log_dets.append(0.0)
-        else:
-            mu_c = Z_c.mean(axis=0)
-            diff = Z_c - mu_c
-            cov_c = (diff.T @ diff) / (len(Z_c) - 1) + eps * np.eye(d)
-            cov_inv = scipy_inv(cov_c)
-            sign, logdet = np.linalg.slogdet(cov_c)
-            class_means.append(mu_c)
-            class_covs_inv.append(cov_inv)
-            class_log_dets.append(float(logdet))
+            left_out.append(c.item())
+            continue
+        mu_c = Z_c.mean(axis=0)
+        diff = Z_c - mu_c
+        cov_c = diff.T @ diff / (len(Z_c) - 1) + jitter * np.eye(d)
+        try:
+            cholesky.append(np.linalg.cholesky(cov_c))
+        except np.linalg.LinAlgError as err:
+            raise ValueError(
+                f"the covariance of class {c.item()!r} is not positive definite with "
+                f"jitter={jitter}: raise the jitter or reduce the dimension"
+            ) from err
+        classes.append(c.item())
+        means.append(mu_c)
+        log_priors.append(float(np.log(len(Z_c) / len(Z))))
+    if not classes:
+        raise ValueError("DDU needs at least one class with 2 labeled images")
+    if left_out:
+        warnings.warn(
+            f"DDU: classes {left_out} have a single labeled image and are left out of "
+            "the mixture",
+            UserWarning,
+            stacklevel=2,
+        )
 
     return {
-        "class_means": class_means,
-        "class_covs_inv": class_covs_inv,
-        "class_log_dets": class_log_dets,
-        "n_classes": n_classes,
+        "classes": classes,
+        "log_priors": log_priors,
+        "means": means,
+        "cholesky": cholesky,
+        "left_out": left_out,
+        "dim": d,
     }
 
 
@@ -375,14 +399,18 @@ def apply_spectral_normalization(
     model: nn.Module,
     skip_final_layer: bool = True,
 ) -> nn.Module:
-    """Apply spectral normalization for DDU (Mukhoti et al. 2023).
+    """Wrap the model's Conv2d and Linear layers in spectral normalization, BEFORE training.
 
-    Spectral normalization constrains the Lipschitz constant of each layer
-    to be <= 1, ensuring the network is distance-preserving in feature space.
-    This is REQUIRED for DDU Gaussian fits to be meaningful — without it,
-    the feature-space distances are unreliable.
+    DDU trains its feature extractor with residual connections and spectral
+    normalization, so that distances between inputs are reflected in feature space
+    ("sensitivity and smoothness", Mukhoti et al. 2023, §3); only the class Gaussians
+    are fitted after training (fit_ddu_model).
 
-    Uses torch.nn.utils.spectral_norm (Miyato et al. 2018).
+    Uses torch.nn.utils.spectral_norm (Miyato et al. 2018), which divides a layer's
+    weight by an estimate of its largest singular value at every forward. That changes
+    the function of a network trained without it: wrap a fresh model, then train it.
+    For a Conv2d, the weight is normalized as a matrix (out_channels × the rest), which
+    is not the operator norm of the convolution.
 
     Args:
         model:            PyTorch model (ResNet, DenseNet, etc.).
@@ -427,12 +455,19 @@ def compute_ddu_uncertainty(
     embeddings: Dict[str, np.ndarray],
     ddu_model: Dict[str, object],
 ) -> Dict[str, float]:
-    """Score unlabeled images with DDU (negative max-class log-likelihood).
+    """DDU's epistemic uncertainty of each image: the negative log density of its
+    embedding under the class mixture of :func:`fit_ddu_model`,
 
-    uncertainty(x) = -max_c log N(z; μ_c, Σ_c)
-                   = max_c [0.5 * (z-μ_c)^T Σ_c^{-1} (z-μ_c) + 0.5 * log|Σ_c|]
+        uncertainty(x) = -log q(z),    q(z) = Σ_c π_c N(z; μ_c, Σ_c)
 
-    High score → embedding far from all class centroids → uncertain / OOD.
+    the marginal likelihood of the feature representation (Mukhoti et al. 2023, §3).
+    A low density, hence a high score, marks an embedding far from the training
+    features of every fitted class; their active learning acquires the images of
+    highest epistemic uncertainty (their §4.1). For aleatoric uncertainty DDU uses the
+    entropy of the softmax (their §3): ``compute_uncertainty(method='entropy')``.
+
+    The score used to be -max_c log N(z; μ_c, Σ_c) without the Gaussian's constant:
+    the nearest class alone, whatever its frequency.
 
     Args:
         embeddings: Dict path -> (d,) embedding for unlabeled images.
@@ -441,21 +476,26 @@ def compute_ddu_uncertainty(
     Returns:
         Dict mapping path -> DDU uncertainty score (higher = more uncertain).
     """
-    means    = ddu_model["class_means"]
-    covs_inv = ddu_model["class_covs_inv"]
-    log_dets = ddu_model["class_log_dets"]
+    from scipy.linalg import solve_triangular
+    from scipy.special import logsumexp
 
-    scores: Dict[str, float] = {}
-    for path, z in embeddings.items():
-        log_likelihoods = []
-        for mu, Sigma_inv, logdet in zip(means, covs_inv, log_dets):
-            diff = z - mu
-            maha2 = float(diff @ Sigma_inv @ diff)
-            log_likelihoods.append(-0.5 * maha2 - 0.5 * logdet)
-        # Uncertainty = negative max log-likelihood
-        scores[path] = float(-max(log_likelihoods))
+    paths = list(embeddings)
+    if not paths:
+        return {}
+    Z = np.stack([np.asarray(embeddings[p], dtype=np.float64) for p in paths])   # (N, d)
+    d = ddu_model["dim"]
+    if Z.shape[1] != d:
+        raise ValueError(f"embeddings of dimension {Z.shape[1]}, the model was fitted on {d}")
 
-    return scores
+    log_joint = np.empty((len(Z), len(ddu_model["classes"])))    # log π_c + log N(z; μ_c, Σ_c)
+    for j, (log_prior, mu, L) in enumerate(zip(ddu_model["log_priors"], ddu_model["means"],
+                                               ddu_model["cholesky"])):
+        whitened = solve_triangular(L, (Z - mu).T, lower=True)   # (d, N): L⁻¹ (z - μ_c)
+        maha2 = (whitened ** 2).sum(axis=0)
+        log_det = 2.0 * np.log(np.diag(L)).sum()
+        log_joint[:, j] = log_prior - 0.5 * (d * np.log(2.0 * np.pi) + log_det + maha2)
+    scores = -logsumexp(log_joint, axis=1)
+    return {path: float(score) for path, score in zip(paths, scores)}
 
 
 def _mc_entropy_score(probs_mc: torch.Tensor) -> torch.Tensor:
