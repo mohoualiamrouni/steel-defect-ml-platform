@@ -218,3 +218,107 @@ def test_invalid_anomaly_detector_raises(tmp_path):
     """)
     with pytest.raises(ValueError, match=r"anomaly\.detector must be one of"):
         load_config(str(cfg_path))
+
+
+# ---------------------------------------------------------------------------
+# The methods the configuration names: each one runs, or is refused here
+# ---------------------------------------------------------------------------
+
+def _load(tmp_path, body: str):
+    return load_config(str(_write(tmp_path, body)))
+
+
+def test_the_selection_method_is_a_field_and_stratified_its_default(tmp_path):
+    assert _load(tmp_path, "data:\n  image_dir: imgs\n").active_learning.selection_method == "stratified"
+    cfg = _load(tmp_path, "active_learning:\n  selection_method: typiclust\n")
+    assert cfg.active_learning.selection_method == "typiclust"
+
+
+@pytest.mark.parametrize("method, what_to_do", [
+    ("ddu", "fit_ddu_model"),
+    ("ensemble", "compute_ensemble_uncertainty"),
+    ("badge", "selection_method to 'badge'"),
+])
+def test_an_uncertainty_method_the_pipeline_cannot_feed_is_refused_with_what_to_do(
+        tmp_path, method, what_to_do):
+    with pytest.raises(ValueError, match=what_to_do):
+        _load(tmp_path, f"active_learning:\n  uncertainty_method: {method}\n")
+
+
+@pytest.mark.parametrize("method", ["cal", "similar"])
+def test_a_selection_method_that_needs_a_labeled_set_is_refused(tmp_path, method):
+    with pytest.raises(ValueError, match="of a labeled set"):
+        _load(tmp_path, f"active_learning:\n  selection_method: {method}\n")
+
+
+def test_an_unknown_method_is_refused_with_the_names_that_run(tmp_path):
+    with pytest.raises(ValueError, match="uncertainty_method must be one of entropy, margin"):
+        _load(tmp_path, "active_learning:\n  uncertainty_method: entropie\n")
+    with pytest.raises(ValueError, match="selection_method must be one of stratified, coreset"):
+        _load(tmp_path, "active_learning:\n  selection_method: random\n")
+
+
+@pytest.mark.parametrize("body", [
+    "active_learning:\n  uncertainty_method: bald\n",
+    "active_learning:\n  uncertainty_method: mc_entropy\n",
+    "active_learning:\n  selection_method: batchbald\n",
+])
+def test_the_mc_dropout_methods_need_a_model_with_dropout(tmp_path, body):
+    with pytest.raises(ValueError, match=r"MC dropout is needed .* model_a\.dropout is above 0"):
+        _load(tmp_path, body)
+    assert _load(tmp_path, body + "model_a:\n  dropout: 0.3\n").model_a.dropout == 0.3
+
+
+def test_dropout_and_the_number_of_passes_are_checked(tmp_path):
+    for value in ("1.0", "-0.1", "true", "'x'"):
+        with pytest.raises(ValueError, match=r"model_a\.dropout must be a number in \[0, 1\)"):
+            _load(tmp_path, f"model_a:\n  dropout: {value}\n")
+    with pytest.raises(ValueError, match="classification architectures only"):
+        _load(tmp_path, "model_a:\n  task: segmentation\n  dropout: 0.2\n")
+    for value in ("1", "2.5", "true"):
+        with pytest.raises(ValueError, match="mc_passes must be an integer of 2 or more"):
+            _load(tmp_path, f"active_learning:\n  mc_passes: {value}\n")
+
+
+@pytest.mark.parametrize("body", [
+    "active_learning:\n  uncertainty_method: cam_contradiction\n",
+    "active_learning:\n  selection_method: badge\n",
+])
+def test_the_methods_on_class_logits_need_a_classifier(tmp_path, body):
+    assert _load(tmp_path, body) is not None
+    with pytest.raises(ValueError, match="class logits of a classifier are needed"):
+        _load(tmp_path, body + "model_a:\n  task: segmentation\n")
+
+
+def test_the_stages_of_the_pipeline_learner_are_checked_too(tmp_path):
+    stage = "pipeline_al:\n  stages:\n    - uncertainty_method: {method}\n      dropout: {dropout}\n"
+    with pytest.raises(ValueError, match=r"stages\[0\]\.uncertainty_method must be one of entropy"):
+        _load(tmp_path, stage.format(method="cam_contradiction", dropout=0.0))
+    with pytest.raises(ValueError, match=r"set pipeline_al\.stages\[0\]\.dropout above 0"):
+        _load(tmp_path, stage.format(method="bald", dropout=0.0))
+    assert _load(tmp_path, stage.format(method="bald", dropout=0.2)).pipeline_al.stages[0].dropout == 0.2
+
+
+def test_the_keys_that_nothing_read_are_gone(tmp_path):
+    for key in ("target_per_class: [1, 2]", "online_calibration: true"):
+        with pytest.raises(ValueError, match="Unknown YAML key"):
+            _load(tmp_path, f"active_learning:\n  {key}\n")
+
+
+def test_an_enabled_calibration_needs_its_labeled_images(tmp_path):
+    with pytest.raises(ValueError, match=r"calibration\.enabled needs calibration\.val_labels_csv"):
+        _load(tmp_path, "calibration:\n  enabled: true\n")
+    assert _load(tmp_path, "calibration:\n  enabled: true\n  val_labels_csv: val.csv\n").calibration.enabled
+    with pytest.raises(ValueError, match="n_bins must be an integer of 1 or more"):
+        _load(tmp_path, "calibration:\n  n_bins: 0\n")
+
+
+def test_the_shipped_configuration_names_methods_that_run():
+    from steeldefect_active_learning.config import (
+        PIPELINE_UNCERTAINTY_METHODS,
+        SELECTION_METHODS,
+    )
+    cfg = load_config(SHIPPED_CONFIG_PATH)
+    assert cfg.active_learning.uncertainty_method in PIPELINE_UNCERTAINTY_METHODS
+    assert cfg.active_learning.selection_method in SELECTION_METHODS
+    assert cfg.model_a.dropout == 0.0 and cfg.active_learning.mc_passes == 10

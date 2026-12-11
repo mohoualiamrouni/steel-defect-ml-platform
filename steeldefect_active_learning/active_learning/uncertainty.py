@@ -55,9 +55,11 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 
+# The methods of compute_uncertainty (config.UNCERTAINTY_METHODS). BADGE, the ensembles
+# and DDU have their own functions; the type used to list them, and the function to
+# refuse them.
 UncertaintyMethod = Literal[
     "entropy", "margin", "least_confidence", "bald", "mc_entropy",
-    "badge", "ensemble", "ddu",
 ]
 
 # When method='bald', compute_uncertainty returns scores keyed by path.

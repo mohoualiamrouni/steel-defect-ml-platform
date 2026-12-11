@@ -38,6 +38,7 @@ def load_model(
     num_classes: int,
     device: str = "cpu",
     task: str = "classification",
+    dropout: float = 0.0,
 ) -> nn.Module:
     """Build a model and (optionally) load weights from a checkpoint.
 
@@ -49,18 +50,31 @@ def load_model(
         num_classes: Number of output classes.
         device:      'cpu' or 'cuda' (or 'cuda:0', etc.)
         task:        'classification' or 'segmentation'
+        dropout:     Dropout probability on the input of the classification head; 0, the
+                     default, builds the architecture without any dropout layer. The
+                     head keeps the parameter names of a plain linear layer either way
+                     (see :class:`_DropoutLinear`), so one checkpoint loads with or
+                     without it; MC dropout is only meaningful when the checkpoint
+                     comes from a model trained with it. Not offered for segmentation.
 
     Returns:
         nn.Module in eval() mode on the requested device.
+
+    Raises:
+        RuntimeError: the checkpoint's parameter names do not fit the architecture.
     """
     arch = arch.lower()
+    if not 0.0 <= dropout < 1.0:
+        raise ValueError(f"dropout must be in [0, 1), got {dropout!r}")
+    if dropout > 0 and task == "segmentation":
+        raise ValueError("dropout is offered for the classification architectures only")
 
     if task == "segmentation":
         model = _build_unet(num_classes)
     elif arch.startswith("resnet"):
-        model = _build_resnet(arch, num_classes)
+        model = _build_resnet(arch, num_classes, dropout)
     elif arch == "densenet121":
-        model = _build_densenet121(num_classes)
+        model = _build_densenet121(num_classes, dropout)
     else:
         raise ValueError(
             f"Unknown architecture '{arch}'. "
@@ -81,7 +95,31 @@ def load_model(
 # Architecture builders
 # ---------------------------------------------------------------------------
 
-def _build_resnet(arch: str, num_classes: int) -> nn.Module:
+class _DropoutLinear(nn.Linear):
+    """A linear head with dropout on its input.
+
+    The dropout is a module inside the layer, not a layer before it: the head keeps the
+    parameter names of a plain nn.Linear (``fc.weight``, ``classifier.bias``), where a
+    ``nn.Sequential(nn.Dropout, nn.Linear)`` would rename them (``fc.1.weight``). The
+    MC-dropout functions find the dropout layer among the model's modules.
+    """
+
+    def __init__(self, in_features: int, out_features: int, p: float) -> None:
+        super().__init__(in_features, out_features)
+        self.dropout = nn.Dropout(p)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return super().forward(self.dropout(x))
+
+
+def _head(in_features: int, num_classes: int, dropout: float) -> nn.Linear:
+    """The classification head: a linear layer, with dropout on its input when asked."""
+    if dropout > 0:
+        return _DropoutLinear(in_features, num_classes, dropout)
+    return nn.Linear(in_features, num_classes)
+
+
+def _build_resnet(arch: str, num_classes: int, dropout: float = 0.0) -> nn.Module:
     arch_map = {
         "resnet18": models.resnet18,
         "resnet34": models.resnet34,
@@ -92,15 +130,13 @@ def _build_resnet(arch: str, num_classes: int) -> nn.Module:
 
     # weights=None → random init (we load our own checkpoint)
     model = arch_map[arch](weights=None)
-    in_features = model.fc.in_features
-    model.fc = nn.Linear(in_features, num_classes)
+    model.fc = _head(model.fc.in_features, num_classes, dropout)
     return model
 
 
-def _build_densenet121(num_classes: int) -> nn.Module:
+def _build_densenet121(num_classes: int, dropout: float = 0.0) -> nn.Module:
     model = models.densenet121(weights=None)
-    in_features = model.classifier.in_features
-    model.classifier = nn.Linear(in_features, num_classes)
+    model.classifier = _head(model.classifier.in_features, num_classes, dropout)
     return model
 
 
@@ -132,14 +168,21 @@ def _load_weights(model: nn.Module, checkpoint: str, device: str) -> None:
         elif "model_state_dict" in state:
             state = state["model_state_dict"]
 
-    # Strip 'module.' prefix from DataParallel checkpoints
-    state = {k.replace("module.", ""): v for k, v in state.items()}
+    # Strip the 'module.' prefix of DataParallel checkpoints (the prefix only: the
+    # replacement used to apply anywhere in a name, 'submodule.' included).
+    prefix = "module."
+    state = {(k[len(prefix):] if k.startswith(prefix) else k): v for k, v in state.items()}
 
+    # A name that differs leaves its parameter at its random initial value. The two lists
+    # used to be printed, and the run went on with a model that was partly untrained.
     missing, unexpected = model.load_state_dict(state, strict=False)
-    if missing:
-        print(f"[model_loader] Missing keys ({len(missing)}): {missing[:5]}...")
-    if unexpected:
-        print(f"[model_loader] Unexpected keys ({len(unexpected)}): {unexpected[:5]}...")
+    if missing or unexpected:
+        raise RuntimeError(
+            f"checkpoint {checkpoint} does not fit the architecture: the model has "
+            f"{len(missing)} parameters that the checkpoint lacks (first: {missing[:5]}) "
+            f"and the checkpoint {len(unexpected)} that the model lacks "
+            f"(first: {unexpected[:5]})"
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -38,33 +38,59 @@ class DataConfig:
     ])
 
 
+# What the command-line pipeline can run. A configuration that names anything else is
+# refused when it loads, with what the method needs (see _validate).
+UNCERTAINTY_METHODS = ("entropy", "margin", "least_confidence", "bald", "mc_entropy")
+PIPELINE_UNCERTAINTY_METHODS = UNCERTAINTY_METHODS + ("cam_contradiction",)
+MC_UNCERTAINTY_METHODS = ("bald", "mc_entropy")       # need dropout layers in the model
+SELECTION_METHODS = (
+    "stratified", "coreset", "sensitivity", "typiclust", "similar_submodular",
+    "badge", "powerbald", "batchbald",
+)
+# Methods of the library that the pipeline cannot feed, and why.
+_UNCERTAINTY_NOT_IN_PIPELINE = {
+    "ddu": "it needs labeled embeddings to fit its class Gaussians: call "
+           "uncertainty.fit_ddu_model and uncertainty.compute_ddu_uncertainty",
+    "ensemble": "it needs several trained models: call "
+                "uncertainty.compute_ensemble_uncertainty",
+    "badge": "BADGE is a selection method: set active_learning.selection_method to 'badge'",
+}
+_SELECTION_NOT_IN_PIPELINE = {
+    "cal": "it needs the predictions of a labeled set, which the pipeline does not have: "
+           "call candidate_selector.select_candidates",
+    "similar": "it needs the class counts of a labeled set, which the pipeline does not "
+               "have: call candidate_selector.select_candidates",
+}
+
+
 @dataclass
 class ModelConfig:
     arch: str = "resnet50"
     checkpoint: Optional[str] = None
     num_classes: int = 5
     task: str = "classification"   # "classification" or "segmentation"
+    # Dropout probability before the classification head (0 = none, the architecture as
+    # torchvision builds it). The MC-dropout methods (bald, mc_entropy, batchbald) need
+    # it above 0, and a checkpoint trained with it: MC dropout approximates the posterior
+    # of a network trained with dropout. The parameter names do not change.
+    dropout: float = 0.0
 
 
 @dataclass
 class ActiveLearningConfig:
-    uncertainty_method: str = "entropy"    # entropy | margin | least_confidence | bald
-                                           # | mc_entropy. badge, ddu, ensemble and
-                                           # cam_contradiction (after Guélorget 2022)
-                                           # have their own functions, which the
-                                           # pipeline does not call: it stops with a
-                                           # ValueError on any of them.
+    # One of PIPELINE_UNCERTAINTY_METHODS: entropy | margin | least_confidence | bald
+    # | mc_entropy | cam_contradiction (after Guélorget 2022).
+    uncertainty_method: str = "entropy"
+    # One of SELECTION_METHODS: stratified (the most uncertain images of each cluster)
+    # | coreset | sensitivity | typiclust | similar_submodular (on the embeddings)
+    # | badge (on gradient embeddings) | powerbald (a draw in proportion to the
+    # uncertainty scores) | batchbald (on MC-dropout probabilities).
+    selection_method: str = "stratified"
+    mc_passes: int = 10                    # MC-dropout passes of bald, mc_entropy, batchbald
     feature_layer: str = "avgpool"
     clustering_method: str = "kmeans"      # kmeans | hdbscan
     n_clusters: int = 10
     labeling_budget: int = 200
-    # Phase-gated dispatcher (TypiClust → BADGE → BALD/SIMILAR).
-    # When None, thresholds default to 2*n_classes and 10*n_classes (uniform).
-    # When provided, thresholds are evaluated *per-class* — closes report L7
-    # (rare defect classes need more annotations per class than majority classes).
-    target_per_class: Optional[List[int]] = None
-    # Calibration tracking — re-fit T* every cycle and flag ECE drift.
-    online_calibration: bool = False
 
 
 @dataclass
@@ -217,8 +243,9 @@ class PipelineALStageConfig:
     checkpoint: Optional[str] = None
     num_classes: int = 2
     task: str = "classification"
-    uncertainty_method: str = "entropy"
+    uncertainty_method: str = "entropy"    # one of UNCERTAINTY_METHODS
     label: str = "stage"
+    dropout: float = 0.0                   # as ModelConfig.dropout; bald and mc_entropy need it
 
 
 @dataclass
@@ -242,14 +269,17 @@ class CalibrationConfig:
     """Post-hoc temperature scaling (Guo et al. 2017).
 
     When enabled, a TemperatureScaler is fitted on the validation set after
-    the model is loaded. Calibrated probabilities are then used for all
-    uncertainty scoring and A/B metric computation.
+    the model is loaded. The fitted temperature then divides the logits of the
+    uncertainty scores of ``compute_uncertainty`` (``cam_contradiction`` does not
+    use it). The A/B comparison does not use it.
 
     Attributes:
-        enabled:           Whether to run calibration. Requires val_labels_csv.
+        enabled:           Whether to run calibration. Requires val_labels_csv: the
+                           configuration is refused without it, and the run stops if
+                           the file is missing.
         val_labels_csv:    CSV with columns 'path' and 'label' for the val set.
-        temperature_path:  Where to save/load the fitted temperature JSON.
-        n_bins:            Number of ECE/MCE calibration bins (default 15).
+        temperature_path:  Where the fitted temperature is saved (JSON).
+        n_bins:            Number of bins of the reliability diagram (default 15).
     """
     enabled: bool = False
     val_labels_csv: Optional[str] = None
@@ -454,13 +484,106 @@ def _dict_to_dataclass(cls, d: dict, *, _path: str = ""):
     return cls(**{k: v for k, v in d.items() if k in field_names})
 
 
+def _check_model(path: str, model: Any) -> None:
+    """``dropout`` is a probability below 1, offered for the classification architectures."""
+    if not _is_number(model.dropout) or not 0.0 <= model.dropout < 1.0:
+        raise ValueError(f"{path}.dropout must be a number in [0, 1), got {model.dropout!r}")
+    if model.dropout > 0 and model.task != "classification":
+        raise ValueError(
+            f"{path}.dropout is offered for the classification architectures only, and "
+            f"{path}.task is {model.task!r}"
+        )
+
+
+def _check_methods(cfg: PipelineConfig) -> None:
+    """Every method the configuration names is one the pipeline runs, with what it needs.
+
+    A method of the library that the pipeline cannot feed (labeled data, several models)
+    is refused here, when the configuration loads, with the function to call instead.
+    It used to stop the run after the models and the images were loaded, or, for
+    ``selection_method``, to be an unknown key: the pipeline only ran ``stratified``.
+    """
+    al, model = cfg.active_learning, cfg.model_a
+    _check_model("model_a", cfg.model_a)
+    _check_model("model_b", cfg.model_b)
+
+    method, selection = al.uncertainty_method, al.selection_method
+    if method in _UNCERTAINTY_NOT_IN_PIPELINE:
+        raise ValueError(
+            f"active_learning.uncertainty_method {method!r} does not run from the "
+            f"pipeline: {_UNCERTAINTY_NOT_IN_PIPELINE[method]}"
+        )
+    if method not in PIPELINE_UNCERTAINTY_METHODS:
+        raise ValueError(
+            "active_learning.uncertainty_method must be one of "
+            f"{', '.join(PIPELINE_UNCERTAINTY_METHODS)}; got {method!r}"
+        )
+    if selection in _SELECTION_NOT_IN_PIPELINE:
+        raise ValueError(
+            f"active_learning.selection_method {selection!r} does not run from the "
+            f"pipeline: {_SELECTION_NOT_IN_PIPELINE[selection]}"
+        )
+    if selection not in SELECTION_METHODS:
+        raise ValueError(
+            "active_learning.selection_method must be one of "
+            f"{', '.join(SELECTION_METHODS)}; got {selection!r}"
+        )
+    if not isinstance(al.mc_passes, int) or isinstance(al.mc_passes, bool) or al.mc_passes < 2:
+        raise ValueError(
+            f"active_learning.mc_passes must be an integer of 2 or more, got {al.mc_passes!r}"
+        )
+
+    with_mc_dropout = [name for name, wanted in (
+        (f"uncertainty_method {method!r}", method in MC_UNCERTAINTY_METHODS),
+        (f"selection_method {selection!r}", selection == "batchbald"),
+    ) if wanted]
+    if with_mc_dropout and not model.dropout > 0:
+        raise ValueError(
+            f"MC dropout is needed by active_learning {' and '.join(with_mc_dropout)}, and "
+            "none of the architectures has a dropout layer unless model_a.dropout is "
+            "above 0 (with a checkpoint trained with it)"
+        )
+    on_class_logits = [name for name, wanted in (
+        (f"uncertainty_method {method!r}", method == "cam_contradiction"),
+        (f"selection_method {selection!r}", selection in ("badge", "batchbald")),
+    ) if wanted]
+    if on_class_logits and model.task != "classification":
+        raise ValueError(
+            f"The class logits of a classifier are needed by active_learning "
+            f"{' and '.join(on_class_logits)}, and model_a.task is {model.task!r}"
+        )
+
+    for i, stage in enumerate(cfg.pipeline_al.stages):
+        path = f"pipeline_al.stages[{i}]"
+        _check_model(path, stage)
+        if stage.uncertainty_method not in UNCERTAINTY_METHODS:
+            raise ValueError(
+                f"{path}.uncertainty_method must be one of {', '.join(UNCERTAINTY_METHODS)}; "
+                f"got {stage.uncertainty_method!r}"
+            )
+        if stage.uncertainty_method in MC_UNCERTAINTY_METHODS and not stage.dropout > 0:
+            raise ValueError(
+                f"{path}.uncertainty_method {stage.uncertainty_method!r} samples the stage's "
+                f"model with MC dropout: set {path}.dropout above 0"
+            )
+
+
 def _validate(cfg: PipelineConfig) -> None:
-    """Lightweight invariant check on numeric ranges.
+    """Lightweight invariant check on numeric ranges and method names.
 
     Catches the worst class of YAML typos: values that load but make no statistical
     sense (e.g., alpha=5 instead of 0.05). Keeps the loader dependency-free
     (no Pydantic).
     """
+    _check_methods(cfg)
+    cal = cfg.calibration
+    if cal.enabled and not cal.val_labels_csv:
+        raise ValueError(
+            "calibration.enabled needs calibration.val_labels_csv, a CSV with the columns "
+            "'path' and 'label'"
+        )
+    if not isinstance(cal.n_bins, int) or isinstance(cal.n_bins, bool) or cal.n_bins < 1:
+        raise ValueError(f"calibration.n_bins must be an integer of 1 or more, got {cal.n_bins!r}")
     ab = cfg.ab_testing
     check_gate_thresholds(**ab.gate_kwargs())   # alpha and every promotion threshold
     if not (0.0 < ab.expected_arm_ratio < 1.0):
