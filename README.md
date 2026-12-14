@@ -83,6 +83,9 @@ the origin of the features. How far the numbers reproduce was measured on that m
 
 - A second run from the images gave the same summary, features, per-seed values and P2
   table, byte for byte.
+- Moving NumPy from 2.5.4 to 2.5.5, as the lock did on 14 December, changed none of the
+  numbers: a run from the images gave the same features, per-seed values and P2 table,
+  byte for byte.
 - The number of threads counts. On the machine's 12 threads, one of the 20 k-means runs
   on the CNN embedding ends in another partition (an NMI of 0.8761, where one thread
   gives 0.8782), and P2's gain is +0.0065, from -0.0141 to +0.0188. The embedding
