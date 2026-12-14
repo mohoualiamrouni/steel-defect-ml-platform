@@ -83,6 +83,9 @@ the origin of the features. How far the numbers reproduce was measured on that m
 
 - A second run from the images gave the same summary, features, per-seed values and P2
   table, byte for byte.
+- Moving NumPy from 2.5.4 to 2.5.5, as the lock did on 14 December, changed none of the
+  numbers: a run from the images gave the same features, per-seed values and P2 table,
+  byte for byte.
 - The number of threads counts. On the machine's 12 threads, one of the 20 k-means runs
   on the CNN embedding ends in another partition (an NMI of 0.8761, where one thread
   gives 0.8782), and P2's gain is +0.0065, from -0.0141 to +0.0188. The embedding
@@ -140,7 +143,9 @@ finish, with its outputs saved in the file, and a weekly CI job runs them again.
 ## Quickstart
 
 On a machine without a GPU, install the CPU build of PyTorch first, as CI does:
-`pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`. Then:
+`pip install torch torchvision --no-deps --index-url https://download.pytorch.org/whl/cpu`.
+`--no-deps` leaves what PyTorch depends on to the next command, which takes it from PyPI:
+the PyTorch index serves these packages too, at versions that lag behind. Then:
 
 ```bash
 pip install -r requirements.txt pytest   # core ML deps (pyspark/delta come from the Databricks Runtime)
@@ -148,11 +153,10 @@ pytest -q                                # tests of every package; those marked 
 python -m steeldefect_platform.demo_industrialization
 ```
 
-`requirements.txt` sets minimum versions, so these commands install the newest release
-that they find of each package: on the PyTorch CPU index for torch, torchvision and what
-they depend on, on PyPI for the rest. [`requirements-lock.txt`](requirements-lock.txt)
-gives exact versions, every dependency included, that CI installs and tests together. To
-install those instead, hold both commands to it:
+`requirements.txt` sets minimum versions, so these commands install the newest release of
+each package. [`requirements-lock.txt`](requirements-lock.txt) gives exact versions, every
+dependency included, that CI installs and tests together. To install those instead, hold
+both commands to it:
 
 ```bash
 pip install torch torchvision --no-deps --index-url https://download.pytorch.org/whl/cpu -c requirements-lock.txt
@@ -194,10 +198,9 @@ laptop CPU with Python 3.12 and no GPU; the platform demo above took 2.5 minutes
 To deploy on Databricks, see [`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md)
 (`databricks bundle validate / deploy / run`). CI (`.github/workflows/ci.yml`) runs on
 every pull request, on every push to main and every Monday. The job `test` runs a syntax
-check and the test suites with the newest release of each dependency that its install
-commands find, on the PyTorch CPU index for torch, torchvision and what they depend on
-(NumPy and Pillow among them) and on PyPI for the rest, and prints the versions it
-resolved. The job `locked` runs the same suites with the exact versions of
+check and the test suites with the newest release of each dependency, the CPU builds of
+torch and torchvision from the PyTorch index and everything else from PyPI, and prints the
+versions it resolved. The job `locked` runs the same suites with the exact versions of
 `requirements-lock.txt`, whose header names the run of `test` they come from, and checks
 that the installed versions are the lock's and no other. When `test` fails and `locked`
 passes, the cause is a new upstream release; the Monday run shows one even without a push.
