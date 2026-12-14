@@ -104,10 +104,19 @@ def morphology_columns(defects_df: pd.DataFrame) -> list:
 def ensure_synthetic_data(config) -> bool:
     """Generate the synthetic coils unless data generated with the same parameters exists.
 
-    The parameters are kept in ``generation_params.json`` next to the CSV files. The
-    data used to be reused whenever ``defects.csv`` existed, whatever ``n_coils`` asked
-    for. Returns True when the data was (re)generated.
+    The parameters are kept in ``generation_params.json`` next to the CSV files, with
+    what else the data depends on: a fingerprint of the generating code (the coil
+    generator, the P2 generator whose masks it draws, and the morphology extractor) and
+    the versions of the libraries that draw the masks and measure them. Data generated
+    by other code or other versions is generated again. The data used to be reused
+    whenever ``defects.csv`` existed, whatever ``n_coils`` asked for. Returns True when
+    the data was (re)generated.
     """
+    from defect_clustering.data import generate_synthetic_data as p2_generator
+    from defect_clustering.features import segmentation_features
+
+    from datamining.data import generate_synthetic_coils as coils
+
     defects_csv = os.path.join(config.synthetic_output_dir, "defects.csv")
     generation = {
         "n_coils": config.n_coils,
@@ -116,6 +125,9 @@ def ensure_synthetic_data(config) -> bool:
         "defects_per_coil_range": list(config.defects_per_coil_range),
         "mask_size": config.mask_size,
         "random_state": config.random_state,
+        "source_version": p2_generator.SOURCE_VERSION,
+        "code": p2_generator.code_fingerprint(coils, p2_generator, segmentation_features),
+        "versions": p2_generator.library_versions(*p2_generator.DRAWING_LIBRARIES),
     }
     manifest = os.path.join(config.synthetic_output_dir, "generation_params.json")
     if os.path.isfile(defects_csv) and os.path.isfile(manifest):
@@ -124,11 +136,11 @@ def ensure_synthetic_data(config) -> bool:
                 print("[pipeline] Synthetic data generated with these parameters exists, "
                       "reusing it.")
                 return False
+    if os.path.exists(manifest):
+        os.remove(manifest)     # until the new files are complete, as P2 does
 
     print("[pipeline] Generating synthetic coil data ...")
-    from datamining.data.generate_synthetic_coils import generate_synthetic_coils
-
-    generate_synthetic_coils(
+    coils.generate_synthetic_coils(
         output_dir=config.synthetic_output_dir,
         n_coils=config.n_coils,
         coil_length_range=config.coil_length_range,

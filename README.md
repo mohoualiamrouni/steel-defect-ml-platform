@@ -37,6 +37,11 @@ generator writes the same value. Augmented P1 images carry the tag of the images
 are made from, none if those have none. Runs on this data validate the *architecture and
 methods*, not production numbers; a production feed would carry `steeldefect-prod-*`.
 
+The synthetic data that P2, P3 and P4 generate on a first run is reused by the next
+runs only if it was generated with the same parameters, the same generating code and the
+same versions of the libraries that draw it: NumPy promises the same draws for a seed
+only on the same build. Otherwise it is generated again.
+
 ## Results on public real data (NEU-DET)
 
 P1 and P2 were also evaluated on NEU-DET, a public dataset of 1,800 hot-rolled steel

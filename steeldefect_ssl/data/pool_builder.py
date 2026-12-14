@@ -21,7 +21,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -79,9 +79,28 @@ def _code_fingerprint() -> str:
     return h.hexdigest()
 
 
+#: The libraries that draw the images: NumPy's random draws, SciPy's filters and Pillow's
+#: resampling, which the P1 generators use. NumPy promises the same draws for a seed only
+#: on the same build (numpy.org, "Compatibility policy" of numpy.random).
+DRAWING_LIBRARIES = ("numpy", "scipy", "pillow")
+
+
+def _library_versions() -> Dict[str, Optional[str]]:
+    from importlib import metadata
+
+    versions: Dict[str, Optional[str]] = {}
+    for name in DRAWING_LIBRARIES:
+        try:
+            versions[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            versions[name] = None
+    return versions
+
+
 def synthetic_pool_params(cfg) -> Dict:
     """What the synthetic pools depend on: their sizes, the held-out families, the seed,
-    the image size and the drawing code. ``cfg`` is a ``DataConfig``."""
+    the image size, the drawing code and the versions of :data:`DRAWING_LIBRARIES`.
+    ``cfg`` is a ``DataConfig``."""
     novel = [cfg.novel_classes] if isinstance(cfg.novel_classes, str) else list(cfg.novel_classes)
     return {
         "image_size": int(cfg.image_size),
@@ -93,6 +112,7 @@ def synthetic_pool_params(cfg) -> Dict:
         "novel_classes": novel,
         "seed": int(cfg.seed),
         "code": _code_fingerprint(),
+        "versions": _library_versions(),
     }
 
 

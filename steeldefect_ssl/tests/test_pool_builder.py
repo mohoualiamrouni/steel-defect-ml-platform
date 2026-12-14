@@ -82,6 +82,15 @@ def test_other_drawing_code_draws_the_pools_again(tmp_path, drawn, monkeypatch):
     assert drawn
 
 
+def test_other_library_versions_draw_the_pools_again(tmp_path, drawn, monkeypatch):
+    # NumPy promises the same draws for a seed only on the same build.
+    build_pools(_small(tmp_path))
+    drawn.clear()
+    monkeypatch.setattr(pool_builder, "_library_versions", lambda: {"numpy": "other"})
+    build_pools(_small(tmp_path))
+    assert drawn
+
+
 def test_missing_images_draw_the_pools_again(tmp_path, drawn):
     pools = build_pools(_small(tmp_path))
     Path(pools["eval"]["path"].iloc[0]).unlink()
