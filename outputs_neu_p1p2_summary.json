@@ -15,12 +15,12 @@
     "n_clusters": 6,
     "n_seeds": 20,
     "n_bootstrap": 1000,
-    "cnn_only_nmi": 0.8756,
+    "cnn_only_nmi": 0.8757,
     "fusion_nmi": 0.8821,
-    "delta_nmi": 0.0065,
+    "delta_nmi": 0.0064,
     "delta_ci": [
-      -0.0141,
-      0.0188
+      -0.0143,
+      0.0186
     ],
     "fusion_ari": 0.8645,
     "H2_pass": false
@@ -28,7 +28,7 @@
   "P1_H1": {
     "reference_strategy": "typiclust",
     "ref_budget": 100,
-    "target_macro_f1": 0.9034,
+    "target_macro_f1": 0.9071,
     "baseline": "random",
     "baseline_budget_to_match": 100,
     "savings_ratio": 1.0,
@@ -50,10 +50,10 @@
       "badge": [
         0.3907,
         0.7353,
-        0.8755,
+        0.895,
         0.9738,
         0.9893,
-        0.9941
+        0.9944
       ],
       "coreset": [
         0.1174,
@@ -81,8 +81,8 @@
       ],
       "typiclust": [
         0.5513,
-        0.8627,
-        0.9034,
+        0.8319,
+        0.9071,
         0.9642,
         0.9806,
         0.9941
@@ -92,10 +92,10 @@
       "badge": [
         0.0725,
         0.1946,
-        0.0699,
+        0.0654,
         0.0201,
         0.0046,
-        0.0036
+        0.0029
       ],
       "coreset": [
         0.0666,
@@ -123,12 +123,123 @@
       ],
       "typiclust": [
         0.2495,
-        0.0894,
-        0.0528,
+        0.1024,
+        0.0488,
         0.0069,
         0.0088,
-        0.0033
+        0.0036
       ]
+    }
+  },
+  "environment": {
+    "P2": {
+      "python": "3.12.2",
+      "platform": "win-amd64",
+      "machine": "ARM64",
+      "packages": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "scikit-learn": "1.10.0",
+        "scikit-image": "0.26.0",
+        "pandas": "3.1.2",
+        "torch": "2.15.0+cpu",
+        "torchvision": "0.29.2+cpu",
+        "pillow": "13.0.0",
+        "opencv-python-headless": "5.1.0.95"
+      },
+      "cv2": "5.1.0",
+      "thread_pools": [
+        {
+          "internal_api": "openblas",
+          "version": "0.3.31.dev",
+          "architecture": "Haswell",
+          "num_threads": 1
+        },
+        {
+          "internal_api": "openblas",
+          "version": "0.3.34.106.0",
+          "architecture": "Haswell",
+          "num_threads": 1
+        },
+        {
+          "internal_api": "openmp",
+          "num_threads": 1
+        },
+        {
+          "internal_api": "openmp",
+          "num_threads": 1
+        },
+        {
+          "internal_api": "openmp",
+          "num_threads": 1
+        }
+      ],
+      "images": {
+        "count": 1800,
+        "sha256": "c63a3607cde9ad6015917328ffe42bfe4439f82ac596e430424a659224eba6cf"
+      },
+      "features": {
+        "cnn_embedding": {
+          "origin": "computed in this run",
+          "weights": "efficientnet_b0_rwightman-7f5810bc.pth"
+        },
+        "morphology": {
+          "origin": "computed in this run"
+        }
+      }
+    },
+    "P1": {
+      "python": "3.12.2",
+      "platform": "win-amd64",
+      "machine": "ARM64",
+      "packages": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "scikit-learn": "1.10.0",
+        "scikit-image": "0.26.0",
+        "pandas": "3.1.2",
+        "torch": "2.15.0+cpu",
+        "torchvision": "0.29.2+cpu",
+        "pillow": "13.0.0",
+        "opencv-python-headless": "5.1.0.95"
+      },
+      "cv2": "5.1.0",
+      "thread_pools": [
+        {
+          "internal_api": "openblas",
+          "version": "0.3.31.dev",
+          "architecture": "Haswell",
+          "num_threads": 1
+        },
+        {
+          "internal_api": "openblas",
+          "version": "0.3.34.106.0",
+          "architecture": "Haswell",
+          "num_threads": 1
+        },
+        {
+          "internal_api": "openmp",
+          "num_threads": 1
+        },
+        {
+          "internal_api": "openmp",
+          "num_threads": 1
+        },
+        {
+          "internal_api": "openmp",
+          "num_threads": 1
+        }
+      ],
+      "images": {
+        "count": 1800,
+        "sha256": "c63a3607cde9ad6015917328ffe42bfe4439f82ac596e430424a659224eba6cf"
+      },
+      "features": {
+        "cnn_embedding": {
+          "origin": "computed in this run",
+          "weights": "efficientnet_b0_rwightman-7f5810bc.pth"
+        }
+      }
     }
   }
 }

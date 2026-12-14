@@ -53,35 +53,71 @@ more than 97% of the images. Neither hypothesis is confirmed on this dataset, an
 results are reported as measured:
 
 - **P2, feature fusion**: averaged over 20 k-means seeds, fusing morphology features
-  with the CNN embedding gives an NMI of 0.8821, against 0.8756 for the CNN embedding
-  alone: a gain of +0.0065, with a 95% bootstrap interval from -0.0141 to +0.0188
+  with the CNN embedding gives an NMI of 0.8821, against 0.8757 for the CNN embedding
+  alone: a gain of +0.0064, with a 95% bootstrap interval from -0.0143 to +0.0186
   (1,000 resamples of the images, both clusterings fitted again on each). H2 requires
   the gain to reach 0.03 and the interval to lie above 0, so H2 is not met. The numbers
-  given before (0.8836 against 0.8765) came from a single seed, the best of the 20 for
-  the CNN embedding, and their interval kept the clustering fixed, which leaves out
-  most of the variation of the gain. Correcting the Hu moments, which repeated each
-  region's size, moved the gain from +0.0078 to +0.0065. Before a masking bug was
-  fixed, each mask counted as a single region and the fusion reached 0.8776 (+0.0011,
-  one seed).
+  given before (0.8836 against 0.8765) came from a single seed, the second best of the
+  20 for the CNN embedding, and their interval kept the clustering fixed, which leaves
+  out most of the variation of the gain. Correcting the Hu moments, which repeated each
+  region's size, had moved the gain from +0.0078 to +0.0065, both on 12 threads. Before
+  a masking bug was fixed, each mask counted as a single region and the fusion reached
+  0.8776 (+0.0011, one seed).
 - **P1, active learning**: with 100 labels, random sampling reaches a mean macro-F1 of
-  0.9396 against 0.9034 for TypiClust (5 seeds), so active learning saves no labels at
+  0.9396 against 0.9071 for TypiClust (5 seeds), so active learning saves no labels at
   that budget (savings ratio 1.0). Over the whole curve, TypiClust's mean is above
-  random's at 20 and 50 labels (0.5513 against 0.3851, 0.8627 against 0.8257), below from
+  random's at 20 and 50 labels (0.5513 against 0.3851, 0.8319 against 0.8257), below from
   100 to 400 labels, and slightly above at 800 (0.9941 against 0.9896), where all five
-  strategies average between 0.9896 and 0.9941. At low budgets these mean gaps are smaller
-  than the spread between seeds: at 20 labels, TypiClust's standard deviation over the 5
-  seeds is 0.2495, for a lead of 0.1662. Entropy and coreset sampling stay well below
-  random up to 400 labels. The full curve, with standard deviations, is under `P1_curve`
-  in the summary.
+  strategies average between 0.9896 and 0.9944. At low budgets these mean gaps are smaller
+  than the spread between seeds: TypiClust's standard deviation over the 5 seeds is
+  0.2495 at 20 labels, for a lead of 0.1662, and 0.1024 at 50 labels, for a lead of
+  0.0062. Entropy and coreset sampling stay well below random up to 400 labels. The full
+  curve, with standard deviations, is under `P1_curve` in the summary.
+
+These numbers come from one run of the script from the images, with NumPy, SciPy,
+scikit-learn and torch on one thread (the morphology features are still extracted by one
+process per core) and the package versions that `requirements-lock.txt` then held. The
+summary records, under `environment`, the versions of Python and of the nine packages the
+numbers depend on, with the thread pools, a SHA-256 fingerprint of the 1,800 files and
+the origin of the features. How far the numbers reproduce was measured on that machine:
+
+- A second run from the images gave the same summary, features, per-seed values and P2
+  table, byte for byte.
+- The number of threads counts. On the machine's 12 threads, one of the 20 k-means runs
+  on the CNN embedding ends in another partition (an NMI of 0.8761, where one thread
+  gives 0.8782), and P2's gain is +0.0065, from -0.0141 to +0.0188. The embedding
+  changes too: 45 of its 1,800 rows differ between one thread and twelve, by at most
+  2.3e-7. The script therefore runs its numerical libraries on one thread.
+- The versions count more, for P1. With scikit-learn 1.8.0, NumPy 2.2.3 and SciPy 1.15.2
+  in place of 1.10.0, 2.5.4 and 1.18.1, on the same embeddings, 9 of the 150 per-seed
+  macro-F1 values differ, the largest by 0.154 (TypiClust at 50 labels, one seed; its
+  mean over the 5 seeds, 0.8627 in the summary published before, is 0.8319 above). A
+  difference of 2.3e-7 in the embedding changes one value by 0.098 (BADGE at 100 labels,
+  one seed). Every value that moved belongs to TypiClust, BADGE or entropy sampling, which
+  fit a model before they select (k-means, or a logistic regression on 12 labels);
+  random and coreset sampling, which fit none, kept all theirs. In these runs no
+  comparison of the P1 paragraph changes direction, but its figures do: with the older
+  versions, TypiClust's lead at 50 labels is 0.037, not 0.006. Five seeds do not average
+  these differences out. On 12 threads, P2 gave the same four decimals with the older
+  versions on the earlier feature caches as with the locked versions on features computed
+  again from the images.
+- Another operating system or processor was not tried. The record names the ones used:
+  Windows, an x64 Python on an ARM64 processor.
 
 To reproduce: download the official NEU-DET archive, which is flat (`IMAGES/`,
 `ANNOTATIONS/`), and sort the 1,800 images into one folder per class under
 `steeldefect_ssl/data/neu_det/raw/`, named after the file-name prefix (`crazing`,
-`inclusion`, `patches`, `pitted_surface`, `rolled-in_scale`, `scratches`). Install
-`opencv-python-headless`, used for the Otsu masks and not yet in `requirements.txt`, then
-run `python run_neu_p1p2.py`. P1 and P2 use all 1,800 images; P4 splits them into its
-open-set pools from the seed and the sizes of its configuration, and writes the split in
-that folder. NEU-DET has no published license: cite the three
+`inclusion`, `patches`, `pitted_surface`, `rolled-in_scale`, `scratches`); the fingerprint
+covers these folder names and the archive's file names and contents. Install the locked
+versions (see the Quickstart), then run `python run_neu_p1p2.py`: 22 minutes on the
+laptop described there. The script caches the embeddings and the morphology features
+under `defect_clustering/outputs_neu`, each with a record of the versions and of the
+fingerprint it was computed from. A later run reads a cache only with its record and for
+the same images, and says so in the summary; a cache without a record, as the script
+wrote them before, is refused, and `--recompute-features` computes both again. P1 and P2
+use all 1,800 images; P4 splits them into its open-set pools from the seed and the sizes
+of its configuration, and writes the split in `steeldefect_ssl/data/neu_det/raw/`, next
+to the class folders. NEU-DET has no published license: cite the three
 works its authors list, K. Song and Y. Yan (Applied Surface Science, 2013), Y. He et al.
 (IEEE Transactions on Instrumentation and Measurement, 2020) and Y. Bao et al. (IEEE
 Transactions on Instrumentation and Measurement, 2021), and do not redistribute the
@@ -112,7 +148,20 @@ pytest -q                                # tests of every package; those marked 
 python -m steeldefect_platform.demo_industrialization
 ```
 
-The last command replays the platform's operational guarantees on synthetic data:
+`requirements.txt` sets minimum versions, so these commands install the newest release
+that they find of each package: on the PyTorch CPU index for torch, torchvision and what
+they depend on, on PyPI for the rest. [`requirements-lock.txt`](requirements-lock.txt)
+gives exact versions, every dependency included, that CI installs and tests together. To
+install those instead, hold both commands to it:
+
+```bash
+pip install torch torchvision --no-deps --index-url https://download.pytorch.org/whl/cpu -c requirements-lock.txt
+pip install -r requirements.txt pytest -c requirements-lock.txt
+```
+
+On Linux the lock goes with the CPU build of PyTorch only; the header of the file says why.
+
+The last command of the first block replays the platform's operational guarantees on synthetic data:
 data-quality gate and dead-letter, idempotent ingest (Delta MERGE semantics emulated
 in memory), drift detection (MMD, ADWIN), MLflow promotion and rollback against a local
 registry, and the jobs DAG ordering. No Databricks workspace and no GPU are needed.
@@ -143,14 +192,19 @@ laptop CPU with Python 3.12 and no GPU; the platform demo above took 2.5 minutes
   generator's own default folder is relative to the current one, hence `--output_dir`.
 
 To deploy on Databricks, see [`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md)
-(`databricks bundle validate / deploy / run`). CI runs a syntax check and the test
-suites on every pull request, on every push to main and every Monday
-(`.github/workflows/ci.yml`). A second job, `spark`, runs the flatness Databricks jobs on a
-local Spark session with Delta Lake (pyspark 3.5.5 and delta-spark 3.2.1, pinned because
-pyspark 3.5.6 and later break Delta's table overwrite); a third executes the six
-notebooks, on Mondays and on demand. `requirements.txt` only sets minimum versions, so each run
-installs the newest release of each dependency and prints the versions it resolved; the
-Monday run shows a breaking upstream release even without a push. GitHub disables
+(`databricks bundle validate / deploy / run`). CI (`.github/workflows/ci.yml`) runs on
+every pull request, on every push to main and every Monday. The job `test` runs a syntax
+check and the test suites with the newest release of each dependency that its install
+commands find, on the PyTorch CPU index for torch, torchvision and what they depend on
+(NumPy and Pillow among them) and on PyPI for the rest, and prints the versions it
+resolved. The job `locked` runs the same suites with the exact versions of
+`requirements-lock.txt`, whose header names the run of `test` they come from, and checks
+that the installed versions are the lock's and no other. When `test` fails and `locked`
+passes, the cause is a new upstream release; the Monday run shows one even without a push.
+The job `spark` runs the Databricks jobs of the flatness and P2 pipelines, and P4's write
+of novelty candidates, on a local Spark session with Delta Lake (pyspark 3.5.5 and
+delta-spark 3.2.1, pinned because pyspark 3.5.6 and later break Delta's table overwrite).
+A fourth job executes the six notebooks, on Mondays and on demand. GitHub disables
 scheduled workflows in a public repository after 60 days without activity.
 
 ## Status
