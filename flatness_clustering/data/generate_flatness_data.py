@@ -84,6 +84,10 @@ CLASS_IDS: Dict[str, int] = {name: i for i, name in enumerate(CLASS_NAMES)}
 GRADES = ["DC04", "DP600", "DP800", "HC220", "DX54D"]
 CUSTOMERS = ["OEM_C_NA", "OEM_B_NA", "OEM_A_Aero", "OEM_D_Aero", "OEM_E_NA"]
 
+#: Written in every row this module generates: calibrated-synthetic data, not plant
+#: data. The value of ``steeldefect_platform.obt_schema.SOURCE_SYNTHETIC``.
+SOURCE_VERSION = "synthetic-cal-v1"
+
 
 # ---------------------------------------------------------------------------
 # Pattern generators
@@ -522,7 +526,8 @@ def generate_flatness_dataset(
 
     Returns:
         Metadata DataFrame with columns:
-            coil_id, pattern, class_id, grade, customer, timestamp, filepath
+            coil_id, pattern, class_id, grade, customer, timestamp, filepath,
+            source_version (:data:`SOURCE_VERSION`)
     """
     rng = np.random.default_rng(seed)
     out = Path(output_dir)
@@ -568,6 +573,7 @@ def generate_flatness_dataset(
                 "customer":  customer,
                 "timestamp": timestamp,
                 "filepath":  str(npz_path.resolve()),
+                "source_version": SOURCE_VERSION,
             })
             coil_counter += 1
 

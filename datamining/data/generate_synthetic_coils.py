@@ -33,6 +33,7 @@ import pandas as pd
 
 from defect_clustering.data.generate_synthetic_data import (
     EXPERT_GROUPS,
+    SOURCE_VERSION,
     _generate_mask,
 )
 from defect_clustering.features.segmentation_features import (
@@ -213,7 +214,10 @@ def _inject_scrap_band(
 
 
 def _generate_customer_requirements(rng: np.random.Generator) -> pd.DataFrame:
-    """Create a small table of fictional quality grades and constraints."""
+    """Create a small table of fictional quality grades and constraints.
+
+    Each row carries ``source_version``: the grades and their limits are made up.
+    """
     grades = [
         {
             "grade": "premium_automotive",
@@ -246,7 +250,7 @@ def _generate_customer_requirements(rng: np.random.Generator) -> pd.DataFrame:
             "value_per_m2": 18.0,
         },
     ]
-    return pd.DataFrame(grades)
+    return pd.DataFrame(grades).assign(source_version=SOURCE_VERSION)
 
 
 # ---------------------------------------------------------------------------
@@ -289,7 +293,8 @@ def generate_synthetic_coils(
     -------
     dict
         Keys: ``'coils_csv'``, ``'defects_csv'``, ``'requirements_csv'``,
-        ``'n_coils'``, ``'n_defects_total'``.
+        ``'n_coils'``, ``'n_defects_total'``. Each row of the three files carries
+        ``source_version`` (``SOURCE_VERSION`` of the P2 generator).
     """
     rng = np.random.default_rng(random_state)
     out = Path(output_dir)
@@ -318,6 +323,7 @@ def generate_synthetic_coils(
                 "length": round(length, 2),
                 "width": round(width, 3),
                 "n_defects": n_defects,
+                "source_version": SOURCE_VERSION,
             }
         )
 
@@ -382,6 +388,7 @@ def generate_synthetic_coils(
                 "defect_type": subtype,
                 "expert_group": group,
                 "severity_gt": round(severity_gt, 4),
+                "source_version": SOURCE_VERSION,
             }
             # Append the 24 feature columns
             for fname, fval in zip(BASE_FEATURE_NAMES, features):

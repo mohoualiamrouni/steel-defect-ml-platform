@@ -81,6 +81,26 @@ def summarize_h3(results_df: pd.DataFrame, n_boot: int = 2000,
     }
 
 
+#: Columns of ``defects.csv`` that describe a defect rather than measure its shape.
+DEFECT_META_COLUMNS = frozenset({"coil_id", "defect_id", "x", "y", "defect_type",
+                                 "expert_group", "severity_gt", "source_version"})
+
+
+def morphology_columns(defects_df: pd.DataFrame) -> list:
+    """The morphology descriptors of ``defects.csv``: the ``feat_`` columns if there are
+    any, else every float column that :data:`DEFECT_META_COLUMNS` does not name, sorted.
+
+    The generator names the descriptors as the extractor does (``area``, ``perimeter``,
+    ...), so the second rule applies: a position, the target or a tag is never taken for
+    a descriptor.
+    """
+    prefixed = [c for c in defects_df.columns if c.startswith("feat_")]
+    if prefixed:
+        return prefixed
+    return sorted(c for c in defects_df.columns if c not in DEFECT_META_COLUMNS
+                  and defects_df[c].dtype in (np.float64, np.float32))
+
+
 def ensure_synthetic_data(config) -> bool:
     """Generate the synthetic coils unless data generated with the same parameters exists.
 
@@ -194,13 +214,8 @@ def run_pipeline(
         save_severity_model,
     )
 
-    # Identify feature columns (24 segmentation features)
-    feat_cols = [c for c in defects_df.columns if c.startswith("feat_")]
-    if not feat_cols:
-        meta_cols = {"coil_id", "defect_id", "x", "y", "defect_type",
-                     "expert_group", "severity_gt"}
-        feat_cols = sorted([c for c in defects_df.columns if c not in meta_cols
-                            and defects_df[c].dtype in [np.float64, np.float32]])
+    # The 24 segmentation features
+    feat_cols = morphology_columns(defects_df)
 
     # Expose expert_group as a feature.  base_sev varies 0.2..0.8 across the
     # 28 expert groups in the simulator (see generate_synthetic_coils.py),

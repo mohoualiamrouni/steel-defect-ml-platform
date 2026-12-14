@@ -27,6 +27,10 @@ import pandas as pd
 from numpy.typing import NDArray
 from skimage.draw import disk, ellipse, line, polygon, random_shapes
 
+#: Written in every row this module generates: calibrated-synthetic data, not plant
+#: data. The value of ``steeldefect_platform.obt_schema.SOURCE_SYNTHETIC``.
+SOURCE_VERSION = "synthetic-cal-v1"
+
 # ---------------------------------------------------------------------------
 # Expert groups and their subtypes
 # ---------------------------------------------------------------------------
@@ -408,7 +412,8 @@ def generate_synthetic_defect_data(
     -------
     dict
         Keys: ``'pickle_path'``, ``'metadata_path'``, ``'masks_dir'``,
-        ``'n_images'``, ``'n_types'``, ``'n_groups'``.
+        ``'n_images'``, ``'n_types'``, ``'n_groups'``. Each row of the metadata
+        carries ``source_version`` (:data:`SOURCE_VERSION`).
     """
     rng = np.random.default_rng(random_state)
     out = Path(output_dir)
@@ -517,6 +522,7 @@ def generate_synthetic_defect_data(
                     "expert_group": group,
                     "image_path": f"images/{image_id}.png",  # placeholder
                     "mask_path": f"masks/{mask_filename}",
+                    "source_version": SOURCE_VERSION,
                 }
             )
             image_counter += 1
