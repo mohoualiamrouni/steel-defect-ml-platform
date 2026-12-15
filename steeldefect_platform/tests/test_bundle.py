@@ -1,8 +1,12 @@
 """The bundle's dispatched tasks name real tasks, with parameters their entrypoints accept."""
 from __future__ import annotations
 
+import ast
 import inspect
+import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -145,3 +149,62 @@ def test_the_entrypoints_take_their_scripts_parameters(task, script):
     wrapper = inspect.signature(run_task.TASKS[task])
     assert [(p.name, p.default) for p in wrapper.parameters.values()] == [
         (p.name, p.default) for p in params]
+
+
+#: Distributions of requirements.txt that the serverless environment version 2, which the
+#: jobs select with ``client: "2"``, does not ship (Databricks release notes, "Serverless
+#: environment version 2", installed Python libraries; read on 15 December 2026). It ships
+#: numpy, pandas, scipy, scikit-learn, Pillow, PyYAML, joblib and statsmodels, and
+#: mlflow-skinny, which provides the ``mlflow`` module.
+NOT_IN_SERVERLESS_V2 = {"torch", "torchvision", "tqdm", "scikit-image", "umap-learn", "hdbscan",
+                        "xgboost", "opencv-python-headless", "h5py", "optuna",
+                        "imbalanced-learn", "boruta", "shap", "ruptures"}
+FIRST_PARTY = ("steeldefect_ssl", "steeldefect_platform", "steeldefect_active_learning",
+               "defect_clustering", "datamining", "flatness_clustering")
+
+
+def _script_of(task_name: str) -> Path:
+    match = re.search(r'_load_script\("([^"]+)"\)', inspect.getsource(run_task.TASKS[task_name]))
+    return ROOT / match.group(1)
+
+
+def _first_party_imports(script: Path) -> list:
+    """The repository's modules that a job script imports, at any depth of its code."""
+    found = set()
+    for node in ast.walk(ast.parse(script.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            found.add(node.module)
+        elif isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+    return sorted(m for m in found if m.split(".")[0] in FIRST_PARTY)
+
+
+def _loaded_distributions(modules: list) -> set:
+    """The distributions that importing *modules* loads, in a fresh interpreter: the tests
+    run before this one have imported much more."""
+    lines = [
+        "import importlib, json, sys",
+        f"sys.path.insert(0, {str(ROOT)!r})",
+        *[f"importlib.import_module({m!r})" for m in modules],
+        "from importlib import metadata",
+        "owners = metadata.packages_distributions()",
+        "print(json.dumps(sorted({d.lower() for m in list(sys.modules)",
+        "                         for d in owners.get(m.split('.')[0], [])})))",
+    ]
+    out = subprocess.run([sys.executable, "-c", chr(10).join(lines)], capture_output=True,
+                         text=True, check=True)
+    return set(json.loads(out.stdout.strip().splitlines()[-1]))
+
+
+@pytest.mark.parametrize("job_name", sorted({job for job, _ in _dispatched()}))
+def test_a_job_environment_installs_what_its_tasks_import_beyond_the_base(job_name):
+    # The SSL job's environment had neither torch nor torchvision, which its three tasks
+    # import: they would have failed on their first line.
+    job = _bundle()["resources"]["jobs"][job_name]
+    declared = {d.lower() for env in job.get("environments", [])
+                for d in env["spec"].get("dependencies", [])}
+    modules = sorted({m for _, task in _dispatched() if _ == job_name
+                      for m in _first_party_imports(_script_of(task["task_key"]))})
+    needed = _loaded_distributions(modules) & NOT_IN_SERVERLESS_V2
+    assert sorted(needed - declared) == [], f"{job_name} imports these, which it does not install"
+
