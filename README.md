@@ -229,8 +229,11 @@ and on CPU. In the Databricks bundle, the seed, registry demo and daily OBT task
 only registers two model versions and runs no A/B test); the header of `databricks.yml`
 explains why. The A/B decision job runs the tested gate; it has not been deployed, and
 nothing in this repository writes the evaluation slice or the training manifests it reads.
-The flatness and defect-regrouping jobs run the tested package too, and have not been
-deployed either; the CI runs them on a local Spark session with Delta Lake.
+The flatness, defect-regrouping and active-learning pool-build jobs run the tested package
+too, as does P3's cutting-plan job, which the demo notebook runs (the daily `cutting_plan`
+task is a stand-in that writes a severity summary to a table of its own,
+`steeldefect.coil_severity_summary`). None of them has been deployed; the CI runs them on
+a local Spark session with Delta Lake, against tables created from their DDL.
 At-scale Spark/Delta runs, real-data and GPU training, Unity Catalog governance and live
 dashboards are the next steps.
 
@@ -246,14 +249,15 @@ decision per challenger per slice (a run on invalid input does not count).
 
 Known limitations, not fixed yet:
 
-- Two Databricks jobs, P3's cutting plan (`02_cutting_plan.py`) and P1's pool build
-  (`01_al_pool_build.py`), write `created_ts` as text where the table's DDL declares a
-  TIMESTAMP. On a table created from that DDL (the seed creates them), Delta refuses the
-  write; without one, the job creates a table of other types. The P2 and flatness jobs
-  write the declared types. P1's pool build stops before its write: it passes
-  `cluster_embeddings` a keyword that the function does not have (a TypeError).
-- The environment of the P4 bundle job lists neither torch nor torchvision, which its
-  tasks import.
+- The bundle's jobs run on serverless environment version 2, whose base ships numpy 1.23.5
+  and pandas 1.5.3 (Databricks' notes for that version), below the floors of
+  `requirements.txt` (numpy 1.24, pandas 2.0); the environments do not raise them. The
+  jobs have not run on these versions, and the CI does not test them.
+- P1's pool-build job selects with what the OBT holds, the inspection embedding and the
+  on-line classifier's confidence, so it runs only the methods that need nothing more
+  (`typiclust`, `coreset`, `stratified`, `sensitivity`, `similar_submodular`); `auto` runs
+  `stratified` where its phase would call for BADGE or SIMILAR. A defect without an
+  on-line confidence stays out of the pool, and the job prints how many did.
 - The silhouette, Davies-Bouldin and Calinski-Harabasz helpers of P2 and flatness return
   0.0 for a clustering of fewer than two clusters, which is a perfect Davies-Bouldin score.
 - The BALD family (`bald`, `mc_entropy`, `batchbald`) samples the model with MC dropout,

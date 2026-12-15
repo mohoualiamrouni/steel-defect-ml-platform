@@ -89,10 +89,11 @@ jobs:
           STEELDEFECT_REQUIRE_LOCKED: "1"
         run: pytest -q -rf
 
-  # The Databricks jobs of the flatness and defect-regrouping pipelines, run end to end on a
-  # local Spark session with Delta Lake, and the novelty-candidate write of P4: Spark 3.5.5
-  # and Delta 3.2.1 (the bundle's 15.4 runtime runs Spark 3.5), Python 3.11 and Java 17.
-  # The test job skips these tests (it has no Spark).
+  # The Databricks jobs of the flatness and defect-regrouping pipelines, P1's pool build and
+  # P3's cutting plan, run end to end on a local Spark session with Delta Lake, and the
+  # novelty-candidate write of P4: Spark 3.5.5 and Delta 3.2.1 (the bundle's 15.4 runtime
+  # runs Spark 3.5), Python 3.11 and Java 17. The test job skips these tests (it has no
+  # Spark).
   spark:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -118,6 +119,15 @@ jobs:
       - name: Record the resolved versions
         run: pip freeze
 
+      # Spark fetches the Delta jars from Maven Central through Ivy on its first session;
+      # a fetch that failed ("io.delta#delta-spark_2.12;3.2.1: not found") failed the job
+      # twice. The key names the Delta version installed above: change both together.
+      - name: Cache the Delta jars
+        uses: actions/cache@v6
+        with:
+          path: ~/.ivy2
+          key: ivy-${{ runner.os }}-delta-spark_2.12-3.2.1
+
       - name: Run the Spark tests
         env:
           STEELDEFECT_REQUIRE_SPARK: "1"     # a missing Spark, Delta or Java fails, not skips
@@ -126,7 +136,9 @@ jobs:
           "$JAVA_HOME/bin/java" -version
           pytest -q -rfs -m spark flatness_clustering/tests/test_databricks_spark.py \
             defect_clustering/tests/test_databricks_spark.py \
-            steeldefect_platform/tests/test_novelty_candidates_spark.py
+            steeldefect_platform/tests/test_novelty_candidates_spark.py \
+            steeldefect_active_learning/tests/test_al_pool_build_spark.py \
+            datamining/tests/test_cutting_plan_spark.py
 
   # The notebooks are published with their outputs. Running them every week, and on
   # demand, shows when a change in the code or a new release of a dependency breaks one.

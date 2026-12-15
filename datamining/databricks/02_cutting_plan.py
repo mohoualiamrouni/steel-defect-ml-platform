@@ -1,23 +1,30 @@
 """Databricks job (Subject 3) — per-coil cutting plan (postprocessing of the inspection output).
 
-Second task of the datamining postprocessing Job: for each coil, read its local
-defects (with the severity written back by ``01_severity_score``), solve the 2D
-guillotine cutting plan, and persist ``steeldefect.cutting_plans`` (one row/coil,
-carrying the area-weighted grade fractions = the H3 evidence) and
-``steeldefect.cutting_plan_pieces`` (one row/piece).
+Second task of the datamining postprocessing Job: for each coil, read its local defects
+(with the severity written back by ``01_severity_score``), solve the 2D guillotine cutting
+plan, and write ``steeldefect.cutting_plans`` (one row per coil, with the area-weighted
+grade fractions: the H3 evidence) and ``steeldefect.cutting_plan_pieces`` (one row per
+piece), with the tables' DDL types.
+
+A plan is identified by its coil and the start date of the run (``plan_id``); a run that
+computes it again replaces its rows, plan and pieces. A coil with a local defect that has
+no severity yet gets no plan: a plan that ignored that defect would be wrong. Pieces are
+graded on the severity alone, so the columns of an interval-aware grading (``sev_lo``,
+``sev_hi``, ``grade_uncertain``, ``n_uncertain_pieces``) and ``cqr_coverage`` are NULL:
+no such grading is implemented, here or in the local pipeline.
 
 Spark injected by Databricks.   run:  main(spark, since="2026-05-01")
 """
 
 from __future__ import annotations
 
-import datetime as _dt
 import os
 import sys
 
 OBT_TABLE = "steeldefect.obt_segmentations"
 PLANS_TABLE = "steeldefect.cutting_plans"
 PIECES_TABLE = "steeldefect.cutting_plan_pieces"
+SOLVER = "guillotine_dp_v1"
 
 
 def _bootstrap_path() -> None:
@@ -34,38 +41,34 @@ def _obt_to_cutting_df(pdf, severity_col: str = "severity"):
     return out
 
 
-def _plan_to_rows(plan, coil_id, plan_id, model_uri):
-    """Convert a CuttingPlan into (plan_row, [piece_rows]) for Delta."""
+def _plan_to_rows(plan, coil_id, plan_id, model_uri, created_ts):
+    """Convert a CuttingPlan into (plan_row, [piece_rows]), keyed as the DDL names them."""
     fr = plan.grade_area_fractions()
     plan_row = {
-        "plan_id": plan_id, "coil_id": coil_id, "n_pieces": plan.n_pieces,
+        "plan_id": plan_id, "coil_id": coil_id, "n_pieces": int(plan.n_pieces),
         "total_value": float(plan.total_value),
         "grade_A_frac": float(fr.get("A", 0.0)),
         "grade_B_frac": float(fr.get("B", 0.0)),
         "grade_C_frac": float(fr.get("C", 0.0)),
         "scrap_frac": float(fr.get("scrap", 0.0)),
         "yield_frac": float(plan.yield_pct / 100.0),
-        "n_uncertain_pieces": int(sum(getattr(p, "grade_uncertain", False)
-                                      for p in plan.pieces)),
-        "cqr_coverage": float("nan"),
-        "solver": "guillotine_dp_v1", "model_uri": model_uri,
-        "created_ts": _dt.datetime.utcnow().isoformat(),
+        "n_uncertain_pieces": None, "cqr_coverage": None,
+        "solver": SOLVER, "model_uri": model_uri, "created_ts": created_ts,
     }
     piece_rows = [{
         "plan_id": plan_id, "coil_id": coil_id, "piece_idx": i,
         "x0_m": float(p.x_start), "x1_m": float(p.x_end),
         "y0_m": float(p.y_start), "y1_m": float(p.y_end),
         "area_m2": float(p.area), "grade": p.grade_name,
-        "piece_value": float(p.value), "mean_severity": float(p.max_severity),
-        "sev_lo": float(getattr(p, "severity_lo", 0.0)),
-        "sev_hi": float(getattr(p, "severity_hi", 0.0)),
-        "grade_uncertain": bool(getattr(p, "grade_uncertain", False)),
+        "piece_value": float(p.value), "max_severity": float(p.max_severity),
+        "sev_lo": None, "sev_hi": None, "grade_uncertain": None,
     } for i, p in enumerate(plan.pieces)]
     return plan_row, piece_rows
 
 
-def main(spark, since: str = "2026-01-01", solver: str = "guillotine_dp_v1",
-         model_uri: str = "models:/steeldefect_severity_xgb/Production") -> int:
+def plan_coils(defects_pdf, since: str, model_uri: str, created_ts):
+    """The plan and piece rows of every coil of *defects_pdf* whose defects all have a
+    severity, and the coils left out because one has none."""
     _bootstrap_path()
     from datamining.config import DataminingConfig
     from datamining.cutting.constraints import CuttingConstraints
@@ -77,28 +80,55 @@ def main(spark, since: str = "2026-01-01", solver: str = "guillotine_dp_v1",
         quality_thresholds=cfg.quality_thresholds, grade_values=cfg.grade_values,
         grade_names=cfg.grade_names,
     )
-    coils = [r["coil_id"] for r in
-             spark.table(OBT_TABLE).where(f"defect_kind='local' AND date_key >= '{since}'")
-             .select("coil_id").distinct().collect()]
-
-    plan_rows, piece_rows = [], []
-    for coil_id in coils:
-        pdf = (spark.table(OBT_TABLE)
-               .where(f"defect_kind='local' AND coil_id='{coil_id}'")
-               .select("pos_x_m", "pos_y_m", "severity", "coil_length_m", "coil_width_m")
-               .toPandas())
-        if pdf.empty:
+    plan_rows, piece_rows, unscored = [], [], []
+    for coil_id, pdf in defects_pdf.groupby("coil_id", sort=True):
+        if pdf["severity"].isna().any():
+            unscored.append(coil_id)
             continue
         cdf = _obt_to_cutting_df(pdf)
         L = float(pdf["coil_length_m"].iloc[0]); W = float(pdf["coil_width_m"].iloc[0])
         plan = compute_cutting_plan(cdf, constraints, coil_length=L, coil_width=W,
                                     n_length_bins=cfg.quality_grid_shape[0],
                                     n_width_bins=cfg.quality_grid_shape[1])
-        pr, prs = _plan_to_rows(plan, coil_id, f"{coil_id}_{since}", model_uri)
+        pr, prs = _plan_to_rows(plan, coil_id, f"{coil_id}_{since}", model_uri, created_ts)
         plan_rows.append(pr); piece_rows.extend(prs)
+    return plan_rows, piece_rows, unscored
 
+
+def write_plans(spark, plan_rows, piece_rows) -> None:
+    """Replace the rows of these plans, plan and pieces, with the DDL types."""
+    from delta.tables import DeltaTable
+    from pyspark.sql import functions as F
+
+    from steeldefect_platform.obt_schema import ddl_frame
+
+    plan_ids = sorted({row["plan_id"] for row in plan_rows})
+    for table, rows in ((PLANS_TABLE, plan_rows), (PIECES_TABLE, piece_rows)):
+        if spark.catalog.tableExists(table):
+            DeltaTable.forName(spark, table).delete(F.col("plan_id").isin(plan_ids))
+        ddl_frame(spark, table, rows).write.format("delta").mode("append").saveAsTable(table)
+
+
+def main(spark, since: str = "2026-01-01",
+         model_uri: str = "models:/steeldefect_severity_xgb@champion") -> int:
+    """Plan every coil with a local defect since *since*. *model_uri* names the severity
+    model by its alias: registry stages are deprecated."""
+    _bootstrap_path()
+    import datetime as _dt
+
+    coils = (spark.table(OBT_TABLE).where(f"defect_kind = 'local' AND date_key >= '{since}'")
+             .select("coil_id").distinct())
+    # Every local defect of those coils, whatever its date.
+    defects_pdf = (spark.table(OBT_TABLE).where("defect_kind = 'local'").join(coils, "coil_id")
+                   .select("coil_id", "pos_x_m", "pos_y_m", "severity", "coil_length_m",
+                           "coil_width_m")
+                   .toPandas())
+    plan_rows, piece_rows, unscored = plan_coils(defects_pdf, since, model_uri,
+                                                 _dt.datetime.now(_dt.timezone.utc))
+    if unscored:
+        print(f"[cutting_plan] {len(unscored)} coils have a local defect without a severity "
+              f"and get no plan, e.g. {unscored[:3]}")
     if plan_rows:
-        spark.createDataFrame(plan_rows).write.format("delta").mode("append").saveAsTable(PLANS_TABLE)
-        spark.createDataFrame(piece_rows).write.format("delta").mode("append").saveAsTable(PIECES_TABLE)
+        write_plans(spark, plan_rows, piece_rows)
     print(f"[cutting_plan] wrote {len(plan_rows)} plans / {len(piece_rows)} pieces")
     return len(plan_rows)

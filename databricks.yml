@@ -219,10 +219,10 @@ resources:
           min_retry_interval_millis: 60000
           notebook_task:
             notebook_path: ./nb_severity.py
-        - task_key: cutting_plan
-          depends_on:
-            - task_key: severity_score
-          notebook_task:
+        - task_key: cutting_plan           # stand-in: a per-coil severity summary to
+          depends_on:                      # steeldefect.coil_severity_summary; the plans
+            - task_key: severity_score     # (steeldefect.cutting_plans) are written by
+          notebook_task:                   # datamining/databricks/02_cutting_plan.py
             notebook_path: ./nb_cutting.py
         - task_key: drift_monitor
           depends_on:
@@ -352,12 +352,15 @@ resources:
         - environment_key: steeldefect_env
           spec:
             client: "2"
-            dependencies:
-              - scikit-learn
-              - scipy
-              - xgboost
+            dependencies:                    # the base environment has no torch,
+              - scikit-learn                 # torchvision or tqdm, which these tasks
+              - scipy                        # import (steeldefect_platform/tests/
+              - xgboost                      # test_bundle.py checks the list)
               - statsmodels
               - mlflow
+              - torch
+              - torchvision
+              - tqdm
       tasks:
         - task_key: ssl_pretrain
           environment_key: steeldefect_env
