@@ -295,23 +295,32 @@ def _make_complex_wave(rng: np.random.Generator, width: int, length: int) -> np.
 
 
 def _make_herringbone_wave(rng: np.random.Generator, width: int, length: int) -> np.ndarray:
-    """Herringbone / chevron wave: diagonal alternating flatness pattern.
+    """Herringbone / chevron wave: diagonal crests whose slant reverses along the length.
 
     Physics: uneven reduction across roll width during cold rolling — the strip
     elongates asymmetrically left vs. right, producing a wave that switches
     direction periodically along the rolling direction.  Typical of tandem-mill
     interstand tension imbalance or roll-bending asymmetry.
+
+    The wave across the width, sin(2π w / λ_w + φ(l)), drifts sideways as its phase φ
+    follows a triangle wave along the length: φ climbs from 0 to π over half a period and
+    falls back to 0 over the next. Its crests run diagonally and change slant every half
+    period, a chevron. The phase used to jump between +π and −π, which give the same wave
+    (sin(θ + π) = sin(θ − π)): every length position had one and the same sinusoid
+    across the width.
     """
     w_norm = np.linspace(-1.0, 1.0, width, dtype=np.float32)    # [-1, 1]
     l_norm = np.linspace(0.0, 1.0, length, dtype=np.float32)     # [0, 1]
 
     amplitude   = rng.uniform(8.0, 25.0)
-    lambda_w    = rng.uniform(0.6, 1.2)    # wave half-period in width units
-    period_l    = rng.uniform(0.08, 0.20)  # direction-switch period (fraction of length)
+    lambda_w    = rng.uniform(0.6, 1.2)    # wavelength across the width, in width units
+    period_l    = rng.uniform(0.08, 0.20)  # chevron period (fraction of length)
     noise_sigma = rng.uniform(0.8, 2.0)
 
-    # Phase along width that alternates sign every period_l in length
-    phase_shift = np.pi * np.sign(np.sin(2 * np.pi * l_norm / period_l))   # (L,)
+    # Triangle wave in [0, 1] along the length: 0 at the start of each period, 1 half a
+    # period later.
+    rise_fall = 1.0 - np.abs(2.0 * np.mod(l_norm / period_l, 1.0) - 1.0)   # (L,)
+    phase_shift = np.pi * rise_fall
     # Profile: sin(2π * w / λ_w + φ(l))
     profile = amplitude * np.sin(
         2 * np.pi * w_norm[None, :] / lambda_w + phase_shift[:, None]
