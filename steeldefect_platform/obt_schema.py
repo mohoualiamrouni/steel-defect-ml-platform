@@ -295,7 +295,7 @@ COMPANION_DDL: Dict[str, str] = {
         "CREATE TABLE IF NOT EXISTS steeldefect.cutting_plan_pieces ("
         " plan_id STRING, coil_id STRING, piece_idx INT,"
         " x0_m DOUBLE, x1_m DOUBLE, y0_m DOUBLE, y1_m DOUBLE, area_m2 DOUBLE,"
-        " grade STRING, piece_value DOUBLE, mean_severity DOUBLE,"
+        " grade STRING, piece_value DOUBLE, max_severity DOUBLE,"
         " sev_lo DOUBLE, sev_hi DOUBLE, grade_uncertain BOOLEAN) USING DELTA"
     ),
     "steeldefect.novelty_candidates": (
@@ -360,6 +360,22 @@ def ddl_columns(table: str) -> List[Tuple[str, str]]:
 def ddl_schema(table: str) -> str:
     """A companion table's columns as a Spark DDL schema string (``"name TYPE, ..."``)."""
     return ", ".join(f"{name} {kind}" for name, kind in ddl_columns(table))
+
+
+def ddl_frame(spark, table: str, rows: List[Dict[str, Any]]):
+    """``rows`` as a Spark DataFrame with a companion table's own schema.
+
+    Left to infer, Spark types a Python int as BIGINT and an ISO date string as STRING,
+    where the DDL declares INT and TIMESTAMP, and cannot type a column that is None on
+    every row. A key that ``table`` does not have is an error rather than a column
+    dropped without a word; a column that a row leaves out is NULL.
+    """
+    names = [name for name, _ in ddl_columns(table)]
+    unknown = sorted({key for row in rows for key in row} - set(names))
+    if unknown:
+        raise ValueError(f"{table} has no column {unknown}; its columns are {names}")
+    return spark.createDataFrame([tuple(row.get(name) for name in names) for row in rows],
+                                 schema=ddl_schema(table))
 
 
 def create_table(spark, table: str = OBT_TABLE, with_companions: bool = True) -> None:
