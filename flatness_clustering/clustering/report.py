@@ -169,6 +169,12 @@ def _cluster_colors(k: int):
     return categorical_colors(k)
 
 
+def _score(value: float, spec: str) -> str:
+    """A score for the report's text, "undefined" where it is NaN: fewer than two
+    clusters, or one coil per cluster."""
+    return format(value, spec) if np.isfinite(value) else "undefined"
+
+
 def _header(fig, title: str, subtitle: str = "") -> None:
     fig.text(0.5, 0.975, title, ha="center", va="top",
              fontsize=13, fontweight="bold", color=_DARK)
@@ -205,11 +211,11 @@ def _page_cover(pdf, features, labels, metadata, k, sil, db, ch, run_tag):
 
     # 3 metric cards
     card_data = [
-        ("Silhouette Score",       f"{sil:.4f}",
+        ("Silhouette Score",       _score(sil, '.4f'),
          "↑ higher is better", _TEAL if sil > 0.3 else _AMBER),
-        ("Davies-Bouldin Index",   f"{db:.4f}",
+        ("Davies-Bouldin Index",   _score(db, '.4f'),
          "↓ lower is better",  _TEAL if db < 1.5 else _AMBER),
-        ("Calinski-Harabász",      f"{ch:.1f}",
+        ("Calinski-Harabász",      _score(ch, '.1f'),
          "↑ higher is better", _TEAL if ch > 100 else _AMBER),
     ]
     for i, (title, val, note, color) in enumerate(card_data):
@@ -323,7 +329,7 @@ def _page_quality_metrics(pdf, features, labels, sil, db, ch, inertia_data, k):
 
         # Silhouette
         mask = labels >= 0
-        if mask.sum() > 1 and len(set(labels[mask])) > 1:
+        if np.isfinite(sil):   # defined: two clusters or more, fewer than the coils
             from sklearn.metrics import silhouette_samples
             sil_vals = silhouette_samples(features[mask], labels[mask])
             cluster_ids = sorted(set(labels[mask]))
@@ -336,28 +342,28 @@ def _page_quality_metrics(pdf, features, labels, sil, db, ch, inertia_data, k):
                 y_pos += len(c_vals) + 2
             ax_sil.axvline(sil, color="red", linestyle="--", lw=1.5,
                            label=f"mean = {sil:.4f}")
-        ax_sil.set_title(f"Silhouette\n{sil:.4f}  (↑ better)", fontsize=9)
+            ax_sil.legend(fontsize=8)
+        ax_sil.set_title(f"Silhouette\n{_score(sil, '.4f')}  (↑ better)", fontsize=9)
         ax_sil.set_xlabel("Silhouette coefficient")
-        ax_sil.legend(fontsize=8)
 
         # DB bar per cluster
         ax_db.bar(["DB Index"], [db], color=_AMBER if db > 1.5 else _TEAL, width=0.4)
-        ax_db.set_title(f"Davies-Bouldin\n{db:.4f}  (↓ better)", fontsize=9)
-        ax_db.set_ylim(0, max(db * 1.5, 0.5))
+        ax_db.set_title(f"Davies-Bouldin\n{_score(db, '.4f')}  (↓ better)", fontsize=9)
+        ax_db.set_ylim(0, max(db * 1.5, 0.5) if np.isfinite(db) else 1.0)
         ax_db.grid(axis="y", alpha=0.3)
 
         # CH bar
         ax_ch.bar(["CH Score"], [ch], color=_TEAL if ch > 100 else _AMBER, width=0.4)
-        ax_ch.set_title(f"Calinski-Harabász\n{ch:.1f}  (↑ better)", fontsize=9)
+        ax_ch.set_title(f"Calinski-Harabász\n{_score(ch, '.1f')}  (↑ better)", fontsize=9)
         ax_ch.grid(axis="y", alpha=0.3)
 
     else:
         # Top row: three metric boxes
         fig2, axes2 = plt.subplots(1, 3, figsize=(8.27, 2.5))
         for ax_m, (title, val, note, color) in zip(axes2, [
-            ("Silhouette",       f"{sil:.4f}", "↑ better", _TEAL if sil > 0.3 else _AMBER),
-            ("Davies-Bouldin",   f"{db:.4f}",  "↓ better", _TEAL if db < 1.5 else _AMBER),
-            ("Calinski-Harabász",f"{ch:.1f}", "↑ better", _TEAL if ch > 100 else _AMBER),
+            ("Silhouette",       _score(sil, '.4f'), "↑ better", _TEAL if sil > 0.3 else _AMBER),
+            ("Davies-Bouldin",   _score(db, '.4f'),  "↓ better", _TEAL if db < 1.5 else _AMBER),
+            ("Calinski-Harabász",_score(ch, '.1f'), "↑ better", _TEAL if ch > 100 else _AMBER),
         ]):
             ax_m.bar([title], [1], color=color, width=0.5)
             ax_m.set_ylim(0, 1.6)
@@ -510,9 +516,9 @@ def _page_cluster_summary(pdf, features, labels, metadata, sil, db, ch):
     y -= 0.02
     ax.plot([0, 1], [y + 0.01, y + 0.01], color=_GREY, lw=0.6, transform=ax.transAxes)
     ax.text(0.0, y - 0.02,
-            f"Overall:  Silhouette = {sil:.4f}   "
-            f"Davies-Bouldin = {db:.4f}   "
-            f"Calinski-Harabász = {ch:.1f}",
+            f"Overall:  Silhouette = {_score(sil, '.4f')}   "
+            f"Davies-Bouldin = {_score(db, '.4f')}   "
+            f"Calinski-Harabász = {_score(ch, '.1f')}",
             fontsize=8.5, color=_BLUE, transform=ax.transAxes, fontweight="bold")
 
     pdf.savefig(fig, bbox_inches="tight")

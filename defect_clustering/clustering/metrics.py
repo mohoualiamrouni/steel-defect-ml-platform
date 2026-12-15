@@ -44,6 +44,31 @@ from sklearn.metrics import (
 # Quantitative metrics
 # ---------------------------------------------------------------------------
 
+def _defined(labels: np.ndarray) -> bool:
+    """Whether the silhouette, Davies-Bouldin and Calinski-Harabasz scores are defined for
+    *labels* (noise left out): at least two clusters, and fewer clusters than items."""
+    return 2 <= len(set(labels.tolist())) < len(labels)
+
+
+def json_safe(obj):
+    """*obj* with NumPy scalars as Python ones and every non-finite float as None.
+
+    ``json.dump`` writes NaN, which JSON (RFC 8259) does not allow and strict readers
+    refuse; a score that is undefined is written as null instead.
+    """
+    if isinstance(obj, np.bool_):
+        return bool(obj)
+    if isinstance(obj, np.integer):
+        return int(obj)
+    if isinstance(obj, (float, np.floating)):
+        return float(obj) if np.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {key: json_safe(value) for key, value in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [json_safe(value) for value in obj]
+    return obj
+
+
 def compute_silhouette(
     features: np.ndarray,
     labels: np.ndarray,
@@ -62,19 +87,20 @@ def compute_silhouette(
         random_state: Random seed for reproducible subsampling.
 
     Returns:
-        Silhouette score (float).  Returns 0.0 if fewer than 2 clusters.
+        Silhouette score (float). NaN where it is undefined: fewer than two clusters, or
+        as many clusters as items, in the items scored (the subsample, if any). It used to
+        be 0.0, which reads as a measured score.
     """
     mask = labels >= 0
     X, y = features[mask], labels[mask]
-    if len(X) < 2 or len(set(y)) < 2:
-        return 0.0
+    if not _defined(y):
+        return float("nan")
     if len(X) > max_samples:
         rng = np.random.RandomState(random_state)
         idx = rng.choice(len(X), size=max_samples, replace=False)
         X, y = X[idx], y[idx]
-        # Ensure at least 2 clusters survive subsampling
-        if len(set(y)) < 2:
-            return 0.0
+        if not _defined(y):
+            return float("nan")
     return float(_sk_silhouette(X, y))
 
 
@@ -92,11 +118,12 @@ def compute_davies_bouldin(features: np.ndarray, labels: np.ndarray) -> float:
         labels:   (N,) cluster label array.  Points with label -1 (noise) excluded.
 
     Returns:
-        Davies-Bouldin score (float).  Returns 0.0 if fewer than 2 clusters.
+        Davies-Bouldin score (float). NaN where it is undefined: fewer than two clusters,
+        or as many clusters as items. It used to be 0.0, the best score there is.
     """
     mask = labels >= 0
-    if mask.sum() < 2 or len(set(labels[mask])) < 2:
-        return 0.0
+    if not _defined(labels[mask]):
+        return float("nan")
     return float(_sk_davies_bouldin(features[mask], labels[mask]))
 
 
@@ -114,11 +141,12 @@ def compute_calinski_harabasz(features: np.ndarray, labels: np.ndarray) -> float
         labels:   (N,) cluster label array.  Points with label -1 (noise) excluded.
 
     Returns:
-        Calinski-Harabasz score (float).  Returns 0.0 if fewer than 2 clusters.
+        Calinski-Harabasz score (float). NaN where it is undefined: fewer than two
+        clusters, or as many clusters as items. It used to be 0.0.
     """
     mask = labels >= 0
-    if mask.sum() < 2 or len(set(labels[mask])) < 2:
-        return 0.0
+    if not _defined(labels[mask]):
+        return float("nan")
     return float(_sk_calinski_harabasz(features[mask], labels[mask]))
 
 

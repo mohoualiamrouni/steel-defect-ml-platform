@@ -213,8 +213,9 @@ versions it resolved. The job `locked` runs the same suites with the exact versi
 `requirements-lock.txt`, whose header names the run of `test` they come from, and checks
 that the installed versions are the lock's and no other. When `test` fails and `locked`
 passes, the cause is a new upstream release; the Monday run shows one even without a push.
-The job `spark` runs the Databricks jobs of the flatness and P2 pipelines, and P4's write
-of novelty candidates, on a local Spark session with Delta Lake (pyspark 3.5.5 and
+The job `spark` runs the Databricks jobs of the flatness and P2 pipelines, P1's pool build,
+P3's cutting plan and P4's write of novelty candidates, on a local Spark session with
+Delta Lake (pyspark 3.5.5 and
 delta-spark 3.2.1, pinned because pyspark 3.5.6 and later break Delta's table overwrite).
 A fourth job executes the six notebooks, on Mondays and on demand. GitHub disables
 scheduled workflows in a public repository after 60 days without activity.
@@ -258,8 +259,6 @@ Known limitations, not fixed yet:
   (`typiclust`, `coreset`, `stratified`, `sensitivity`, `similar_submodular`); `auto` runs
   `stratified` where its phase would call for BADGE or SIMILAR. A defect without an
   on-line confidence stays out of the pool, and the job prints how many did.
-- The silhouette, Davies-Bouldin and Calinski-Harabasz helpers of P2 and flatness return
-  0.0 for a clustering of fewer than two clusters, which is a perfect Davies-Bouldin score.
 - The BALD family (`bald`, `mc_entropy`, `batchbald`) samples the model with MC dropout,
   which approximates the posterior of a network trained with dropout. `model_a.dropout`
   adds the layer before the classification head of P1's ResNets and DenseNet, and the
