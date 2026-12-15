@@ -83,6 +83,10 @@ CLASS_IDS = {name: i for i, name in enumerate(CLASS_NAMES)}
 # Which classes are actual defects (not clean)
 DEFECT_CLASSES = [c for c in CLASS_NAMES if c != "clean"]
 
+#: Written in every row this module generates: calibrated-synthetic data, not plant
+#: data. The value of ``steeldefect_platform.obt_schema.SOURCE_SYNTHETIC``.
+SOURCE_VERSION = "synthetic-cal-v1"
+
 # Calibrated long-tail class prior for the inspection on-line stream (documented as
 # calibrated-synthetic, source_version='synthetic-cal-v1').  The real inspection stream is
 # heavily imbalanced: 'clean' dominates and rare structural defects
@@ -831,8 +835,9 @@ def generate_dataset(
 
     Two sampling modes: **balanced** (default, ``n_per_class`` per class) or
     **calibrated long-tail** — pass ``prior`` (e.g. :data:`STEELDEFECT_CLASS_PRIOR`)
-    and ``n_total`` to draw a realistic imbalanced corpus; records then carry
-    ``sampling_prior`` and ``source_version='synthetic-cal-v1'``.
+    and ``n_total`` to draw a realistic imbalanced corpus; records then also carry
+    ``sampling_prior``. Records carry ``source_version`` (:data:`SOURCE_VERSION`) in
+    both modes.
 
     Args:
         output_dir:  Root directory (created if missing).
@@ -846,7 +851,8 @@ def generate_dataset(
         val_frac:    Fraction assigned to validation.
 
     Returns:
-        DataFrame: path, class_id, class_name, has_defect, split
+        DataFrame: path, class_id, class_name, has_defect, split, source_version
+        (and sampling_prior in the long-tail mode)
     """
     check_image_size(image_size)
     rng = np.random.default_rng(seed)
@@ -884,7 +890,7 @@ def generate_dataset(
             }
             if long_tail:
                 rec["sampling_prior"] = float(prior.get(class_name, 0.0))
-                rec["source_version"] = "synthetic-cal-v1"
+            rec["source_version"] = SOURCE_VERSION
             records.append(rec)
 
     df        = pd.DataFrame(records)
@@ -940,7 +946,8 @@ def generate_demo_ab_data(
     Returns DataFrame with columns:
         image_path, label, label_name, pred_a, pred_name_a, confidence_a,
         pred_b, pred_name_b, confidence_b, agrees, confidence_delta,
-        entropy_a, entropy_b, margin_a, margin_b
+        entropy_a, entropy_b, margin_a, margin_b, is_labeled, al_cycle,
+        source_version
     """
     if not os.path.exists(metadata_path):
         raise FileNotFoundError(
@@ -1067,6 +1074,7 @@ def generate_demo_ab_data(
             # steeldefect.obt_segmentations / al_candidates governance columns).
             "is_labeled":       False,
             "al_cycle":         -1,
+            "source_version":   SOURCE_VERSION,
         })
 
     df = pd.DataFrame(records)
@@ -1230,6 +1238,10 @@ def generate_augmented_dataset(
 
     Returns:
         DataFrame with all original + augmented images including `aug_type` column.
+        An augmented image is generated: it carries :data:`SOURCE_VERSION` when every
+        image it is made from carries it, and no tag otherwise. It never takes another
+        tag from its sources: a blend of plant images was never in a plant, and must not
+        be counted as plant data.
     """
     rng    = np.random.default_rng(seed)
     source = Path(source_dir)
@@ -1241,6 +1253,12 @@ def generate_augmented_dataset(
 
     df          = pd.read_csv(meta_path)
     aug_records = []
+    tag_of = (dict(zip(df["path"], df["source_version"])) if "source_version" in df.columns
+              else {})
+
+    def derived_tag(*sources):
+        return (SOURCE_VERSION if all(tag_of.get(p) == SOURCE_VERSION for p in sources)
+                else None)
 
     for class_name in CLASS_NAMES:
         class_df = df[df["class_name"] == class_name]
@@ -1259,6 +1277,7 @@ def generate_augmented_dataset(
         n_copypaste = n_augmented_per_class - n_mixup
 
         # --- MixUp ---
+        class_paths = class_df["path"].values
         for i in range(n_mixup):
             idx1, idx2 = rng.choice(len(images), 2, replace=False)
             mixed, _ = apply_mixup(images[idx1], images[idx2],
@@ -1273,6 +1292,7 @@ def generate_augmented_dataset(
                 "has_defect": class_name != "clean",
                 "split":      "train",
                 "aug_type":   "mixup",
+                "source_version": derived_tag(class_paths[idx1], class_paths[idx2]),
             })
 
         # --- Copy-Paste ---
@@ -1301,6 +1321,7 @@ def generate_augmented_dataset(
                 "has_defect": class_name != "clean",
                 "split":      "train",
                 "aug_type":   "copy_paste",
+                "source_version": derived_tag(clean_path, defect_path),
             })
 
     df = df.copy()

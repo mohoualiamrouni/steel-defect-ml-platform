@@ -21,7 +21,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -79,9 +79,30 @@ def _code_fingerprint() -> str:
     return h.hexdigest()
 
 
+#: The modules that draw the images: NumPy's random draws, SciPy's filters and Pillow's
+#: resampling, which the P1 generators use. NumPy promises the same draws for a seed only
+#: on the same build (numpy.org, "Compatibility policy" of numpy.random).
+DRAWING_MODULES = ("numpy", "scipy", "PIL")
+
+
+def _drawing_environment() -> Dict[str, Optional[str]]:
+    """Python, the platform, and the ``__version__`` of :data:`DRAWING_MODULES` as imported
+    in this process. Two builds of the same version on one platform are not told apart."""
+    import importlib
+    import platform
+    import sysconfig
+
+    environment: Dict[str, Optional[str]] = {"python": platform.python_version(),
+                                             "platform": sysconfig.get_platform()}
+    for name in DRAWING_MODULES:
+        environment[name] = getattr(importlib.import_module(name), "__version__", None)
+    return environment
+
+
 def synthetic_pool_params(cfg) -> Dict:
     """What the synthetic pools depend on: their sizes, the held-out families, the seed,
-    the image size and the drawing code. ``cfg`` is a ``DataConfig``."""
+    the image size, the drawing code, the environment that draws them
+    (:func:`_drawing_environment`) and the tag they carry. ``cfg`` is a ``DataConfig``."""
     novel = [cfg.novel_classes] if isinstance(cfg.novel_classes, str) else list(cfg.novel_classes)
     return {
         "image_size": int(cfg.image_size),
@@ -93,6 +114,8 @@ def synthetic_pool_params(cfg) -> Dict:
         "novel_classes": novel,
         "seed": int(cfg.seed),
         "code": _code_fingerprint(),
+        "environment": _drawing_environment(),
+        "source_version": SOURCE_SYNTHETIC,
     }
 
 

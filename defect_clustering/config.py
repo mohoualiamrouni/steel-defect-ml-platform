@@ -89,7 +89,8 @@ class DefectClusteringConfig:
     # -- Synthetic data ------------------------------------------------------
     # Generated into synthetic_dir when cnn_features_pickle is that directory's
     # cnn_features.pkl and the files are missing or were generated with other
-    # parameters (kept in generation_params.json).
+    # parameters, other code or other library versions (all kept in
+    # generation_params.json).
     synthetic_dir: str = "defect_clustering/data/synthetic"
     synthetic_n_total: int = 20_000
     synthetic_n_groups: int = 28

@@ -29,13 +29,22 @@ its schema and dimensions, but the defect names differ between generators: the O
 and P2 each use 28 groups, 19 of them shared, and the P1 and P4 images use 10 of the P2
 groups plus `clean`. Some generators also follow the class imbalance documented for the
 real inspection stream, and the flatness pipeline has its own generator of coil flatness
-profiles. Rows written to the OBT and the synthetic P4 pools carry
-`source_version = "synthetic-cal-v1"`. The P1 image generator writes this tag only in its
-optional long-tail mode, so the P1 command-line run and
-`steeldefect_active_learning/data/demo_ab_predictions.csv` carry none, and the standalone
-generators of P2, P3 and the flatness pipeline do not write it yet. Runs on this data
-validate the *architecture and methods*, not production numbers; a production feed would
-carry `steeldefect-prod-*`.
+profiles. Every table of generated data carries `source_version = "synthetic-cal-v1"`:
+the OBT rows, the P4 pools, the metadata of the P1 images and of the P2 set, the three
+tables of P3, the flatness metadata and the demo predictions of P1's A/B step
+(`steeldefect_active_learning/data/demo_ab_predictions.csv`); a test checks that every
+generator and every script that writes OBT rows uses the same value. An augmented P1
+image carries the tag when every image it is made from does, and none otherwise: it never
+takes a plant tag from its sources, since a blend of plant images was never in a plant.
+Runs on this data validate the *architecture and methods*, not production numbers; a
+production feed would carry `steeldefect-prod-*`.
+
+The synthetic data that P2, P3 and P4 generate on a first run is reused by the next
+runs only if it was generated with the same parameters, the same generating code, the
+same Python and platform, and the same versions of the libraries that draw it, as
+imported by the process that drew it. Otherwise it is generated again. NumPy promises the same
+draws for a seed only on the same build, and two builds of one version on one platform
+are not told apart.
 
 ## Results on public real data (NEU-DET)
 
