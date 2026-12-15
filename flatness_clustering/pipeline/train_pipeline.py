@@ -75,6 +75,7 @@ def run_training(
         compute_davies_bouldin,
         compute_silhouette,
         inertia_curve,
+        json_safe,
         gap_statistic,
         consensus_clustering,
         plot_algorithm_comparison,
@@ -272,7 +273,10 @@ def run_training(
     # ── Quality Assessment ──────────────────────────────────────────────
     print("\n[train] === Quality Assessment ===")
     # Silhouette interpretation
-    if sil_score < 0.20:
+    if not np.isfinite(sil_score):
+        print("  [WARN] Silhouette undefined: fewer than two clusters, or one item "
+              "per cluster.")
+    elif sil_score < 0.20:
         print(f"  [WARN] Silhouette = {sil_score:.3f} (poor, < 0.20): "
               "clusters overlap significantly. Consider increasing k.")
     elif sil_score < 0.35:
@@ -357,7 +361,7 @@ def run_training(
         metrics_dict["purity"] = round(purity, 4)
     metrics_path = out / "cluster_metrics.json"
     with open(metrics_path, "w") as f:
-        json.dump(metrics_dict, f, indent=2)
+        json.dump(json_safe(metrics_dict), f, indent=2, allow_nan=False)
     print(f"[train] Metrics saved: {metrics_path}")
 
     # Save model
