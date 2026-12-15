@@ -33,6 +33,7 @@ import pandas as pd
 
 from defect_clustering.data.generate_synthetic_data import (
     EXPERT_GROUPS,
+    MANIFEST,
     SOURCE_VERSION,
     _generate_mask,
 )
@@ -299,6 +300,9 @@ def generate_synthetic_coils(
     rng = np.random.default_rng(random_state)
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    # Files written outside the pipeline's ensure_synthetic_data (the command line, a
+    # direct call) must not keep the record of another generation.
+    (out / MANIFEST).unlink(missing_ok=True)
 
     # Flatten group -> subtypes for sampling
     group_names = list(EXPERT_GROUPS.keys())

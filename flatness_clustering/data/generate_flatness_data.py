@@ -31,10 +31,12 @@ random_noise  — Low-frequency 2D correlated noise without clear pattern
 Output
 ------
 flatness_clustering/data/synthetic_profiles/<class_name>/coil_XXXX.npz
-    keys: profile (W, L) float32, coil_id, pattern, class_id, grade, customer, timestamp
+    keys: profile (W, L) float32, coil_id, pattern, class_id, grade, customer, timestamp,
+          source_version
 
 flatness_clustering/data/synthetic_profiles/metadata.csv
-    columns: coil_id, pattern, class_id, grade, customer, timestamp, filepath
+    columns: coil_id, pattern, class_id, grade, customer, timestamp, filepath,
+             source_version
 
 Usage
 -----
@@ -563,6 +565,7 @@ def generate_flatness_dataset(
                 grade=np.array(grade),
                 customer=np.array(customer),
                 timestamp=np.array(timestamp),
+                source_version=np.array(SOURCE_VERSION),
             )
 
             records.append({

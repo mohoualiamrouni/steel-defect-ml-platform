@@ -82,11 +82,18 @@ def test_other_drawing_code_draws_the_pools_again(tmp_path, drawn, monkeypatch):
     assert drawn
 
 
+def test_the_record_names_the_tag_and_the_drawing_environment(tmp_path):
+    build_pools(_small(tmp_path))
+    record = json.loads((tmp_path / PARAMS_FILE).read_text())
+    assert record["source_version"] == "synthetic-cal-v1"
+    assert set(record["environment"]) == {"python", "platform", *pool_builder.DRAWING_MODULES}
+
+
 def test_other_library_versions_draw_the_pools_again(tmp_path, drawn, monkeypatch):
     # NumPy promises the same draws for a seed only on the same build.
     build_pools(_small(tmp_path))
     drawn.clear()
-    monkeypatch.setattr(pool_builder, "_library_versions", lambda: {"numpy": "other"})
+    monkeypatch.setattr(pool_builder, "_drawing_environment", lambda: {"numpy": "other"})
     build_pools(_small(tmp_path))
     assert drawn
 

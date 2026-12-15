@@ -8,8 +8,11 @@ and the demo predictions of P1's A/B step, did not write it.
 """
 import contextlib
 import io
+import re
+import subprocess
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -19,6 +22,7 @@ from datamining.pipeline.run_pipeline import morphology_columns
 from defect_clustering.data import generate_synthetic_data as p2_generator
 from defect_clustering.features.segmentation_features import BASE_FEATURE_NAMES
 from flatness_clustering.data import generate_flatness_data as flatness_generator
+from flatness_clustering.data.flatness_dataset import FlatnessDataset
 from steeldefect_active_learning.data import generate_sample_data as p1_generator
 from steeldefect_platform.obt_schema import SOURCE_SYNTHETIC
 
@@ -40,6 +44,23 @@ def test_every_generator_writes_the_platform_value():
                   p3_generator.SOURCE_VERSION, flatness_generator.SOURCE_VERSION,
                   steeldefect_ssl.SOURCE_SYNTHETIC):
         assert value == SOURCE_SYNTHETIC
+
+
+def test_no_tracked_script_writes_another_synthetic_tag():
+    # The Databricks seeders of the OBT (nb_common.py, seed_notebook.py, the demo
+    # notebooks) write the tag as a literal of their own.
+    try:
+        files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "*.py"], capture_output=True,
+                               text=True, check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    found = {}
+    for name in files:
+        for tag in re.findall(r"synthetic-cal-v\d+", (ROOT / name).read_text(encoding="utf-8")):
+            found.setdefault(tag, set()).add(name)
+    assert set(found) == {SOURCE_SYNTHETIC}, found
+    assert {"nb_common.py", "seed_notebook.py",
+            "steeldefect_platform/notebooks/00_demo_selfcontained.py"} <= found[SOURCE_SYNTHETIC]
 
 
 @pytest.mark.parametrize("long_tail", [False, True])
@@ -94,6 +115,26 @@ def test_augmented_images_of_untagged_sources_are_not_tagged(p1_images, tmp_path
     assert len(augmented) > 0 and augmented["source_version"].isna().all()
 
 
+def test_each_augmented_image_is_tagged_from_its_own_sources(p1_images, tmp_path):
+    # Scratches tagged as plant images, pits with no tag, the other classes synthetic.
+    # A blend is generated data: it is synthetic when all its sources are, untagged
+    # otherwise, and never a plant image.
+    meta = pd.read_csv(p1_images / "metadata.csv")
+    meta.loc[meta["class_name"] == "scratch", "source_version"] = "steeldefect-prod-test"
+    meta.loc[meta["class_name"] == "pit", "source_version"] = np.nan
+    source = tmp_path / "mixed"
+    source.mkdir()
+    meta.to_csv(source / "metadata.csv", index=False)
+    frame = _quiet(p1_generator.generate_augmented_dataset, str(source),
+                   str(tmp_path / "out"), n_augmented_per_class=2, seed=0)
+    augmented = frame[frame["aug_type"] != "original"]
+    other = augmented[~augmented["class_name"].isin(["scratch", "pit"])]
+    assert len(other) > 0 and _tagged(other)
+    assert augmented.loc[augmented["class_name"].isin(["scratch", "pit"]),
+                         "source_version"].isna().all()
+    assert not (augmented["source_version"] == "steeldefect-prod-test").any()
+
+
 def test_the_p2_metadata_is_tagged(tmp_path):
     info = p2_generator.generate_synthetic_defect_data(
         output_dir=str(tmp_path), n_total=60, n_groups=2, cnn_dim=8, mask_size=32,
@@ -122,3 +163,19 @@ def test_the_flatness_metadata_is_tagged(tmp_path):
     frame = _quiet(flatness_generator.generate_flatness_dataset, output_dir=str(tmp_path),
                    n_per_class=1, width=40, length=300, seed=0)
     assert _tagged(frame) and _tagged(pd.read_csv(tmp_path / "metadata.csv"))
+
+
+def test_the_flatness_profiles_keep_the_tag_without_their_metadata(tmp_path):
+    # metadata.csv holds absolute paths, so a copied folder may come without it: the
+    # metadata rebuilt from the profile files keeps the tag, and claims none for a
+    # profile written before the tag was.
+    _quiet(flatness_generator.generate_flatness_dataset, output_dir=str(tmp_path),
+           n_per_class=1, width=40, length=300, seed=0)
+    (tmp_path / "metadata.csv").unlink()
+    assert _tagged(FlatnessDataset(str(tmp_path)).metadata)
+    old = sorted(tmp_path.rglob("*.npz"))[0]
+    with np.load(old) as data:
+        arrays = {key: data[key] for key in data.files if key != "source_version"}
+    np.savez_compressed(old, **arrays)
+    rebuilt = FlatnessDataset(str(tmp_path)).metadata.set_index("filepath")["source_version"]
+    assert rebuilt.isna().sum() == 1 and pd.isna(rebuilt[str(old.resolve())])

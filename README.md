@@ -33,14 +33,18 @@ profiles. Every table of generated data carries `source_version = "synthetic-cal
 the OBT rows, the P4 pools, the metadata of the P1 images and of the P2 set, the three
 tables of P3, the flatness metadata and the demo predictions of P1's A/B step
 (`steeldefect_active_learning/data/demo_ab_predictions.csv`); a test checks that every
-generator writes the same value. Augmented P1 images carry the tag of the images they
-are made from, none if those have none. Runs on this data validate the *architecture and
-methods*, not production numbers; a production feed would carry `steeldefect-prod-*`.
+generator and every script that writes OBT rows uses the same value. An augmented P1
+image carries the tag when every image it is made from does, and none otherwise: it never
+takes a plant tag from its sources, since a blend of plant images was never in a plant.
+Runs on this data validate the *architecture and methods*, not production numbers; a
+production feed would carry `steeldefect-prod-*`.
 
 The synthetic data that P2, P3 and P4 generate on a first run is reused by the next
-runs only if it was generated with the same parameters, the same generating code and the
-same versions of the libraries that draw it: NumPy promises the same draws for a seed
-only on the same build. Otherwise it is generated again.
+runs only if it was generated with the same parameters, the same generating code, the
+same Python and platform, and the same versions of the libraries that draw it, as
+imported by the process that drew it. Otherwise it is generated again. NumPy promises the same
+draws for a seed only on the same build, and two builds of one version on one platform
+are not told apart.
 
 ## Results on public real data (NEU-DET)
 

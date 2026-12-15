@@ -166,7 +166,8 @@ def run_training(
     print(f"[train] Metadata CSV        : {config.metadata_csv}")
 
     # The synthetic set is generated where the run reads it, with the configured
-    # parameters, unless it is there already; other missing data is an error.
+    # parameters, unless a set generated with the same parameters, code and library
+    # versions is there already; other missing data is an error.
     if ensure_synthetic_data(config):
         print(f"[train] Synthetic data generated in {config.synthetic_dir}")
 

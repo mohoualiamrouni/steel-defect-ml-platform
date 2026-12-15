@@ -1238,9 +1238,10 @@ def generate_augmented_dataset(
 
     Returns:
         DataFrame with all original + augmented images including `aug_type` column.
-        An augmented image is made from the source images, so it carries their
-        ``source_version`` when they all carry the same one, and none otherwise: images
-        of another origin are not tagged as synthetic.
+        An augmented image is generated: it carries :data:`SOURCE_VERSION` when every
+        image it is made from carries it, and no tag otherwise. It never takes another
+        tag from its sources: a blend of plant images was never in a plant, and must not
+        be counted as plant data.
     """
     rng    = np.random.default_rng(seed)
     source = Path(source_dir)
@@ -1252,9 +1253,12 @@ def generate_augmented_dataset(
 
     df          = pd.read_csv(meta_path)
     aug_records = []
-    tags = (df["source_version"].dropna().unique() if "source_version" in df.columns
-            else [])
-    source_tag = tags[0] if len(tags) == 1 and df["source_version"].notna().all() else None
+    tag_of = (dict(zip(df["path"], df["source_version"])) if "source_version" in df.columns
+              else {})
+
+    def derived_tag(*sources):
+        return (SOURCE_VERSION if all(tag_of.get(p) == SOURCE_VERSION for p in sources)
+                else None)
 
     for class_name in CLASS_NAMES:
         class_df = df[df["class_name"] == class_name]
@@ -1273,6 +1277,7 @@ def generate_augmented_dataset(
         n_copypaste = n_augmented_per_class - n_mixup
 
         # --- MixUp ---
+        class_paths = class_df["path"].values
         for i in range(n_mixup):
             idx1, idx2 = rng.choice(len(images), 2, replace=False)
             mixed, _ = apply_mixup(images[idx1], images[idx2],
@@ -1287,7 +1292,7 @@ def generate_augmented_dataset(
                 "has_defect": class_name != "clean",
                 "split":      "train",
                 "aug_type":   "mixup",
-                "source_version": source_tag,
+                "source_version": derived_tag(class_paths[idx1], class_paths[idx2]),
             })
 
         # --- Copy-Paste ---
@@ -1316,7 +1321,7 @@ def generate_augmented_dataset(
                 "has_defect": class_name != "clean",
                 "split":      "train",
                 "aug_type":   "copy_paste",
-                "source_version": source_tag,
+                "source_version": derived_tag(clean_path, defect_path),
             })
 
     df = df.copy()

@@ -76,6 +76,10 @@ class FlatnessDataset:
                     "customer": str(data.get("customer", "unknown")),
                     "timestamp": str(data.get("timestamp", "")),
                     "filepath": str(p.resolve()),
+                    # None for a profile written before the tag was: no origin is
+                    # claimed for it.
+                    "source_version": (str(data["source_version"])
+                                       if "source_version" in data else None),
                 })
             self._meta = pd.DataFrame(records)
 

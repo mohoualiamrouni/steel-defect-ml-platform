@@ -26,7 +26,7 @@ def test_the_synthetic_data_is_regenerated_when_its_parameters_change(tmp_path):
     assert json.loads((tmp_path / "generation_params.json").read_text())["n_coils"] == 4
 
 
-@pytest.mark.parametrize("change", ["code_fingerprint", "library_versions"])
+@pytest.mark.parametrize("change", ["code_fingerprint", "drawing_environment"])
 def test_the_synthetic_data_is_regenerated_by_other_code_or_versions(tmp_path, monkeypatch,
                                                                     change):
     # The coils were reused whenever the parameters matched, whoever drew them.
@@ -38,7 +38,46 @@ def test_the_synthetic_data_is_regenerated_by_other_code_or_versions(tmp_path, m
         assert ensure_synthetic_data(config) is True
         assert ensure_synthetic_data(config) is False
     record = json.loads((tmp_path / "generation_params.json").read_text())
-    assert record[{"code_fingerprint": "code", "library_versions": "versions"}[change]] == "other"
+    assert record[{"code_fingerprint": "code", "drawing_environment": "environment"}[change]] \
+        == "other"
+
+
+def test_an_unreadable_record_regenerates_instead_of_failing(tmp_path):
+    # It raised JSONDecodeError on every later run, until the file was deleted by hand.
+    config = DataminingConfig(synthetic_output_dir=str(tmp_path), n_coils=3,
+                              defects_per_coil_range=(2, 4))
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert ensure_synthetic_data(config) is True
+        (tmp_path / "generation_params.json").write_text('{"n_coils": ', encoding="utf-8")
+        assert ensure_synthetic_data(config) is True
+        assert ensure_synthetic_data(config) is False
+
+
+def test_numpy_integers_are_recorded_as_numbers(tmp_path):
+    # A sweep over np.arange passed np.int64, which json.dump refused halfway through
+    # the file, leaving it unreadable.
+    import numpy as np
+
+    config = DataminingConfig(synthetic_output_dir=str(tmp_path), n_coils=np.int64(3),
+                              defects_per_coil_range=(np.int64(2), np.int64(4)))
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert ensure_synthetic_data(config) is True
+        assert ensure_synthetic_data(config) is False
+    assert json.loads((tmp_path / "generation_params.json").read_text())["n_coils"] == 3
+
+
+def test_coils_written_outside_the_pipeline_lose_their_record(tmp_path):
+    from datamining.data.generate_synthetic_coils import generate_synthetic_coils
+
+    config = DataminingConfig(synthetic_output_dir=str(tmp_path), n_coils=3,
+                              defects_per_coil_range=(2, 4))
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert ensure_synthetic_data(config) is True
+        generate_synthetic_coils(output_dir=str(tmp_path), n_coils=5,
+                                 defects_per_coil_range=(2, 4))
+        assert not (tmp_path / "generation_params.json").exists()
+        assert ensure_synthetic_data(config) is True
+    assert pd.read_csv(tmp_path / "coils_metadata.csv")["coil_id"].nunique() == 3
 
 
 def test_a_failed_generation_is_not_reused(tmp_path, monkeypatch):
