@@ -62,16 +62,20 @@ more than 97% of the images. Neither hypothesis is confirmed on this dataset, an
 results are reported as measured:
 
 - **P2, feature fusion**: averaged over 20 k-means seeds, fusing morphology features
-  with the CNN embedding gives an NMI of 0.8821, against 0.8757 for the CNN embedding
-  alone: a gain of +0.0064, with a 95% bootstrap interval from -0.0143 to +0.0186
+  with the CNN embedding gives an NMI of 0.8805, against 0.8757 for the CNN embedding
+  alone: a gain of +0.0048, with a 95% bootstrap interval from -0.0167 to +0.0144
   (1,000 resamples of the images, both clusterings fitted again on each). H2 requires
-  the gain to reach 0.03 and the interval to lie above 0, so H2 is not met. The numbers
-  given before (0.8836 against 0.8765) came from a single seed, the second best of the
-  20 for the CNN embedding, and their interval kept the clustering fixed, which leaves
-  out most of the variation of the gain. Correcting the Hu moments, which repeated each
-  region's size, had moved the gain from +0.0078 to +0.0065, both on 12 threads. Before
-  a masking bug was fixed, each mask counted as a single region and the fusion reached
-  0.8776 (+0.0011, one seed).
+  the gain to reach 0.03 and the interval to lie above 0, so H2 is not met. Setting to
+  zero the Hu invariants that are zero up to floating-point round-off moved the gain
+  from +0.0064 (interval -0.0143 to +0.0186) to +0.0048: the signed logarithm turned
+  their residues into features of about 22 in absolute value, with a sign set by
+  round-off, and the largest seventh invariant over an image's components was such a
+  residue in 90% of the images. The numbers given before (0.8836 against 0.8765) came
+  from a single seed, the second best of the 20 for the CNN embedding, and their
+  interval kept the clustering fixed, which leaves out most of the variation of the
+  gain. Correcting the Hu moments, which repeated each region's size, had moved the
+  gain from +0.0078 to +0.0065, both on 12 threads. Before a masking bug was fixed, each
+  mask counted as a single region and the fusion reached 0.8776 (+0.0011, one seed).
 - **P1, active learning**: with 100 labels, random sampling reaches a mean macro-F1 of
   0.9396 against 0.9071 for TypiClust (5 seeds), so active learning saves no labels at
   that budget (savings ratio 1.0). Over the whole curve, TypiClust's mean is above
@@ -83,21 +87,26 @@ results are reported as measured:
   0.0062. Entropy and coreset sampling stay well below random up to 400 labels. The full
   curve, with standard deviations, is under `P1_curve` in the summary.
 
-These numbers come from one run of the script from the images, with NumPy, SciPy,
+These numbers come from runs of the script from the images, with NumPy, SciPy,
 scikit-learn and torch on one thread (the morphology features are still extracted by one
-process per core) and the package versions that `requirements-lock.txt` then held. The
+process per core) and the package versions of `requirements-lock.txt`: P1's from a run on
+14 December, P2's from a run on 15 December (`--only p2`), after the Hu round-off fix. The
 summary records, under `environment`, the versions of Python and of the nine packages the
 numbers depend on, with the thread pools, a SHA-256 fingerprint of the 1,800 files and
 the origin of the features. How far the numbers reproduce was measured on that machine:
 
-- A second run from the images gave the same summary, features, per-seed values and P2
-  table, byte for byte.
+- After the run of 14 December, a second run from the images gave the same summary,
+  features, per-seed values and P2 table, byte for byte. For P2's numbers of 15
+  December, a run that read the CNN embedding from the cache of 14 December and one that
+  computed it again from the images gave the same features, embedding and P2 table,
+  byte for byte.
 - Moving NumPy from 2.5.4 to 2.5.5, as the lock did on 14 December, changed none of the
   numbers: a run from the images gave the same features, per-seed values and P2 table,
   byte for byte.
 - The number of threads counts. On the machine's 12 threads, one of the 20 k-means runs
   on the CNN embedding ends in another partition (an NMI of 0.8761, where one thread
-  gives 0.8782), and P2's gain is +0.0065, from -0.0141 to +0.0188. The embedding
+  gives 0.8782), and P2's gain, before the Hu round-off fix, was +0.0065, from -0.0141
+  to +0.0188. The embedding
   changes too: 45 of its 1,800 rows differ between one thread and twelve, by at most
   2.3e-7. The script therefore runs its numerical libraries on one thread.
 - The versions count more, for P1. With scikit-learn 1.8.0, NumPy 2.2.3 and SciPy 1.15.2
@@ -110,9 +119,9 @@ the origin of the features. How far the numbers reproduce was measured on that m
   random and coreset sampling, which fit none, kept all theirs. In these runs no
   comparison of the P1 paragraph changes direction, but its figures do: with the older
   versions, TypiClust's lead at 50 labels is 0.037, not 0.006. Five seeds do not average
-  these differences out. On 12 threads, P2 gave the same four decimals with the older
-  versions on the earlier feature caches as with the locked versions on features computed
-  again from the images.
+  these differences out. Before the Hu round-off fix, on 12 threads, P2 gave the same
+  four decimals with the older versions on the earlier feature caches as with the locked
+  versions on features computed again from the images.
 - Another operating system or processor was not tried. The record names the ones used:
   Windows, an x64 Python on an ARM64 processor.
 

@@ -16,13 +16,13 @@
     "n_seeds": 20,
     "n_bootstrap": 1000,
     "cnn_only_nmi": 0.8757,
-    "fusion_nmi": 0.8821,
-    "delta_nmi": 0.0064,
+    "fusion_nmi": 0.8805,
+    "delta_nmi": 0.0048,
     "delta_ci": [
-      -0.0143,
-      0.0186
+      -0.0167,
+      0.0144
     ],
-    "fusion_ari": 0.8645,
+    "fusion_ari": 0.8628,
     "H2_pass": false
   },
   "P1_H1": {

@@ -64,8 +64,9 @@ def one_thread():
 
     Several threads add their partial sums in another order than one does, and the rounding
     differs. On NEU-DET, one of the 20 k-means runs on the CNN embedding then ends in
-    another partition (an NMI of 0.8761 with 12 threads, 0.8782 with one), which moves the
-    fourth decimal of the P2 numbers: a gain of +0.0065 with 12 threads, +0.0064 with one.
+    another partition (an NMI of 0.8761 with 12 threads, 0.8782 with one), which moved the
+    fourth decimal of the P2 numbers (with the features before the Hu round-off fix of 15
+    December): a gain of +0.0065 with 12 threads, +0.0064 with one.
     With one thread the order of these sums is fixed: a second run gave the same bytes. It
     was the same 12-core machine: another number of cores was not tried. The worker
     processes of the morphology step (one per core, each image on its own) and OpenCV's
@@ -283,11 +284,13 @@ def run(args):
     images = {"count": len(paths), "sha256": images_fingerprint(args.neu_root, paths)}
     X_cnn, cnn_origin = cached(os.path.join(DC_OUT, "neu_cnn.npy"), lambda: cnn_embeddings(paths),
                                images, args.recompute_features, lambda: {"weights": cnn_weights()})
-    # v3: Hu moments from the normalised central moments, as Hu defines them. v2 took
+    # v4: Hu invariants that are zero up to round-off are exactly zero; v3 kept their
+    # residues, which the signed logarithm turned into features of about +-22. v3 took
+    # the Hu moments from the normalised central moments, as Hu defines them; v2 took
     # them from the raw central moments, which grow with the region's size, and
     # neu_morph.npy came from an extractor that read the 0/255 mask as a single region:
-    # neither may be reused.
-    X_morph, morph_origin = cached(os.path.join(DC_OUT, "neu_morph_v3.npy"),
+    # none of them may be reused.
+    X_morph, morph_origin = cached(os.path.join(DC_OUT, "neu_morph_v4.npy"),
                                    lambda: morphology(paths), images, args.recompute_features)
     K = len(classes)
 
