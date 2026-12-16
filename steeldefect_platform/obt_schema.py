@@ -268,11 +268,13 @@ COMPANION_DDL: Dict[str, str] = {
         " class_mixture STRING, scrap_band_start_m DOUBLE, scrap_band_end_m DOUBLE,"
         " source_version STRING, run_id STRING, created_ts TIMESTAMP) USING DELTA"
     ),
-    # One row per image placed on a simulated coil: the defect area of its annotated boxes,
-    # the draws of the severity rule, and the true severity (raised in a scrap band).
+    # One row per image placed on a simulated coil: its near-duplicate group (named after
+    # its first image), the defect area of its annotated boxes, the draws of the severity
+    # rule, and the true severity (raised in a scrap band).
     "steeldefect.sim_images": (
         "CREATE TABLE IF NOT EXISTS steeldefect.sim_images ("
-        " image_id STRING, coil_id STRING, n_boxes INT, n_boxes_other_class INT,"
+        " image_id STRING, coil_id STRING, near_duplicate_group STRING,"
+        " n_boxes INT, n_boxes_other_class INT,"
         " defect_area DOUBLE, severity_noise DOUBLE, severity_outlier DOUBLE,"
         " severity_rule DOUBLE, in_scrap_band BOOLEAN, severity_true DOUBLE,"
         " source_version STRING, run_id STRING, created_ts TIMESTAMP) USING DELTA"

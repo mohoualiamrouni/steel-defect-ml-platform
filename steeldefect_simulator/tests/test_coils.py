@@ -1,5 +1,5 @@
-"""The coil simulator's draws: the severity rule, the coils, the layouts for each alpha, the
-scrap bands and the flatness profiles."""
+"""The coil simulator's draws: the severity rule, the coils, the layouts for each alpha, by
+near-duplicate group, the scrap bands and the flatness profiles."""
 import numpy as np
 import pytest
 
@@ -42,7 +42,7 @@ def test_the_severity_draws_have_the_declared_law():
 @pytest.mark.parametrize("alpha", sim.ALPHAS)
 def test_a_layout_places_every_image_once_on_coils_of_twenty(alpha):
     ids, names, severity = _subset(30)
-    out = sim.layout(ids, names, "pool", alpha, severity)
+    out = sim.layout(ids, names, ids, "pool", alpha, severity)
     assert len(out["coils"]) == 9 and all(c["n_images"] == 20 for c in out["coils"])
     assert sorted(i for c in out["coils"] for i in c["image_ids"]) == sorted(ids)
     by_coil = {c["coil_id"]: c for c in out["coils"]}
@@ -53,17 +53,17 @@ def test_a_layout_places_every_image_once_on_coils_of_twenty(alpha):
         assert sim.COIL_LENGTH_M[0] <= coil["length_m"] <= sim.COIL_LENGTH_M[1]
         assert sim.COIL_WIDTH_M[0] <= coil["width_m"] <= sim.COIL_WIDTH_M[1]
     assert all(abs(sum(c["class_mixture"]) - 1) < 1e-5 for c in out["coils"])
-    again = sim.layout(ids, names, "pool", alpha, severity)
+    again = sim.layout(ids, names, ids, "pool", alpha, severity)
     assert again == out
-    assert sim.layout(ids, names, "pool", alpha, severity, seed=1) != out
-    assert sim.layout(ids, names, "pool", alpha, severity, disposition=1) != out
+    assert sim.layout(ids, names, ids, "pool", alpha, severity, seed=1) != out
+    assert sim.layout(ids, names, ids, "pool", alpha, severity, disposition=1) != out
 
 
 def test_a_small_alpha_concentrates_the_coils_and_coils_do_not_depend_on_it():
     ids, names, severity = _subset(60)
     class_of = dict(zip(ids, names))
     share = {}
-    layouts = {a: sim.layout(ids, names, "test", a, severity) for a in sim.ALPHAS}
+    layouts = {a: sim.layout(ids, names, ids, "test", a, severity) for a in sim.ALPHAS}
     for a, out in layouts.items():
         share[a] = sim.concentration(out["coils"], class_of)["top_class_share"]
     assert share[0.1] > share[1.0] > share[10.0]
@@ -76,19 +76,53 @@ def test_a_small_alpha_concentrates_the_coils_and_coils_do_not_depend_on_it():
 
 def test_the_ab_slice_has_one_image_per_coil_whatever_alpha():
     ids, names, severity = _subset(10)
-    out = sim.layout(ids, names, "ab_slice", None, severity)
+    out = sim.layout(ids, names, ids, "ab_slice", None, severity)
     assert len(out["coils"]) == 60 and all(c["n_images"] == 1 for c in out["coils"])
     assert all(c["alpha"] is None and c["class_mixture"] is None for c in out["coils"])
     assert sorted(p["image_id"] for p in out["images"]) == sorted(ids)
     with pytest.raises(ValueError, match="alpha"):
-        sim.layout(ids, names, "pool", None, severity)
-    with pytest.raises(ValueError, match="multiple"):
-        sim.layout(ids[:-1], names[:-1], "pool", 1.0, severity[:-1])
+        sim.layout(ids, names, ids, "pool", None, severity)
+    with pytest.raises(ValueError, match="one group"):
+        sim.layout(ids, names, ids[:-1], "pool", 1.0, severity)
+
+
+def test_a_group_sits_on_one_coil_close_together():
+    ids, names, severity = _subset(60, seed=4)
+    # groups of 1 to 7 images of one class, as overlapping crops of one region
+    groups, k = [], 0
+    for c in CLASSES:
+        sizes = [7, 5, 3, 2, 1] * 6
+        idx = [i for i, name in enumerate(names) if name == c]
+        start = 0
+        for s in sizes:
+            groups += [f"g{k}"] * min(s, len(idx) - start)
+            start += s
+            k += 1
+            if start >= len(idx):
+                break
+    assert len(groups) == len(ids)
+    for subset, alpha in (("pool", 0.1), ("test", 10.0), ("ab_slice", None)):
+        out = sim.layout(ids, names, groups, subset, alpha, severity)
+        where = {p["image_id"]: p for p in out["images"]}
+        by_group = {}
+        for i, g in zip(ids, groups):
+            by_group.setdefault(g, []).append(where[i])
+        for members in by_group.values():
+            assert len({m["coil_id"] for m in members}) == 1
+            xs, ys = [m["pos_x_m"] for m in members], [m["pos_y_m"] for m in members]
+            assert max(xs) - min(xs) <= 2 * sim.GROUP_SPREAD_M + 1e-9
+            assert max(ys) - min(ys) <= 2 * sim.GROUP_SPREAD_M + 1e-9
+        sizes = [c["n_images"] for c in out["coils"]]
+        if subset == "ab_slice":
+            assert len(out["coils"]) == len(by_group)
+        else:
+            assert all(s >= sim.IMAGES_PER_COIL for s in sizes[:-1])
+            assert sum(sizes) == len(ids)
 
 
 def test_a_scrap_band_raises_the_severities_it_covers_and_no_other():
     ids, names, severity = _subset(60, seed=3)
-    out = sim.layout(ids, names, "test", 1.0, severity)
+    out = sim.layout(ids, names, ids, "test", 1.0, severity)
     rule = dict(zip(ids, severity))
     by_coil = {c["coil_id"]: c for c in out["coils"]}
     banded = [c for c in out["coils"] if c["has_scrap_band"]]

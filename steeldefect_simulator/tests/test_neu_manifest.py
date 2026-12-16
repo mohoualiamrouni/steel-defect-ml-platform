@@ -1,7 +1,6 @@
 """The committed NEU-DET manifest: it reads back as recorded, keeps the rules of
-SIMULATOR.md, holds the code's parameters, departs from the perception's split only by the
-recorded swaps, and each of its layouts writes the contract rows it records (on any machine:
-the layouts are stored, not drawn again).
+SIMULATOR.md (Amendment 1), holds the code's parameters, and each of its layouts writes the
+contract rows it records (on any machine: the layouts are stored, not drawn again).
 
 The last test builds the manifest again from NEU-DET and its annotations, and compares the
 bytes; it runs where the images, the annotation files and the pixel search's cache are."""
@@ -9,10 +8,8 @@ import json
 import os
 from pathlib import Path
 
-import numpy as np
 import pytest
 
-from steeldefect_perception import protocol
 from steeldefect_platform import contract
 from steeldefect_platform.storage import SQLiteStore
 from steeldefect_simulator import annotations, coils as sim, manifest, split
@@ -28,38 +25,27 @@ def neu():
 
 
 def test_it_reads_back_as_recorded_and_keeps_its_rules(neu):
-    assert len(neu["images"]) == 1800
-    assert manifest.check(neu, split.PER_SUBSET) == []
+    images = neu["images"]
+    assert len(images) == 1800
+    assert manifest.check(neu) == []
     assert neu["record"]["source_version"] == sim.SOURCE_VERSION
     near = neu["record"]["near_duplicates"]
-    assert near["null_largest_peak"] < near["threshold"]
-    assert near["lowest_peak_kept"] >= near["threshold"]
-    assert near["pairs"] == len(neu["pairs"])
-    assert (neu["pairs"]["peak_correlation"] >= near["threshold"]).all()
+    assert near["tau"] == min(near["tau_null"], near["tau_power"])
+    assert near["null"]["largest_peak"] < near["tau_null"]
+    assert near["lowest_peak_kept"] >= near["tau"]
+    assert (neu["pairs"]["peak_correlation"] >= near["tau"]).all()
+    assert near["pairs"] == len(neu["pairs"][["image_id_a", "image_id_b"]].drop_duplicates())
+    assert set(neu["pairs"]["symmetry"]) <= set(near["symmetries"])
+    counts = neu["record"]["split"]["counts"]
+    for (subset, cls), n in images.groupby(["subset", "class_name"]).size().items():
+        assert counts[subset][cls] == n
 
 
 def test_its_parameters_are_the_code_s(neu):
     assert neu["record"]["parameters"] == json.loads(json.dumps(sim.parameters()))
     assert neu["record"]["seed"] == sim.SEED
-
-
-def test_it_departs_from_the_perception_split_only_by_the_recorded_swaps(neu):
-    images = neu["images"]
-    # the order run_neu_p1p2.list_data reads: class folders, then file names, sorted
-    order = sorted(range(len(images)), key=lambda k: tuple(images["file"][k].split("/")))
-    classes = sorted(images["class_name"].unique())
-    labels = np.array([classes.index(images["class_name"][k]) for k in order])
-    before = split.perception_subsets(labels)
-    after = images["subset"].to_numpy()[order]
-    moved = {s["moved"] for s in neu["record"]["split"]["swaps"]}
-    replaced = {s["replaced_by"] for s in neu["record"]["split"]["swaps"]}
-    ids = images["image_id"].to_numpy()[order]
-    changed = set(ids[before != after].tolist())
-    assert changed == moved | replaced
-    grouped = set(images.loc[images["near_duplicate_of"] != "", "image_id"])
-    assert moved <= grouped and not (replaced & grouped)
-    assert {split.FROM_PERCEPTION[k]: v for k, v in protocol.PER_CLASS.items()} \
-        == split.PER_SUBSET
+    assert neu["record"]["split"]["seed"] == split.GROUP_SEED
+    assert neu["record"]["split"]["targets_per_class"] == split.PER_SUBSET
 
 
 def test_each_layout_writes_the_rows_it_records(neu, tmp_path):
@@ -82,9 +68,12 @@ def test_no_image_or_uri_tells_the_class(neu):
 def _rebuild_inputs():
     import run_neu_p1p2 as neu_script
 
+    from steeldefect_simulator import neardup
+
     cache = ROOT / "steeldefect_simulator" / "outputs"
-    ready = (Path(neu_script.NEU_ROOT).is_dir() and (cache / "neu_pair_search.npy").exists()
-             and (cache / "neu_pair_null.npy").exists())
+    names = [f"neu_pairs_{s}.npy" for s in neardup.SYMMETRIES]
+    names += ["neu_pairs_surrogate_null.npy", "neu_overlap_calibration.npy"]
+    ready = Path(neu_script.NEU_ROOT).is_dir() and all((cache / f).exists() for f in names)
     try:
         annotations.annotation_index(annotations.annotations_dir())
     except (FileNotFoundError, ValueError):

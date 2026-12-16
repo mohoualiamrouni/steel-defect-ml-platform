@@ -32,25 +32,27 @@ OUT = os.path.join(HERE, "steeldefect_simulator", "outputs")
 SUMMARY = os.path.join(HERE, "outputs_simulator_neu_summary.json")
 
 
-def _code_digest(module) -> str:
-    with open(module.__file__, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
-
-
 def _cached_search(name, compute, images, recompute):
-    """A search result cached with its record; refused when the search code has changed."""
-    digest = _code_digest(neardup)
+    """A search result cached with its record; refused when the search's code has changed
+    (``neardup.code_digest``: its code, not its docstrings)."""
+    digest = neardup.code_digest()
     X, origin = neu.cached(os.path.join(OUT, name), compute, images, recompute,
-                           lambda: {"search_code_sha256": digest})
-    if origin.get("search_code_sha256") != digest:
+                           lambda: {"search_code_digest": digest})
+    if origin.get("search_code_digest") != digest:
         raise ValueError(f"{name} was computed by another version of neardup.py: "
                          f"pass --recompute-features")
     return X, origin
 
 
+NULL_SEED = 2026
+
+
 def pair_search(paths, y, images, recompute=False):
-    """The peak correlation and its shift for every pair, and the null of every same-class
-    pair, as (n, n) arrays (the cache keeps one row per image)."""
+    """Every result of the pixel search, as arrays with one row per image (the caches keep
+    them so): for each symmetry, ``(n, n, 3)`` = peak, shift dy, shift dx of the pair
+    (i, j), j under the symmetry (NaN where not searched: the identity covers every pair,
+    the seven others the pairs of one class); the surrogate null ``(n, n)`` (NaN off the
+    same-class pairs i < j); and the calibration of true overlaps ``(n,)``."""
     grey = None
 
     def load():
@@ -60,28 +62,60 @@ def pair_search(paths, y, images, recompute=False):
         return grey
 
     n = len(paths)
+    same = neardup.same_class_pairs(y)
 
-    def all_pairs():
-        P, peak, shift = neardup.peak_correlations(load())
-        M = np.zeros((n, n), dtype=np.float32)
-        S = np.zeros((n, n, 2), dtype=np.int16)
-        M[P[:, 0], P[:, 1]] = M[P[:, 1], P[:, 0]] = peak
-        S[P[:, 0], P[:, 1]] = shift
-        S[P[:, 1], P[:, 0]] = -shift
-        return np.concatenate([M[:, :, None], S.astype(np.float32)], axis=2)
+    def searched(symmetry):
+        def compute():
+            pairs = None if symmetry == "identity" else same
+            P, peak, shift = neardup.peak_correlations(load(), pairs, symmetry=symmetry)
+            out = np.full((n, n, 3), np.nan, dtype=np.float32)
+            out[P[:, 0], P[:, 1], 0] = peak
+            out[P[:, 0], P[:, 1], 1:] = shift
+            return out
+        return compute
 
-    def null_pairs():
-        classes = np.asarray(y)
-        pairs = [(i, int(j)) for i in range(n) for j in np.flatnonzero(classes == classes[i])
-                 if j > i]
-        P, peak, _ = neardup.peak_correlations(load(), pairs, turn_second=True)
-        M = np.full((n, n), np.nan, dtype=np.float32)
-        M[P[:, 0], P[:, 1]] = peak
-        return M
+    def null():
+        out = np.full((n, n), np.nan, dtype=np.float32)
+        P, peaks = neardup.surrogate_null(load(), y, NULL_SEED)
+        out[P[:, 0], P[:, 1]] = peaks
+        return out
 
-    search, search_origin = _cached_search("neu_pair_search.npy", all_pairs, images, recompute)
-    null, null_origin = _cached_search("neu_pair_null.npy", null_pairs, images, recompute)
-    return search, null, {"pairs": search_origin, "null": null_origin}
+    results, origins = {}, {}
+    for symmetry in neardup.SYMMETRIES:
+        results[symmetry], origins[symmetry] = _cached_search(
+            f"neu_pairs_{symmetry}.npy", searched(symmetry), images, recompute)
+    surrogate, origins["surrogate_null"] = _cached_search(
+        "neu_pairs_surrogate_null.npy", null, images, recompute)
+    calibration, origins["overlap_calibration"] = _cached_search(
+        "neu_overlap_calibration.npy", lambda: neardup.overlap_calibration(paths), images,
+        recompute)
+    return results, surrogate, calibration, origins
+
+
+#: What the first, declared rule gave on NEU-DET (SIMULATOR.md, Amendment 1): its search
+#: (overlaps of 50 x 200 pixels and more, the 180-degree null) ran once, before the rule failed.
+DECLARED_RULE_OUTCOME = {
+    "null": "same-class pairs, the second image turned by 180 degrees",
+    "null_largest_peak": 0.9954, "threshold": 1.0, "pairs": 23,
+    "why_it_failed": "inclusion_1 to inclusion_10 are copies of one another turned by 180 "
+                     "degrees: the null held copies",
+}
+
+
+def near_duplicates(results, y, tau):
+    """The pairs at or above ``tau`` under any symmetry: ``(pairs (m, 2), peak, shift,
+    symmetry)``, one row per pair and symmetry it was found under."""
+    rows = []
+    for symmetry, arr in results.items():
+        peak = np.nan_to_num(arr[:, :, 0], nan=-1.0)
+        for i, j in np.argwhere(peak >= tau):
+            rows.append((int(i), int(j), float(arr[i, j, 0]), int(arr[i, j, 1]),
+                         int(arr[i, j, 2]), symmetry))
+    rows.sort(key=lambda r: (r[0], r[1], r[5]))
+    if not rows:
+        return np.zeros((0, 2), int), np.zeros(0), np.zeros((0, 2), int), []
+    return (np.array([(r[0], r[1]) for r in rows]), np.array([r[2] for r in rows]),
+            np.array([(r[3], r[4]) for r in rows]), [r[5] for r in rows])
 
 
 def build(neu_root=neu.NEU_ROOT, annotations_folder=None, recompute=False,
@@ -92,20 +126,20 @@ def build(neu_root=neu.NEU_ROOT, annotations_folder=None, recompute=False,
     classes, paths, y = neu.list_data(neu_root)
     print(f"NEU-DET: {len(paths)} images, {len(classes)} classes {classes}")
     images = {"count": len(paths), "sha256": neu.images_fingerprint(neu_root, paths)}
-    search, null, origins = pair_search(paths, y, images, recompute)
+    results, surrogate, calibration, origins = pair_search(paths, y, images, recompute)
     n = len(paths)
     iu = np.triu_indices(n, 1)
     same = (y[:, None] == y[None, :])[iu]
-    null_peaks = null[iu][same]
-    tau = neardup.threshold_from_null(null_peaks)
-    peak = search[:, :, 0][iu]
-    hit = peak >= tau
-    pairs = np.column_stack([iu[0][hit], iu[1][hit]])
-    print(f"null: largest of {len(null_peaks)} same-class peaks {null_peaks.max():.4f} -> "
-          f"threshold {tau:.2f}; pairs at or above it: {len(pairs)} "
-          f"({int((hit & ~same).sum())} across classes)")
+    null_peaks = surrogate[iu][same]
+    tau, tau_null, tau_power = neardup.threshold(null_peaks, calibration, y)
+    found, peaks, shifts, symmetries = near_duplicates(results, y, tau)
+    pairs = np.unique(found, axis=0) if len(found) else found
+    print(f"surrogate null: largest of {len(null_peaks)} peaks {null_peaks.max():.4f} -> "
+          f"tau_null {tau_null:.2f}; true overlaps -> tau_power {tau_power:.2f}; "
+          f"tau {tau:.2f}: {len(pairs)} pairs")
     if search_only:
-        return None, {"threshold": tau, "pairs": int(len(pairs))}, {}
+        return None, {"tau": tau, "tau_null": tau_null, "tau_power": tau_power,
+                      "pairs": int(len(pairs))}, {}
 
     files = [os.path.relpath(p, neu_root).replace(os.sep, "/") for p in paths]
     digests = []
@@ -117,19 +151,19 @@ def build(neu_root=neu.NEU_ROOT, annotations_folder=None, recompute=False,
     boxes = annotations.boxes_for(paths, class_names, folder)
     groups = neardup.groups(n, pairs)
     members = neardup.group_members(groups)
-    dup = np.bincount(groups, minlength=n)[groups] > 1
-    subset, swaps = split.frozen_split(y, dup)
-    problems = split.check_split(y, subset, groups, split.PER_SUBSET)
+    subset, report = split.group_split(y, groups)
+    problems = split.check_split(y, subset, groups)
     if problems:
         raise RuntimeError(f"the split breaks its rules: {problems}")
 
-    frames = manifest.build(files, digests, class_names, boxes, groups, subset.tolist())
-    shifts = search[:, :, 1:].astype(int)[pairs[:, 0], pairs[:, 1]]
-    frames["pairs"] = manifest.pairs_frame(files, digests, pairs, peak[hit], shifts)
-    rebuilt = manifest.build(files, digests, class_names, boxes, groups, subset.tolist())
+    frames = manifest.build(files, digests, class_names, boxes, groups.tolist(),
+                            subset.tolist())
+    frames["pairs"] = manifest.pairs_frame(files, digests, found, peaks, shifts, symmetries)
+    rebuilt = manifest.build(files, digests, class_names, boxes, groups.tolist(),
+                             subset.tolist())
     same_twice = all(manifest.csv_bytes(frames[k]) == manifest.csv_bytes(rebuilt[k])
                      for k in ("images", "coils", "layouts"))
-    problems = manifest.check(frames, split.PER_SUBSET)
+    problems = manifest.check(frames)
     if problems or not same_twice:
         raise RuntimeError(f"the manifest breaks its rules: {problems}; "
                            f"same bytes twice: {same_twice}")
@@ -142,39 +176,71 @@ def build(neu_root=neu.NEU_ROOT, annotations_folder=None, recompute=False,
         lay = frames["layouts"][frames["layouts"]["layout_alpha"] == alpha]
         by_coil = lay.groupby("coil_id")["image_id"].apply(list).to_dict()
         concentration[f"{alpha:g}"] = {
-            s: coils.concentration([{"n_images": len(by_coil[c]), "image_ids": by_coil[c]}
-                                    for c in cl.loc[cl["subset"] == s, "coil_id"]], class_of)
+            s: {**coils.concentration([{"n_images": len(by_coil[c]), "image_ids": by_coil[c]}
+                                       for c in cl.loc[cl["subset"] == s, "coil_id"]],
+                                      class_of),
+                "coils_in_subset": int((cl["subset"] == s).sum()),
+                "images_per_coil_min": int(cl.loc[cl["subset"] == s, "n_images"].min()),
+                "images_per_coil_max": int(cl.loc[cl["subset"] == s, "n_images"].max())}
             for s in (split.POOL, split.TEST)}
 
     sizes = np.bincount([len(m) for m in members]) if members else np.zeros(0, int)
-    swaps_named = [{"moved": ids[s["moved"]], "moved_file": files[s["moved"]],
-                    "from": s["from"], "replaced_by": ids[s["replaced_by"]],
-                    "replaced_by_file": files[s["replaced_by"]]} for s in swaps]
+    in_group = np.bincount(groups, minlength=n)[groups] > 1
+    units_per_class = {}
+    for i, c in enumerate(classes):
+        units_per_class[c] = int(len({g for g, k in zip(groups, y) if k == i}))
+    power = {}
+    for i, c in enumerate(classes):
+        v = calibration[y == i]
+        power[c] = {"lowest": round(float(v.min()), 4),
+                    "quantile_0.01": round(neardup.power_quantile(v), 4),
+                    "median": round(float(np.median(v)), 4),
+                    "share_at_or_above_tau": round(float((v >= tau).mean()), 4)}
+    images_frame = frames["images"]
+    counts = {s: {c: int(((images_frame["subset"] == s)
+                          & (images_frame["class_name"] == c)).sum()) for c in classes}
+              for s in split.SUBSETS}
     near = {
-        "rule": "peak Pearson correlation of the grey levels over the shifts that leave an "
-                f"overlap of at least {neardup.MIN_OVERLAP_AREA} pixels, each side at least "
-                f"{neardup.MIN_OVERLAP_SIDE}",
-        "pairs_searched": int(len(peak)), "null_pairs": int(len(null_peaks)),
-        "null_largest_peak": round(float(null_peaks.max()), 6),
-        "null_quantiles": {q: round(float(np.quantile(null_peaks, float(q))), 4)
-                           for q in ("0.5", "0.99", "0.999")},
-        "threshold": tau, "pairs": int(len(pairs)),
-        "pairs_across_classes": int((hit & ~same).sum()),
-        "pairs_identical_files": int(sum(digests[i] == digests[j] for i, j in pairs)),
-        "lowest_peak_kept": round(float(peak[hit].min()), 6) if len(pairs) else None,
-        "groups": len(members), "images_in_groups": int(dup.sum()),
+        "rule": "peak Pearson correlation of the grey levels over the shifts that leave at "
+                f"least {neardup.MIN_OVERLAP_SIDE} x {neardup.MIN_OVERLAP_SIDE} pixels, the "
+                "second image as it is or under a symmetry of the square",
+        "declared_rule_outcome": DECLARED_RULE_OUTCOME,
+        "symmetries": list(neardup.SYMMETRIES),
+        "pairs_searched": {s: int(np.isfinite(results[s][:, :, 0][iu]).sum())
+                           for s in results},
+        "null": {"kind": "phase-randomised surrogate of the second image, same-class pairs",
+                 "seed": NULL_SEED, "pairs": int(len(null_peaks)),
+                 "largest_peak": round(float(null_peaks.max()), 6),
+                 "quantiles": {q: round(float(np.quantile(null_peaks, float(q))), 4)
+                               for q in ("0.5", "0.99", "0.999")}},
+        "power": power, "tau_null": tau_null, "tau_power": tau_power, "tau": tau,
+        "pairs": int(len(pairs)),
+        "pairs_per_symmetry": {s: int(sum(x == s for x in symmetries))
+                               for s in neardup.SYMMETRIES},
+        "pairs_across_classes": int(sum(y[i] != y[j] for i, j in pairs)),
+        "pairs_of_identical_files": int(sum(digests[i] == digests[j] for i, j in pairs)),
+        "lowest_peak_kept": round(float(peaks.min()), 6) if len(peaks) else None,
+        "groups": len(members), "images_in_groups": int(in_group.sum()),
+        "largest_group": int(max((len(m) for m in members), default=1)),
         "group_sizes": {str(k): int(v) for k, v in enumerate(sizes) if k > 1 and v},
-        "images_in_groups_per_class": {c: int(dup[y == i].sum())
+        "images_in_groups_per_class": {c: int(in_group[y == i].sum())
                                        for i, c in enumerate(classes)},
+        "groups_and_lone_images_per_class": units_per_class,
     }
+    ab = images_frame[images_frame["subset"] == split.AB_SLICE]
     info = {
         "source_version": coils.SOURCE_VERSION,
         "flatness_source_version": coils.FLATNESS_SOURCE_VERSION,
         "declared_in": "steeldefect_simulator/SIMULATOR.md", "seed": coils.SEED,
         "parameters": coils.parameters(), "near_duplicates": near,
-        "split": {"from": "steeldefect_perception.protocol.neu_split, seed 2026",
-                  "per_class": split.PER_SUBSET, "swap_seed": split.SWAP_SEED,
-                  "swaps": swaps_named},
+        "split": {"rule": "near-duplicate groups, largest first (SIMULATOR.md, Amendment 1)",
+                  "seed": split.GROUP_SEED, "targets_per_class": split.PER_SUBSET,
+                  "counts": counts,
+                  "groups_that_fit_nowhere": report["groups_that_fit_nowhere"],
+                  "ab_slice_scored_images": int(ab["slice_image"].sum()),
+                  "ab_slice_scored_per_class": {c: int(((ab["class_name"] == c)
+                                                        & ab["slice_image"]).sum())
+                                                for c in classes}},
         "h5_test_overlap": h5_overlap(y, pairs),
         "annotations": {"boxes": int(sum(b.n_boxes for b in boxes)),
                         "boxes_other_class": int(sum(b.n_other_class for b in boxes)),
@@ -186,8 +252,7 @@ def build(neu_root=neu.NEU_ROOT, annotations_folder=None, recompute=False,
         "concentration": concentration, "contract": store_checks(frames),
         "images": images,
     }
-    extras = {"classes": classes, "same_manifest_twice": same_twice, "search": origins,
-              "swaps": len(swaps)}
+    extras = {"classes": classes, "same_manifest_twice": same_twice, "search": origins}
     return frames, info, extras
 
 
@@ -216,7 +281,8 @@ def main(argv=None):
     neu._write_json(SUMMARY, summary)
     near = info["near_duplicates"]
     print(f"near-duplicates: {near['pairs']} pairs, {near['groups']} groups, "
-          f"{near['images_in_groups']} images; {extras['swaps']} swaps")
+          f"{near['images_in_groups']} images in groups, the largest of "
+          f"{near['largest_group']}")
     print(f"manifest -> {manifest.MANIFEST_DIR}")
     return summary
 

@@ -3,16 +3,18 @@
 Four tracked files in :data:`MANIFEST_DIR` (file names, digests and numbers; no pixel):
 
 * ``neu_images.csv``, one row per image: its opaque ``image_id``, its file (class folder
-  and name, as NEU-DET ships it), the SHA-256 of its bytes, its class, its subset, the image
-  its near-duplicate group is named after (empty when it has none), its boxes and defect
+  and name, as NEU-DET ships it), the SHA-256 of its bytes, its class, its subset, whether
+  the A/B gate scores it (one image per group of the A/B slice), its near-duplicate group
+  (named after its first image; an image alone is its own group), its boxes and defect
   area, and the draws of the severity rule;
 * ``neu_coils.csv``, one row per coil of each layout (``layout_alpha``);
 * ``neu_layouts.csv``, one row per image of each layout: coil, position, scrap band, true
   severity;
-* ``neu_near_duplicates.csv``, the near-duplicate pairs the pixel search found.
+* ``neu_near_duplicates.csv``, the near-duplicate pairs the pixel search found, with the
+  symmetry under which each was found.
 
-``neu_manifest.json`` holds the parameters, the search's threshold and null, the swaps of
-the split and the files' digests. The layouts are stored, not drawn again: a later run reads
+``neu_manifest.json`` holds the parameters, the search's thresholds and null, the split's
+counts and the files' digests. The layouts are stored, not drawn again: a later run reads
 the same coils whatever its NumPy version, whose generators may change between versions.
 
 The ``image_id`` is ``neu-`` and the rank of the image's digest (ties, as the two identical
@@ -31,15 +33,15 @@ import numpy as np
 import pandas as pd
 
 from steeldefect_simulator import coils as sim
-from steeldefect_simulator.split import AB_SLICE, POOL, SUBSETS
+from steeldefect_simulator.split import AB_SLICE, SUBSETS
 
 MANIFEST_DIR = Path(__file__).resolve().parent / "manifest"
 IMAGES_CSV, COILS_CSV = "neu_images.csv", "neu_coils.csv"
 LAYOUTS_CSV, PAIRS_CSV = "neu_layouts.csv", "neu_near_duplicates.csv"
 MANIFEST_JSON = "neu_manifest.json"
 
-IMAGE_COLUMNS = ["image_id", "file", "sha256", "class_name", "subset", "near_duplicate_of",
-                 "n_boxes", "n_boxes_other_class", "defect_area", "severity_noise",
+IMAGE_COLUMNS = ["image_id", "file", "sha256", "class_name", "subset", "slice_image",
+                 "group", "n_boxes", "n_boxes_other_class", "defect_area", "severity_noise",
                  "severity_outlier", "severity_rule"]
 COIL_COLUMNS = ["layout_alpha", "coil_id", "subset", "length_m", "width_m", "grade",
                 "customer", "alpha", "class_mixture", "n_images", "has_scrap_band",
@@ -47,8 +49,10 @@ COIL_COLUMNS = ["layout_alpha", "coil_id", "subset", "length_m", "width_m", "gra
                 "flatness_pattern", "flatness_class_id", "flatness_profile_seed"]
 LAYOUT_COLUMNS = ["layout_alpha", "image_id", "coil_id", "pos_x_m", "pos_y_m",
                   "in_scrap_band", "severity_true"]
-PAIR_COLUMNS = ["image_id_a", "image_id_b", "file_a", "file_b", "peak_correlation",
-                "shift_y", "shift_x"]
+PAIR_COLUMNS = ["image_id_a", "image_id_b", "file_a", "file_b", "symmetry",
+                "peak_correlation", "shift_y", "shift_x"]
+#: The stream of the draw of each A/B group's scored image.
+_SLICE_STREAM = 4
 
 
 def opaque_ids(files: Sequence[str], digests: Sequence[str]) -> List[str]:
@@ -64,21 +68,22 @@ def build(files: Sequence[str], digests: Sequence[str], class_names: Sequence[st
           boxes: Sequence, groups: Sequence[int], subsets: Sequence[str],
           seed: int = sim.SEED, alphas: Sequence[float] = sim.ALPHAS) -> Dict[str, pd.DataFrame]:
     """The manifest's tables, from each image's file, digest, class, boxes
-    (:class:`~steeldefect_simulator.annotations.ImageBoxes`), near-duplicate group (the index
-    of the group's first image; its own index when it has none) and subset.
+    (:class:`~steeldefect_simulator.annotations.ImageBoxes`), near-duplicate group (any
+    label; an image alone has its own) and subset.
 
-    Images are ordered by ``image_id``; the severity draws follow that order.
+    Images are ordered by ``image_id``; the severity draws follow that order. A group is
+    named after its first image_id; in the A/B slice, the image the gate scores is drawn
+    among its group's at random.
     """
     n = len(files)
     if not all(len(x) == n for x in (digests, class_names, boxes, groups, subsets)):
         raise ValueError("one value per image is needed in every argument")
     ids = opaque_ids(files, digests)
     order = sorted(range(n), key=lambda k: ids[k])
-    groups = np.asarray(groups)
-    group_size = np.bincount(groups, minlength=n)
-    group_name: Dict[int, str] = {}
+    group_name: Dict[Any, str] = {}
     for k in order:                                   # a group is named after its first id
-        group_name.setdefault(int(groups[k]), ids[k])
+        group_name.setdefault(groups[k], ids[k])
+    named = [group_name[groups[k]] for k in order]
     draws = sim.severity_draws(n, seed)
     area = [round(boxes[k].area, 6) for k in order]
     names = [class_names[k] for k in order]
@@ -86,19 +91,22 @@ def build(files: Sequence[str], digests: Sequence[str], class_names: Sequence[st
     images = pd.DataFrame({
         "image_id": [ids[k] for k in order], "file": [files[k] for k in order],
         "sha256": [digests[k] for k in order], "class_name": names,
-        "subset": [subsets[k] for k in order],
-        "near_duplicate_of": [group_name[int(groups[k])] if group_size[groups[k]] > 1 else ""
-                              for k in order],
+        "subset": [subsets[k] for k in order], "slice_image": False, "group": named,
         "n_boxes": [boxes[k].n_boxes for k in order],
         "n_boxes_other_class": [boxes[k].n_other_class for k in order],
         "defect_area": area, "severity_noise": draws["noise"],
         "severity_outlier": draws["outlier"], "severity_rule": rule,
     })[IMAGE_COLUMNS]
+    rng = np.random.default_rng([seed, _SLICE_STREAM])
+    ab = images[images["subset"] == AB_SLICE]
+    for _, members in ab.groupby("group", sort=True):
+        images.loc[members.index[int(rng.integers(len(members)))], "slice_image"] = True
     coil_rows, layout_rows = [], []
     for alpha in alphas:
         for subset in SUBSETS:
             part = images[images["subset"] == subset]
-            placed = sim.layout(part["image_id"].tolist(), part["class_name"].tolist(), subset,
+            placed = sim.layout(part["image_id"].tolist(), part["class_name"].tolist(),
+                                part["group"].tolist(), subset,
                                 None if subset == AB_SLICE else alpha,
                                 part["severity_rule"].to_numpy(), seed=seed,
                                 classes=sorted(set(class_names)))
@@ -116,19 +124,20 @@ def build(files: Sequence[str], digests: Sequence[str], class_names: Sequence[st
 
 
 def pairs_frame(files: Sequence[str], digests: Sequence[str], pairs: np.ndarray,
-                peaks: np.ndarray, shifts: np.ndarray) -> pd.DataFrame:
-    """The near-duplicate pairs, by image_id, the first id the smaller."""
+                peaks: np.ndarray, shifts: np.ndarray, symmetries: Sequence[str]
+                ) -> pd.DataFrame:
+    """The near-duplicate pairs by image_id, as found: image j of pair (i, j), under its
+    symmetry, faces image i at its shift (``a[y + dy, x + dx]`` faces ``b[y, x]``)."""
     ids = opaque_ids(files, digests)
     rows = []
-    for (i, j), r, (dy, dx) in zip(pairs, peaks, shifts):
-        i, j, dy, dx = int(i), int(j), int(dy), int(dx)
-        if ids[j] < ids[i]:                     # b faces a at (dy, dx): a faces b at the opposite
-            i, j, dy, dx = j, i, -dy, -dx
-        rows.append({"image_id_a": ids[i], "image_id_b": ids[j], "file_a": files[i],
-                     "file_b": files[j], "peak_correlation": round(float(r), 6),
-                     "shift_y": dy, "shift_x": dx})
+    for (i, j), r, (dy, dx), s in zip(pairs, peaks, shifts, symmetries):
+        rows.append({"image_id_a": ids[int(i)], "image_id_b": ids[int(j)],
+                     "file_a": files[int(i)], "file_b": files[int(j)], "symmetry": s,
+                     "peak_correlation": round(float(r), 6), "shift_y": int(dy),
+                     "shift_x": int(dx)})
     frame = pd.DataFrame(rows, columns=PAIR_COLUMNS)
-    return frame.sort_values(["image_id_a", "image_id_b"], kind="mergesort").reset_index(drop=True)
+    return frame.sort_values(["image_id_a", "image_id_b", "symmetry"],
+                             kind="mergesort").reset_index(drop=True)
 
 
 def csv_bytes(frame: pd.DataFrame) -> bytes:
@@ -163,9 +172,8 @@ def read(folder=MANIFEST_DIR) -> Dict[str, Any]:
         if hashlib.sha256(data).hexdigest() != record["files"][name]:
             raise ValueError(f"{name} does not match the digest its manifest records")
         out[key] = pd.read_csv(folder / name, keep_default_na=False, na_values=[""],
-                               dtype={"near_duplicate_of": str, "class_mixture": str,
-                                      "file": str, "file_a": str, "file_b": str})
-    out["images"]["near_duplicate_of"] = out["images"]["near_duplicate_of"].fillna("")
+                               dtype={"group": str, "class_mixture": str, "file": str,
+                                      "file_a": str, "file_b": str, "symmetry": str})
     out["coils"]["class_mixture"] = out["coils"]["class_mixture"].fillna("")
     return out
 
@@ -173,10 +181,12 @@ def read(folder=MANIFEST_DIR) -> Dict[str, Any]:
 def check(frames: Dict[str, pd.DataFrame], per_class: Dict[str, int] = None) -> List[str]:
     """What is wrong with a manifest (an empty list when nothing is).
 
-    Checked: one row per image and unique ids; the counts per class and subset; the
-    near-duplicate groups all in the pool; each layout places every image once, on a coil of
-    its own subset, within the coil; each coil's image count; no coil in two subsets; the
-    severities in [0, 1], raised only in a scrap band; the pairs between known images.
+    Checked: one row per image and unique ids; when ``per_class`` is given, the counts per
+    class and subset; no near-duplicate group in two subsets; one scored image per group of
+    the A/B slice, and none elsewhere; each layout places every image once, on a coil of its
+    own subset, within the coil, each group on one coil and each A/B coil holding one group;
+    each coil's image count; no coil in two subsets; the severities in [0, 1], raised only in
+    a scrap band; the pairs between known images of one group.
     """
     images, coils_frame, layouts = frames["images"], frames["coils"], frames["layouts"]
     problems: List[str] = []
@@ -189,11 +199,17 @@ def check(frames: Dict[str, pd.DataFrame], per_class: Dict[str, int] = None) -> 
                 problems.append(f"{cls}: {n} images in {subset}, not {per_class[subset]}")
         if len(counts) != images["class_name"].nunique() * len(SUBSETS):
             problems.append("a class is missing from a subset")
-    grouped = images[images["near_duplicate_of"] != ""]
-    if (grouped["subset"] != POOL).any():
-        problems.append(f"{int((grouped['subset'] != POOL).sum())} image(s) with a "
-                        f"near-duplicate are outside the pool")
+    spans = images.groupby("group")["subset"].nunique()
+    if (spans > 1).any():
+        problems.append(f"{int((spans > 1).sum())} near-duplicate group(s) span two subsets")
+    scored = images[images["slice_image"].astype(bool)]
+    if (scored["subset"] != AB_SLICE).any():
+        problems.append("an image outside the A/B slice is marked as scored by the gate")
+    ab_groups = images.loc[images["subset"] == AB_SLICE, "group"]
+    if sorted(scored["group"]) != sorted(set(ab_groups)):
+        problems.append("the A/B slice does not score exactly one image per group")
     subset_of = dict(zip(images["image_id"], images["subset"]))
+    group_of = dict(zip(images["image_id"], images["group"]))
     for alpha, lay in layouts.groupby("layout_alpha"):
         if sorted(lay["image_id"]) != sorted(images["image_id"]):
             problems.append(f"layout {alpha:g} does not place every image exactly once")
@@ -210,6 +226,12 @@ def check(frames: Dict[str, pd.DataFrame], per_class: Dict[str, int] = None) -> 
         if (coil_subsets > 1).any():
             problems.append(f"layout {alpha:g}: {int((coil_subsets > 1).sum())} coil(s) hold "
                             f"images of two subsets")
+        with_group = lay.assign(group=lay["image_id"].map(group_of))
+        if (with_group.groupby("group")["coil_id"].nunique() > 1).any():
+            problems.append(f"layout {alpha:g}: a near-duplicate group lies on two coils")
+        ab_coils = with_group[with_group["image_id"].map(subset_of) == AB_SLICE]
+        if (ab_coils.groupby("coil_id")["group"].nunique() > 1).any():
+            problems.append(f"layout {alpha:g}: an A/B coil holds two groups")
         if (lay["image_id"].map(subset_of).to_numpy()
                 != cl.loc[lay["coil_id"], "subset"].to_numpy()).any():
             problems.append(f"layout {alpha:g}: an image sits on a coil of another subset")
@@ -236,9 +258,8 @@ def check(frames: Dict[str, pd.DataFrame], per_class: Dict[str, int] = None) -> 
         known = set(images["image_id"])
         if not (set(pairs["image_id_a"]) | set(pairs["image_id_b"])) <= known:
             problems.append("a near-duplicate pair names an unknown image")
-        group_of = dict(zip(images["image_id"], images["near_duplicate_of"]))
         split_pairs = [(a, b) for a, b in zip(pairs["image_id_a"], pairs["image_id_b"])
-                       if group_of.get(a) == "" or group_of.get(a) != group_of.get(b)]
+                       if group_of.get(a) != group_of.get(b)]
         if split_pairs:
             problems.append(f"{len(split_pairs)} near-duplicate pair(s) are not in one group")
     return problems
@@ -250,6 +271,8 @@ def store_rows(frames: Dict[str, pd.DataFrame], alpha: float, seed: int = sim.SE
     if alpha not in set(frames["layouts"]["layout_alpha"]):
         raise ValueError(f"the manifest has no layout for alpha {alpha}")
     images = frames["images"].to_dict("records")
+    if any(not isinstance(im["group"], str) for im in images):
+        raise ValueError("every image needs the name of its group")
     cl = frames["coils"][frames["coils"]["layout_alpha"] == alpha]
     placed_coils = []
     for c in cl.to_dict("records"):

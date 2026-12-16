@@ -13,24 +13,26 @@ the rule of ``datamining/data/generate_synthetic_coils.py``, with ``area`` the u
 image's annotated boxes over its area, ``noise ~ N(0, 0.04)`` and ``outlier ~ U(0.10, 0.25)``
 with probability 0.05, else 0. The bases per NEU class are :data:`BASE_SEVERITY`.
 
-**Layout** of one subset (:func:`layout`). The pool and the test are cut into coils of
-:data:`IMAGES_PER_COIL` images, the A/B slice into coils of one image (the A/B gate counts
-coils as its independent units). Each coil draws its length and width (uniform in
-:data:`COIL_LENGTH_M` and :data:`COIL_WIDTH_M`, the ranges of datamining's generator), a
-steel grade and a customer (the flatness generator's lists), a flatness pattern (uniform
-over its 14 classes) with the seed of its profile, whether it has a scrap band
-(:data:`SCRAP_BAND_P`) and the band's length. These draws do not depend on alpha: the coils
-of the three layouts are the same coils, holding other images. Then, for the pool and the
-test, each coil draws a class mixture ``p ~ Dirichlet(alpha, ..., alpha)`` over the six
-classes and takes its images one at a time: a class drawn with probabilities ``p`` among the
-classes the subset still has images of, then one of that class's images, without
-replacement. A large alpha gives coils close to the subset's mix; a small one, coils of one
-or two classes; the last coils take what is left, and the realised concentration is
-reported. The A/B slice puts its images in a random order, one per coil, whatever alpha.
-Positions follow each class's pattern on its coil (datamining's placement functions:
-inclusion and pitted_surface clustered, as its inclusion and pit; the others uniform). A
-coil with a scrap band centres it on one of its images, drawn at random; every image in
-the band has a true severity of ``max(rule, U(0.65, 0.85))``.
+**Layout** of one subset (:func:`layout`), by near-duplicate group (``SIMULATOR.md``,
+Amendment 1): the images of one group are crops of one region of a strip, so they sit on one
+coil, within :data:`GROUP_SPREAD_M` of the group's position in each direction. Each coil
+draws its length and width (uniform in :data:`COIL_LENGTH_M` and :data:`COIL_WIDTH_M`, the
+ranges of datamining's generator), a steel grade and a customer (the flatness generator's
+lists), a flatness pattern (uniform over its 14 classes) with the seed of its profile,
+whether it has a scrap band (:data:`SCRAP_BAND_P`) and the band's length. These draws do not
+depend on alpha: the coils of the three layouts are the same coils, holding other images.
+In the pool and the test, each coil then draws a class mixture ``p ~ Dirichlet(alpha, ...,
+alpha)`` over the six classes and takes groups one at a time (a class drawn with
+probabilities ``p`` among the classes that still have groups, a group counted under its
+most frequent class, then one of that class's groups) until it holds at least
+:data:`IMAGES_PER_COIL` images; the subset's last coil takes the groups left. A large alpha
+gives coils close to the subset's mix; a small one, coils of one or two classes; the
+realised concentration is reported. The A/B slice has one coil per group, in a random
+order, whatever alpha. Group positions follow each class's pattern on its coil
+(datamining's placement functions: inclusion and pitted_surface clustered, as its inclusion
+and pit; the others uniform). A coil with a scrap band centres it on one of its images,
+drawn at random; every image in the band has a true severity of ``max(rule, U(0.65,
+0.85))``.
 
 The streams of random numbers are separate (:func:`_rng`): the severity, the coils and each
 subset's layout have their own, so that a layout never shifts another's draws.
@@ -56,6 +58,8 @@ COIL_WIDTH_M = (1.0, 2.0)
 SCRAP_BAND_P = 0.15
 SCRAP_BAND_LENGTH_M = (8.0, 25.0)
 SCRAP_BAND_SEVERITY = (0.65, 0.85)
+#: Half the side of the square around its group's position in which an image lies (m).
+GROUP_SPREAD_M = 0.1
 SEVERITY_NOISE_SD = 0.04
 OUTLIER_P = 0.05
 OUTLIER_SHIFT = (0.10, 0.25)
@@ -83,7 +87,8 @@ def parameters() -> Dict[str, Any]:
             "scrap_band_severity": list(SCRAP_BAND_SEVERITY),
             "severity_noise_sd": SEVERITY_NOISE_SD, "outlier_p": OUTLIER_P,
             "outlier_shift": list(OUTLIER_SHIFT), "base_severity": dict(BASE_SEVERITY),
-            "placement": dict(PLACEMENT), "flatness_points": list(FLATNESS_POINTS)}
+            "placement": dict(PLACEMENT), "flatness_points": list(FLATNESS_POINTS),
+            "group_spread_m": GROUP_SPREAD_M}
 
 
 def _rng(seed: int, stream: int, *keys: int) -> np.random.Generator:
@@ -145,80 +150,95 @@ def _positions(rng, pattern: str, n: int, length: float, width: float):
     return (np.round(np.clip(xs, 0.0, length), 3), np.round(np.clip(ys, 0.0, width), 3))
 
 
-def layout(image_ids: Sequence[str], class_names: Sequence[str], subset: str,
-           alpha: Optional[float], severity: Sequence[float], seed: int = SEED,
-           disposition: int = 0, classes: Sequence[str] = None) -> Dict[str, Any]:
-    """Place the images of one subset on its coils.
+def _units(groups: Sequence, names: np.ndarray, classes: Sequence[str]) -> List[Dict]:
+    """The subset's groups: their images (by position in the subset) and the class each is
+    counted under, its most frequent (ties: the first of ``classes``)."""
+    groups = np.asarray(groups)
+    out = []
+    for g in sorted(set(groups.tolist())):
+        idx = [int(i) for i in np.flatnonzero(groups == g)]
+        counts = [int((names[idx] == c).sum()) for c in classes]
+        out.append({"images": idx, "cls": classes[int(np.argmax(counts))]})
+    return out
 
-    ``image_ids`` and ``class_names`` are the subset's images; ``severity`` their rule's
-    severities, which a scrap band raises. ``classes`` fixes the order of the mixture's
-    components (default: the sorted class names). Returns ``{"coils": [...], "images":
-    [...]}``: per coil, the draws of :func:`coil_draws` with ``alpha`` (None for coils of
-    one image), the mixture drawn (None likewise), its images and its scrap band; per
-    image, its coil, position, whether a band covers it, and its true severity.
+
+def layout(image_ids: Sequence[str], class_names: Sequence[str], groups: Sequence,
+           subset: str, alpha: Optional[float], severity: Sequence[float], seed: int = SEED,
+           disposition: int = 0, classes: Sequence[str] = None) -> Dict[str, Any]:
+    """Place the images of one subset on its coils, by near-duplicate group.
+
+    ``image_ids``, ``class_names`` and ``groups`` (any label; one per image) describe the
+    subset's images; ``severity`` their rule's severities, which a scrap band raises.
+    ``classes`` fixes the order of the mixture's components (default: the sorted class
+    names). Returns ``{"coils": [...], "images": [...]}``: per coil, the draws of
+    :func:`coil_draws` with ``alpha`` (None on the A/B slice), the mixture drawn (None
+    likewise), its images and its scrap band; per image, its coil, position, whether a band
+    covers it, and its true severity.
     """
     image_ids = list(image_ids)
     names = np.asarray(class_names)
     classes = list(classes) if classes is not None else sorted(set(names.tolist()))
     n = len(image_ids)
-    if subset == "ab_slice":
-        per_coil, n_coils = 1, n
-    else:
-        if n % IMAGES_PER_COIL:
-            raise ValueError(f"{subset} has {n} images, not a multiple of {IMAGES_PER_COIL}")
-        if alpha is None or alpha <= 0:
-            raise ValueError(f"{subset} needs a concentration alpha > 0, not {alpha}")
-        per_coil, n_coils = IMAGES_PER_COIL, n // IMAGES_PER_COIL
-    coils = coil_draws(subset, n_coils, seed, disposition)
-    keys = (SUBSET_CODES[subset], disposition) + (() if per_coil == 1 else (_alpha_key(alpha),))
+    if len(groups) != n or len(severity) != n:
+        raise ValueError("one group and one severity per image are needed")
+    one_per_coil = subset == "ab_slice"
+    if not one_per_coil and (alpha is None or alpha <= 0):
+        raise ValueError(f"{subset} needs a concentration alpha > 0, not {alpha}")
+    units = _units(groups, names, classes)
+    keys = (SUBSET_CODES[subset], disposition) + (() if one_per_coil else (_alpha_key(alpha),))
     rng = _rng(seed, _LAYOUT, *keys)
 
-    members: List[List[int]] = []
+    members: List[List[int]] = []          # the units of each coil
     mixtures: List[Optional[List[float]]] = []
-    if per_coil == 1:
-        order = rng.permutation(n)
-        members = [[int(i)] for i in order]
-        mixtures = [None] * n
+    if one_per_coil:
+        members = [[int(u)] for u in rng.permutation(len(units))]
+        mixtures = [None] * len(units)
     else:
-        remaining = {c: [int(i) for i in rng.permutation(np.flatnonzero(names == c))]
-                     for c in classes}
-        for _ in range(n_coils):
+        remaining = {c: [int(u) for u in rng.permutation(
+            [k for k, unit in enumerate(units) if unit["cls"] == c])] for c in classes}
+        while any(remaining.values()):
             p = rng.dirichlet([alpha] * len(classes))
-            mixtures.append([round(float(v), 6) for v in p])
-            taken = []
-            for _ in range(per_coil):
+            taken, size = [], 0
+            while size < IMAGES_PER_COIL and any(remaining.values()):
                 avail = [k for k, c in enumerate(classes) if remaining[c]]
                 w = p[avail]
                 q = w / w.sum() if w.sum() > 0 else np.full(len(avail), 1.0 / len(avail))
                 c = classes[avail[int(rng.choice(len(avail), p=q))]]
-                taken.append(remaining[c].pop())
+                u = remaining[c].pop()
+                taken.append(u)
+                size += len(units[u]["images"])
             members.append(taken)
+            mixtures.append([round(float(v), 6) for v in p])
+    coils = coil_draws(subset, len(members), seed, disposition)
 
     placed: Dict[int, Dict[str, Any]] = {}
     out_coils = []
-    for coil, mixture, idx in zip(coils, mixtures, members):
+    for coil, mixture, coil_units in zip(coils, mixtures, members):
+        length, width = coil["length_m"], coil["width_m"]
         for c in classes:
-            here = [i for i in idx if names[i] == c]
-            if here:
-                xs, ys = _positions(rng, PLACEMENT.get(c, "uniform"), len(here),
-                                    coil["length_m"], coil["width_m"])
-                for i, x, y in zip(here, xs, ys):
+            here = [u for u in coil_units if units[u]["cls"] == c]
+            if not here:
+                continue
+            xs, ys = _positions(rng, PLACEMENT.get(c, "uniform"), len(here), length, width)
+            for u, x, y in zip(here, xs, ys):
+                for i in units[u]["images"]:
+                    dx, dy = rng.uniform(-GROUP_SPREAD_M, GROUP_SPREAD_M, 2)
                     placed[i] = {"image_id": image_ids[i], "coil_id": coil["coil_id"],
-                                 "pos_x_m": float(x), "pos_y_m": float(y),
-                                 "in_scrap_band": False,
-                                 "severity_true": float(severity[i])}
+                                 "pos_x_m": float(np.round(np.clip(x + dx, 0.0, length), 3)),
+                                 "pos_y_m": float(np.round(np.clip(y + dy, 0.0, width), 3)),
+                                 "in_scrap_band": False, "severity_true": float(severity[i])}
+        idx = sorted(i for u in coil_units for i in units[u]["images"])
         band = None
         if coil["has_scrap_band"]:
             centre = placed[idx[int(rng.integers(len(idx)))]]["pos_x_m"]
             half = coil["scrap_band_length_m"] / 2.0
-            band = (round(max(0.0, centre - half), 3),
-                    round(min(coil["length_m"], centre + half), 3))
+            band = (round(max(0.0, centre - half), 3), round(min(length, centre + half), 3))
             for i in idx:
                 if band[0] <= placed[i]["pos_x_m"] <= band[1]:
                     raised = float(np.round(rng.uniform(*SCRAP_BAND_SEVERITY), 6))
                     placed[i]["in_scrap_band"] = True
                     placed[i]["severity_true"] = max(float(severity[i]), raised)
-        out_coils.append({**coil, "alpha": None if per_coil == 1 else float(alpha),
+        out_coils.append({**coil, "alpha": None if one_per_coil else float(alpha),
                           "class_mixture": mixture, "n_images": len(idx),
                           "image_ids": [image_ids[i] for i in idx],
                           "scrap_band_start_m": band[0] if band else None,
@@ -260,9 +280,9 @@ def store_rows(images: Sequence[Dict[str, Any]], placed_coils: Sequence[Dict[str
     """The rows of one layout for the contract's tables.
 
     ``images`` holds each image's frozen attributes (``image_id``, ``sha256``,
-    ``subset``, ``n_boxes``, ``n_boxes_other_class``, ``defect_area``, ``severity_noise``,
-    ``severity_outlier``, ``severity_rule``); ``placed_coils`` and ``placed_images`` are the
-    layouts of every subset, together.
+    ``subset``, ``group``, ``n_boxes``, ``n_boxes_other_class``, ``defect_area``,
+    ``severity_noise``, ``severity_outlier``, ``severity_rule``); ``placed_coils`` and
+    ``placed_images`` are the layouts of every subset, together.
     """
     from steeldefect_platform.contract import (
         COILS_TABLE, IMAGES_TABLE, SIM_COILS_TABLE, SIM_FLATNESS_TABLE, SIM_IMAGES_TABLE,
@@ -298,7 +318,8 @@ def store_rows(images: Sequence[Dict[str, Any]], placed_coils: Sequence[Dict[str
                                    "image_uri": f"sha256:{im['sha256']}", "dataset": DATASET,
                                    "split": im["subset"], **src})
         rows[SIM_IMAGES_TABLE].append({
-            "image_id": p["image_id"], "coil_id": p["coil_id"], "n_boxes": im["n_boxes"],
+            "image_id": p["image_id"], "coil_id": p["coil_id"],
+            "near_duplicate_group": im["group"], "n_boxes": im["n_boxes"],
             "n_boxes_other_class": im["n_boxes_other_class"],
             "defect_area": im["defect_area"], "severity_noise": im["severity_noise"],
             "severity_outlier": im["severity_outlier"], "severity_rule": im["severity_rule"],
