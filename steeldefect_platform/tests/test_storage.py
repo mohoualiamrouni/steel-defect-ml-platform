@@ -1,0 +1,231 @@
+"""The storage interface: SQLite and Parquet as the contract's local store, and the calls the
+Spark store makes (``test_storage_spark.py`` runs it on Spark and Delta, in the CI's spark
+job).
+
+The SQLite store checks each value against its column's type, as Spark checks a DataFrame
+against its schema, so that a job that passes locally does not fail on Delta for a type.
+"""
+import datetime as dt
+import sqlite3
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from steeldefect_platform.obt_schema import (
+    COMPANION_DDL, OBT_DDL, OBT_TABLE, ddl_schema, not_null_columns, table_columns,
+)
+from steeldefect_platform.storage import (
+    SparkStore, SQLiteStore, as_store, one_embedding_space,
+)
+
+COILS = "steeldefect.coils"
+UTC = dt.timezone.utc
+NOW = dt.datetime(2026, 12, 16, 9, 30, tzinfo=UTC)
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = SQLiteStore(tmp_path / "store")
+    yield s
+    s.close()
+
+
+@pytest.mark.parametrize("table", [OBT_TABLE, *COMPANION_DDL])
+def test_every_contract_table_is_created_from_its_ddl(store, table):
+    store.create_table(table)
+    store.create_table(table)                       # IF NOT EXISTS
+    expected = [n for n, k in table_columns(table) if not k.upper().startswith("ARRAY")]
+    assert store.has_table(table) and store.columns(table) == expected
+
+
+def test_the_obt_keeps_its_not_null_columns_and_leaves_its_embedding_to_parquet(store):
+    store.create_table(OBT_TABLE)
+    assert "cnn_vector" not in store.columns(OBT_TABLE)
+    assert not_null_columns(OBT_TABLE) == ["segmentation_id", "coil_id", "line_id", "event_ts",
+                                           "date_key", "defect_kind"]
+    with pytest.raises(sqlite3.IntegrityError):
+        store.append(OBT_TABLE, [{"segmentation_id": "s", "line_id": "L1", "event_ts": NOW,
+                                  "date_key": dt.date(2026, 12, 16), "defect_kind": "local"}])
+    with pytest.raises(ValueError, match="write_embeddings"):
+        store.append(OBT_TABLE, [{"segmentation_id": "s", "cnn_vector": [0.1, 0.2]}])
+
+
+@pytest.mark.parametrize("column, value, error", [
+    ("coil_id", 7, TypeError),                       # STRING takes a string
+    ("length_m", "10", TypeError),                   # DOUBLE takes a number
+    ("length_m", True, TypeError),
+    ("created_ts", "2026-12-16T09:30:00", TypeError),     # TIMESTAMP takes a datetime
+    ("created_ts", dt.datetime(2026, 12, 16), ValueError),  # with its time zone
+    ("nope", 1, ValueError),                         # a column the table does not have
+])
+def test_a_value_spark_would_refuse_is_refused(store, column, value, error):
+    store.create_table(COILS)
+    with pytest.raises(error):
+        store.append(COILS, [{"coil_id": "c1", column: value}])
+    assert store.query(f"SELECT COUNT(*) AS n FROM {COILS}")["n"].iloc[0] == 0
+
+
+def test_values_come_back_as_written(store):
+    store.create_table("steeldefect.labels")
+    store.create_table("steeldefect.drift_checks")
+    paris = dt.timezone(dt.timedelta(hours=1))
+    store.append("steeldefect.labels", [{"image_id": "i1", "al_cycle": np.int64(2), "label": 3,
+                                         "labeled_ts": NOW.astimezone(paris),
+                                         "source_version": "ci-fixture"}])
+    store.append("steeldefect.drift_checks", [{"run_id": "r", "cohort": "c", "value": np.float32(0.5),
+                                               "p_value": float("nan"), "drift": np.bool_(True)}])
+    label = store.query("SELECT * FROM steeldefect.labels").iloc[0]
+    assert (label["al_cycle"], label["label"]) == (2, 3)
+    assert label["labeled_ts"] == "2026-12-16T09:30:00+00:00"      # the instant, in UTC
+    check = store.query("SELECT * FROM steeldefect.drift_checks").iloc[0]
+    assert check["value"] == 0.5 and pd.isna(check["p_value"]) and check["drift"] == 1
+
+
+def test_an_older_table_takes_new_columns_only_once_they_are_added(store):
+    store.db.execute(f"CREATE TABLE {COILS} (coil_id TEXT)")
+    with pytest.raises(ValueError, match="add_columns"):
+        store.append(COILS, [{"coil_id": "c1", "source_version": "ci-fixture"}])
+    store.append(COILS, [{"coil_id": "c0"}])
+    store.add_columns(COILS, [("source_version", "STRING"), ("length_m", "DOUBLE")])
+    store.append(COILS, [{"coil_id": "c1", "source_version": "ci-fixture"}])
+    rows = store.query(f"SELECT coil_id, source_version FROM {COILS} ORDER BY coil_id")
+    assert rows["coil_id"].tolist() == ["c0", "c1"]
+    assert pd.isna(rows["source_version"].iloc[0]) and rows["source_version"].iloc[1] == "ci-fixture"
+
+
+def test_a_merge_replaces_rows_by_key_and_is_all_or_nothing(store):
+    store.create_table(COILS)
+    store.append(COILS, [{"coil_id": "c1", "length_m": 1.0}, {"coil_id": "c2", "length_m": 2.0}])
+    store.merge(COILS, [{"coil_id": "c2", "length_m": 20.0}, {"coil_id": "c3", "length_m": 3.0}],
+                keys=["coil_id"])
+    got = store.query(f"SELECT coil_id, length_m FROM {COILS} ORDER BY coil_id")
+    assert got.values.tolist() == [["c1", 1.0], ["c2", 20.0], ["c3", 3.0]]
+    with pytest.raises(TypeError):                 # the second row is wrong: nothing changes
+        store.merge(COILS, [{"coil_id": "c1", "length_m": 9.0}, {"coil_id": "c4", "length_m": "x"}],
+                    keys=["coil_id"])
+    with pytest.raises(ValueError, match="share a key"):
+        store.merge(COILS, [{"coil_id": "c1"}, {"coil_id": "c1"}], keys=["coil_id"])
+    with pytest.raises(ValueError, match="no value for the key"):
+        store.merge(COILS, [{"length_m": 1.0}], keys=["coil_id"])
+    assert store.query(f"SELECT coil_id, length_m FROM {COILS} ORDER BY coil_id").equals(got)
+
+
+def test_queries_take_named_parameters_and_temporary_relations(store):
+    store.create_table(COILS)
+    store.append(COILS, [{"coil_id": f"c{j}", "length_m": float(j)} for j in range(5)])
+    store.temp_view("chosen", [("c1",), ("c3",), ("c9",)], "coil_id STRING")
+    got = store.query(f"SELECT c.coil_id FROM {COILS} c JOIN chosen s ON s.coil_id = c.coil_id"
+                      f" WHERE c.length_m >= :least ORDER BY c.coil_id", {"least": 2})
+    assert got["coil_id"].tolist() == ["c3"]
+    store.temp_view("chosen", [("c0",)], "coil_id STRING")          # replaced, not appended
+    assert store.query("SELECT COUNT(*) AS n FROM chosen")["n"].iloc[0] == 1
+
+
+def test_embeddings_are_read_one_model_at_a_time(store):
+    store.write_embeddings("m@1", ["a", "b"], np.eye(2, 3))
+    store.write_embeddings("m@1", ["b", "c"], np.full((2, 3), 2.0))   # b replaced
+    ids, vectors, uri = store.read_embeddings(segmentation_ids=["c", "a", "b"])
+    assert (ids, uri) == (["c", "a", "b"], "m@1") and vectors.dtype == np.float32
+    np.testing.assert_array_equal(vectors, [[2, 2, 2], [1, 0, 0], [2, 2, 2]])
+    with pytest.raises(ValueError, match="dimension"):
+        store.write_embeddings("m@1", ["d"], np.zeros((1, 4)))
+    with pytest.raises(KeyError):
+        store.read_embeddings(model_uri="m@1", segmentation_ids=["z"])
+    store.write_embeddings("other@2", ["a"], np.zeros((1, 5)))
+    assert store.embedding_models() == ["m@1", "other@2"]
+    with pytest.raises(ValueError, match="one embedding space per read"):
+        store.read_embeddings()
+    assert store.read_embeddings(model_uri="other@2")[1].shape == (1, 5)
+
+
+@pytest.mark.parametrize("uris, dims, lengths, message", [
+    (["a", "b"], [3, 3], [3, 3], "one embedding space"),
+    (["a", None], [3, 3], [3, 3], "no model URI"),
+    (["a", "a"], [3, 4], [3, 4], "declare dimensions"),
+    (["a", "a"], [3, float("nan")], [3, 3], "no dimension"),
+    (["a", "a"], [3, 3], [3, 4], "have lengths"),
+])
+def test_one_embedding_space_refuses_mixed_vectors(uris, dims, lengths, message):
+    with pytest.raises(ValueError, match=message):
+        one_embedding_space(uris, dims, lengths)
+    assert one_embedding_space(["a", "a"], [3, 3], [3, 3]) == "a"
+
+
+class _Recorder:
+    """The calls a SparkStore makes to its session."""
+
+    def __init__(self):
+        self.calls = []
+
+    def sql(self, statement, args=None):
+        self.calls.append(("sql", statement, args))
+        return type("Frame", (), {"toPandas": lambda _: pd.DataFrame({"n": [1]})})()
+
+    def table(self, name):
+        return type("Table", (), {"columns": ["a", "b"]})()
+
+    def createDataFrame(self, data, schema):
+        self.calls.append(("frame", list(data), schema))
+        calls = self.calls
+
+        class Frame:
+            def createOrReplaceTempView(self, name):
+                calls.append(("view", name))
+
+            @property
+            def write(self):
+                class Writer:
+                    def format(self, kind):
+                        calls.append(("format", kind))
+                        return self
+
+                    def mode(self, mode):
+                        calls.append(("mode", mode))
+                        return self
+
+                    def saveAsTable(self, name):
+                        calls.append(("save", name))
+                return Writer()
+        return Frame()
+
+
+def test_the_spark_store_makes_the_calls_the_jobs_made():
+    spark = _Recorder()
+    store = as_store(spark)
+    assert isinstance(store, SparkStore) and as_store(store) is store
+    store.create_table(COILS)
+    store.create_table(OBT_TABLE)
+    store.add_columns(COILS, [("a", "STRING"), ("b", "INT")])
+    store.query("SELECT 1 WHERE x = :x", {"x": 1})
+    store.append(COILS, [{"coil_id": "c1", "created_ts": NOW}])
+    store.temp_view("v", [("c1",)], "coil_id STRING")
+    assert spark.calls[:4] == [
+        ("sql", COMPANION_DDL[COILS], None), ("sql", OBT_DDL, None),
+        ("sql", f"ALTER TABLE {COILS} ADD COLUMNS (a STRING, b INT)", None),
+        ("sql", "SELECT 1 WHERE x = :x", {"x": 1})]
+    names = [n for n, _ in table_columns(COILS)]
+    row = tuple(NOW if n == "created_ts" else "c1" if n == "coil_id" else None for n in names)
+    assert spark.calls[4:9] == [("frame", [row], ddl_schema(COILS)), ("format", "delta"),
+                                ("mode", "append"), ("save", COILS),
+                                ("frame", [("c1",)], "coil_id STRING")]
+    assert spark.calls[9] == ("view", "v")
+    with pytest.raises(ValueError, match="no column"):
+        store.append(COILS, [{"nope": 1}])
+    with pytest.raises(KeyError):
+        store.create_table("steeldefect.unknown")
+
+
+def test_a_sqlite_store_is_its_own_store(tmp_path):
+    s = SQLiteStore(tmp_path / "s")
+    try:
+        assert as_store(s) is s
+        assert not s.has_table(COILS)
+        with pytest.raises(KeyError):
+            s.columns(COILS)
+        with pytest.raises(ValueError, match="schema"):
+            s.columns("other.coils")
+        with pytest.raises(KeyError):
+            s.create_table("steeldefect.unknown")
+    finally:
+        s.close()

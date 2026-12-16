@@ -3,6 +3,7 @@ torch>=2.0.0
 torchvision>=0.15.0
 numpy>=1.24.0
 pandas>=2.0.0
+pyarrow>=14.0.0               # Parquet embeddings of the local store (steeldefect_platform.storage)
 scipy>=1.10.0
 scikit-learn>=1.3.0
 joblib>=1.2.0                 # parallel loops and saved models (imported directly)

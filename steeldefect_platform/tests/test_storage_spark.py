@@ -1,0 +1,139 @@
+"""The Spark store on a local Spark session with Delta Lake, and the data contract's run on it.
+
+The CI's ``spark`` job runs this module (Spark 3.5 and Delta 3.2, as on the bundle's 15.4
+runtime, with Java 17). It is skipped where pyspark, delta-spark or Java is missing, which
+includes the ``test`` job; with ``STEELDEFECT_REQUIRE_SPARK=1``, as in the ``spark`` job, a
+missing piece fails the module instead.
+
+The same fixture and the same decision job run on SQLite in the ``test`` job
+(``test_contract.py``, ``test_ab_decision_local.py``): here they run on Delta, through the
+store the Databricks jobs use.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import importlib
+import importlib.util
+import os
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+REQUIRED = os.environ.get("STEELDEFECT_REQUIRE_SPARK") == "1"
+
+
+def _needed(module: str):
+    return importlib.import_module(module) if REQUIRED else pytest.importorskip(module)
+
+
+_needed("pyspark")
+_needed("delta")
+if shutil.which("java") is None and not os.environ.get("JAVA_HOME"):
+    if REQUIRED:
+        raise RuntimeError("STEELDEFECT_REQUIRE_SPARK is set, but Java is missing")
+    pytest.skip("Spark needs Java", allow_module_level=True)
+
+from steeldefect_platform import contract  # noqa: E402
+from steeldefect_platform.fixture import FIXTURE_BACKBONE, build_fixture  # noqa: E402
+from steeldefect_platform.obt_schema import (  # noqa: E402
+    COMPANION_DDL, OBT_TABLE, obt_struct_type, table_columns,
+)
+from steeldefect_platform.storage import SparkStore  # noqa: E402
+
+pytestmark = pytest.mark.spark
+
+JOB = Path(__file__).resolve().parents[2] / "steeldefect_active_learning" / "databricks" / \
+    "02_ab_decision.py"
+COILS = "steeldefect.coils"
+
+
+@pytest.fixture(scope="module")
+def spark(tmp_path_factory):
+    from delta import configure_spark_with_delta_pip
+    from pyspark.sql import SparkSession
+
+    builder = (SparkSession.builder.master("local[2]").appName("storage")
+               .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
+               .config("spark.sql.catalog.spark_catalog",
+                       "org.apache.spark.sql.delta.catalog.DeltaCatalog")
+               .config("spark.sql.warehouse.dir", str(tmp_path_factory.mktemp("warehouse")))
+               .config("spark.sql.shuffle.partitions", "2")
+               .config("spark.sql.session.timeZone", "UTC")
+               .config("spark.sql.execution.arrow.pyspark.enabled", "true")
+               .config("spark.ui.enabled", "false"))
+    session = configure_spark_with_delta_pip(builder).getOrCreate()
+    session.sql("CREATE DATABASE IF NOT EXISTS steeldefect")
+    yield session
+    session.stop()
+
+
+def test_the_obt_struct_type_and_its_ddl_name_the_same_columns():
+    # date_key is the one difference of type: text in the StructType, DATE in the DDL (the
+    # store casts it, as seed_obt does).
+    struct = [(f.name, f.dataType.simpleString()) for f in obt_struct_type().fields]
+    ddl = [(n, k.lower()) for n, k in table_columns(OBT_TABLE)]
+    assert [n for n, _ in struct] == [n for n, _ in ddl]
+    assert [(s, d) for s, d in zip(struct, ddl) if s[1] != d[1]] == [
+        (("date_key", "string"), ("date_key", "date"))]
+
+
+def _drop_contract_tables(spark):
+    """The module's tests share one session and its warehouse: each starts from none of
+    the contract's tables."""
+    for table in (OBT_TABLE, *COMPANION_DDL):
+        spark.sql(f"DROP TABLE IF EXISTS {table}")
+
+
+def test_the_spark_store_creates_appends_merges_and_queries(spark):
+    _drop_contract_tables(spark)
+    store = SparkStore(spark)
+    store.create_table(COILS)
+    assert store.has_table(COILS) and store.columns(COILS) == [n for n, _ in table_columns(COILS)]
+    now = dt.datetime(2026, 12, 16, 9, 30, tzinfo=dt.timezone.utc)
+    store.append(COILS, [{"coil_id": "c1", "length_m": 1.0, "created_ts": now},
+                         {"coil_id": "c2", "length_m": 2.0}])
+    store.merge(COILS, [{"coil_id": "c2", "length_m": 20.0}, {"coil_id": "c3", "length_m": 3.0}],
+                keys=["coil_id"])
+    rows = store.query(f"SELECT coil_id, length_m FROM {COILS} WHERE length_m >= :least"
+                       f" ORDER BY coil_id", {"least": 2.0})
+    assert rows.values.tolist() == [["c2", 20.0], ["c3", 3.0]]
+    store.temp_view("chosen", [("c1",), ("c3",)], "coil_id STRING")
+    joined = store.query(f"SELECT c.coil_id FROM {COILS} c JOIN chosen s ON s.coil_id = c.coil_id"
+                         f" ORDER BY c.coil_id")
+    assert joined["coil_id"].tolist() == ["c1", "c3"]
+    store.add_columns(COILS, [("note", "STRING")])
+    assert store.columns(COILS)[-1] == "note"
+
+
+def test_the_fixture_and_the_decision_job_keep_the_contract_on_delta(spark, monkeypatch):
+    import steeldefect_platform.mlflow_registry as registry
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a run without promote reached the model registry")
+    for name in ("alias_version", "promote", "promote_if_champion", "use_registry"):
+        monkeypatch.setattr(registry, name, refuse)
+
+    _drop_contract_tables(spark)      # the coils of the previous test have no provenance
+    store = SparkStore(spark)
+    fixture = build_fixture(store, seed=0)
+    assert contract.violations(store) == []
+    ids, vectors, uri = store.read_embeddings()
+    assert uri == FIXTURE_BACKBONE and vectors.shape == (fixture["rows"][OBT_TABLE], 16)
+    assert vectors.dtype == np.float32
+
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    spec = importlib.util.spec_from_file_location("ab_decision_spark", JOB)
+    job = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(job)
+    job.main(spark, fixture["eval_dataset_id"], fixture["model_a_version"],
+             fixture["model_b_version"], model_name=fixture["model_name"], promote=False)
+    decisions = store.query("SELECT event, decision, n_images FROM steeldefect.ab_decisions")
+    assert decisions.values.tolist() == [
+        ["decision", "keep_A", fixture["rows"]["steeldefect.ab_eval_slices"]]]
+    assert contract.violations(store) == []
+    sums = contract.checksums(store)
+    assert sums["steeldefect.ab_decisions"]["rows"] == 1
+    assert sums[f"embeddings:{FIXTURE_BACKBONE}"]["rows"] == fixture["rows"][OBT_TABLE]
