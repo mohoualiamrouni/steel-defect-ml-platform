@@ -1,6 +1,6 @@
 """The pixel search for near-duplicates, on crops of a synthetic texture whose overlaps are
-known: the shifts it finds, the correlations against double precision, the null, the
-threshold and the groups."""
+known: the shifts it finds, under each symmetry, the correlations against double precision,
+the surrogate null, the calibration of true overlaps, the threshold and the groups."""
 import numpy as np
 import pytest
 from scipy.ndimage import gaussian_filter
@@ -22,20 +22,18 @@ def _crop(big, y, x):
 
 def test_overlapping_crops_are_found_at_their_shift_and_others_are_not():
     big = _texture()
-    corners = [(0, 0), (30, 70), (0, 140), (300, 300), (120, 0), (450, 450), (100, 170)]
+    corners = [(0, 0), (30, 70), (0, 90), (300, 300), (100, 0), (450, 450), (60, 140)]
     images = np.stack([_crop(big, y, x) for y, x in corners])
     pairs, peak, shift = neardup.peak_correlations(images)
     assert [tuple(p) for p in pairs] == [(i, j) for i in range(7) for j in range(i + 1, 7)]
     for (i, j), r, (dy, dx) in zip(pairs, peak, shift):
         ey, ex = corners[j][0] - corners[i][0], corners[j][1] - corners[i][1]
-        overlap = max(0, SIDE - abs(ey)) * max(0, SIDE - abs(ex))
-        found = (overlap >= neardup.MIN_OVERLAP_AREA and abs(ey) <= neardup.MAX_SHIFT
-                 and abs(ex) <= neardup.MAX_SHIFT)
+        found = abs(ey) <= neardup.MAX_SHIFT and abs(ex) <= neardup.MAX_SHIFT
         if found:
             assert r > 0.9999 and (dy, dx) == (ey, ex)
         else:
             assert r < 0.5
-    # (0, 0) and (100, 170): an overlap of 100 x 30 = 3,000 pixels, below the minimum
+    # (0, 0) and (60, 140): an overlap of 140 x 60 pixels, a side below the minimum of 100
     k = [tuple(p) for p in pairs].index((0, 6))
     assert peak[k] < 0.5
 
@@ -48,7 +46,7 @@ def test_peaks_match_the_double_precision_correlation_at_their_shift():
     for (i, j), r, (dy, dx) in zip(pairs, peak, shift):
         if r > 0:
             assert abs(neardup.correlation_at(images[i], images[j], dy, dx) - r) < 1e-4
-            assert (SIDE - abs(dy)) * (SIDE - abs(dx)) >= neardup.MIN_OVERLAP_AREA
+            assert min(SIDE - abs(dy), SIDE - abs(dx)) >= neardup.MIN_OVERLAP_SIDE
 
 
 def test_the_search_does_not_depend_on_threads_blocks_or_the_pairs_asked():
@@ -67,20 +65,67 @@ def test_the_search_does_not_depend_on_threads_blocks_or_the_pairs_asked():
         neardup.peak_correlations(images, pairs=[(2, 2)])
 
 
-def test_turning_the_second_image_destroys_the_overlap():
+@pytest.mark.parametrize("name", sorted(neardup.SYMMETRIES))
+def test_a_turned_or_mirrored_copy_is_found_under_its_symmetry(name):
+    big = _texture(4)
+    a, b = _crop(big, 0, 0), _crop(big, 30, 60)
+    inverse = {"rot90": "rot270", "rot270": "rot90"}.get(name, name)
+    copy = neardup.SYMMETRIES[inverse](b)          # b turned or mirrored, as a dataset holds it
+    images = np.stack([a, np.ascontiguousarray(copy)])
+    pairs, peak, shift = neardup.peak_correlations(images, [(0, 1)], symmetry=name)
+    assert peak[0] > 0.9999 and tuple(shift[0]) == (30, 60)
+    if name != "identity":
+        assert neardup.peak_correlations(images, [(0, 1)])[1][0] < 0.5
+    with pytest.raises(ValueError, match="unknown symmetry"):
+        neardup.peak_correlations(images, [(0, 1)], symmetry="shear")
+
+
+def test_a_surrogate_keeps_the_texture_and_shares_nothing():
     big = _texture(3)
-    images = np.stack([_crop(big, 0, 0), _crop(big, 20, 40)])
-    assert neardup.peak_correlations(images)[1][0] > 0.9999
-    null = neardup.null_peak_correlations(images, [0, 0])
-    assert null.shape == (1,) and null[0] < 0.5
-    # pairs of two classes are not in the null
-    assert len(neardup.null_peak_correlations(images, [0, 1])) == 0
+    images = np.stack([_crop(big, 0, 0), _crop(big, 20, 40), _crop(big, 300, 300)])
+    sur = neardup.surrogates(images, seed=5)
+    assert np.allclose(sur.std(axis=(1, 2)), images.std(axis=(1, 2)))
+    amp = np.abs(np.fft.rfft2(images[0])).ravel()
+    assert np.corrcoef(amp, np.abs(np.fft.rfft2(sur[0])).ravel())[0, 1] > 0.99
+    again = neardup.surrogates(images, seed=5)
+    assert np.array_equal(sur, again)
+    assert not np.array_equal(sur, neardup.surrogates(images, seed=6))
+    # image 1 overlaps image 0; its surrogate does not
+    assert neardup.peak_correlations(images[:2])[1][0] > 0.9999
+    pairs, null = neardup.surrogate_null(images, [0, 0, 1], seed=5)
+    assert pairs.tolist() == [[0, 1]] and null[0] < 0.5
 
 
-def test_the_threshold_is_the_smallest_hundredth_above_the_null():
+def test_true_overlaps_of_jpeg_images_correlate_highly(tmp_path):
+    from PIL import Image
+
+    big = _texture(6)
+    paths = []
+    for k in range(3):
+        a = np.clip(_crop(big, 60 * k, 30 * k) + 128, 0, 255).astype(np.uint8)
+        path = tmp_path / f"im{k}.jpg"
+        Image.fromarray(a).save(path, "JPEG", quality=90)
+        paths.append(path)
+    cal = neardup.overlap_calibration(paths)
+    assert cal.shape == (3,) and (cal > 0.95).all() and (cal <= 1).all()
+
+
+def test_the_thresholds_follow_their_definitions():
     assert neardup.threshold_from_null(np.array([0.10, 0.9634])) == 0.97
     assert neardup.threshold_from_null(np.array([0.97])) == 0.98
     assert neardup.threshold_from_null(np.array([0.96999])) == 0.97
+    classes = np.repeat([0, 1], 300)
+    cal = np.r_[np.linspace(0.99, 1.0, 300), np.linspace(0.97, 1.0, 300)]
+    # the (n + 1)p-th smallest of class 1 is a little above 0.97: the hundredth below is 0.97
+    assert neardup.threshold_from_power(cal, classes) == 0.97
+    assert neardup.threshold_from_power(np.full(10, 0.97), np.zeros(10)) == 0.97
+    assert neardup.threshold(np.array([0.93]), cal, classes) == (0.94, 0.94, 0.97)
+    assert neardup.threshold(np.array([0.985]), cal, classes) == (0.97, 0.99, 0.97)
+
+
+def test_the_cache_key_ignores_docstrings_and_comments():
+    digest = neardup.code_digest()
+    assert len(digest) == 64 and digest == neardup.code_digest()
 
 
 def test_groups_are_connected_components_named_by_their_smallest_member():

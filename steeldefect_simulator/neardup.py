@@ -1,18 +1,24 @@
-"""Near-duplicate images: pairs that share a region of pixels.
+"""Near-duplicate images: pairs that share a region of pixels, as they are or turned.
 
-NEU-DET's images are crops of larger strip images, and some crops overlap: a pool image and a
-test image cut from the same place would let the test score what the pool already showed.
-Two images are near-duplicates when, for some shift that leaves an overlap of at least
-:data:`MIN_OVERLAP_AREA` pixels (each side at least :data:`MIN_OVERLAP_SIDE` pixels), the
-Pearson correlation of their overlapping pixels reaches a threshold. The threshold comes
-from a null: the same search between images of one class, one of them turned by 180°,
-which keeps the texture and destroys any shared region (:func:`null_peak_correlations`).
+NEU-DET's images are crops of larger strip images, and most of them overlap another: a pool
+image and a test image cut from the same place would let the test score what the pool
+already showed. Two images are near-duplicates when, for some shift that leaves an overlap
+of at least :data:`MIN_OVERLAP_SIDE` pixels on each side, the Pearson correlation of their
+overlapping grey levels reaches the threshold, the second image taken as it is or under one
+of the :data:`SYMMETRIES` of the square (the dataset holds turned copies).
 
-Every pair is searched at every allowed shift. The cross-correlations come from FFTs of
-side :data:`FFT_SIDE`, large enough that no allowed shift meets its alias; the sums over
-each overlap come from integral images, in double precision. The products of the search
-are in single precision: the peaks are within 1e-4 of the double-precision correlation
-(the tests check it). Groups are the connected components of the near-duplicate pairs
+The threshold (:func:`threshold`) is the lower of two values. One comes from a null that
+cannot hold a copy: the same search with the second image replaced by a phase-randomised
+surrogate (:func:`surrogates`, :func:`surrogate_null`), which keeps its smoothness and
+shares no region. The other comes from true overlaps: two overlapping crops of an image,
+each JPEG-encoded again with its quantisation tables (:func:`overlap_calibration`). The
+rules, and why the first ones failed, are in ``SIMULATOR.md`` (Amendment 1).
+
+Every pair asked is searched at every allowed shift. The cross-correlations come from FFTs
+of side :data:`FFT_SIDE`, large enough that no allowed shift meets its alias; the sums over
+each overlap come from integral images, in double precision. The products of the search are
+in single precision: the peaks are within 1e-4 of the double-precision correlation (the
+tests check it). Groups are the connected components of the near-duplicate pairs
 (:func:`groups`).
 """
 from __future__ import annotations
@@ -22,11 +28,23 @@ from typing import Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 
 SIDE = 200
-MIN_OVERLAP_SIDE = 50
-MIN_OVERLAP_AREA = 10_000
+MIN_OVERLAP_SIDE = 100
+MIN_OVERLAP_AREA = MIN_OVERLAP_SIDE * MIN_OVERLAP_SIDE
 MAX_SHIFT = SIDE - MIN_OVERLAP_SIDE
-#: 200 + 150: a shift of at most 150 never meets its alias, 350 away.
+#: 200 + 100: a shift of at most 100 never meets its alias, 300 away.
 FFT_SIDE = SIDE + MAX_SHIFT
+#: The eight symmetries of the square, applied to the second image of a pair: a copy turned
+#: or mirrored is a near-duplicate too.
+SYMMETRIES = {
+    "identity": lambda x: x,
+    "rot90": lambda x: np.rot90(x, 1, axes=(-2, -1)),
+    "rot180": lambda x: np.rot90(x, 2, axes=(-2, -1)),
+    "rot270": lambda x: np.rot90(x, 3, axes=(-2, -1)),
+    "flip_rows": lambda x: x[..., ::-1, :],
+    "flip_columns": lambda x: x[..., :, ::-1],
+    "transpose": lambda x: np.swapaxes(x, -2, -1),
+    "antitranspose": lambda x: np.rot90(np.swapaxes(x, -2, -1), 2, axes=(-2, -1)),
+}
 #: The circular index of each shift from -MAX_SHIFT to MAX_SHIFT.
 _ORDER = np.r_[FFT_SIDE - MAX_SHIFT:FFT_SIDE, 0:MAX_SHIFT + 1]
 
@@ -131,36 +149,43 @@ def _one_against_block(fa, ia, ma, FB, ib, sb):
 
 
 def peak_correlations(images: np.ndarray, pairs: Optional[Iterable[Tuple[int, int]]] = None,
-                      turn_second: bool = False, block: int = 32,
-                      threads: Optional[int] = None
+                      symmetry: str = "identity", second: Optional[np.ndarray] = None,
+                      block: int = 32, threads: Optional[int] = None
                       ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The peak correlation of each pair ``(i, j)`` over the allowed shifts.
 
-    With ``pairs=None``, every pair ``i < j``. With ``turn_second``, image j is turned by
-    180° first (the null). Returns ``(pairs (m, 2), peak (m,), shift (m, 2))`` sorted by
-    pair, the shift ``(dy, dx)`` being the one at which ``a[y + dy, x + dx]`` faces
-    ``b[y, x]``; a peak below 0 is reported as 0. The images are taken by blocks of
-    ``block``, so that each spectrum is computed once per block of first images, and the
-    first images of a block are shared among ``threads`` threads (default: up to 8). Each
-    pair is computed the same way whatever the number of threads.
+    Image i of ``images`` is the first of the pair; image j of ``second`` (default:
+    ``images``), under ``symmetry`` (a key of :data:`SYMMETRIES`), the second. With
+    ``pairs=None``, every pair ``i < j``. Returns ``(pairs (m, 2), peak (m,), shift (m, 2))``
+    sorted by pair, the shift ``(dy, dx)`` being the one at which ``a[y + dy, x + dx]`` faces
+    ``b[y, x]`` (b as transformed); a peak below 0 is reported as 0. The images are taken by
+    blocks of ``block``, so that each spectrum is computed once per block of first images,
+    and the first images of a block are shared among ``threads`` threads (default: up to
+    8). Each pair is computed the same way whatever the number of threads.
     """
     import os
     from concurrent.futures import ThreadPoolExecutor
 
     threads = threads or min(8, os.cpu_count() or 1)
     images = np.asarray(images, dtype=np.float64)
-    if images.ndim != 3 or images.shape[1:] != (SIDE, SIDE):
-        raise ValueError(f"images must be (n, {SIDE}, {SIDE})")
-    m = len(images)
+    second = images if second is None else np.asarray(second, dtype=np.float64)
+    for name, arr in (("images", images), ("second", second)):
+        if arr.ndim != 3 or arr.shape[1:] != (SIDE, SIDE):
+            raise ValueError(f"{name} must be (n, {SIDE}, {SIDE})")
+    if symmetry not in SYMMETRIES:
+        raise ValueError(f"unknown symmetry {symmetry!r}; one of {sorted(SYMMETRIES)}")
+    m, m2 = len(images), len(second)
     if pairs is None:
+        if second is not images:
+            raise ValueError("pairs must be given when the second images are other images")
         want = np.triu(np.ones((m, m), dtype=bool), 1)
     else:
-        want = np.zeros((m, m), dtype=bool)
+        want = np.zeros((m, m2), dtype=bool)
         for i, j in pairs:
-            if i == j:
+            if i == j and second is images and symmetry == "identity":
                 raise ValueError(f"pair ({i}, {j}) pairs an image with itself")
             want[int(i), int(j)] = True
-    second = images[:, ::-1, ::-1] if turn_second else images
+    second = SYMMETRIES[symmetry](second)
     out_pairs, out_peak, out_shift = [], [], []
     with ThreadPoolExecutor(threads) as pool:
         for start in range(0, m, block):
@@ -208,14 +233,83 @@ def correlation_at(a: np.ndarray, b: np.ndarray, dy: int, dx: int) -> float:
     return float(np.corrcoef(a[ya, xa].ravel(), b[yb, xb].ravel())[0, 1])
 
 
-def null_peak_correlations(images: np.ndarray, classes: Sequence[int], block: int = 64
-                           ) -> np.ndarray:
-    """The peak correlation of every same-class pair, the second image turned by 180°: what
-    the search finds between two images of one texture that share no pixel."""
+def same_class_pairs(classes: Sequence[int]) -> List[Tuple[int, int]]:
+    """Every pair ``(i, j)``, ``i < j``, of images of one class."""
     classes = np.asarray(classes)
-    pairs = [(i, int(j)) for i in range(len(classes))
-             for j in np.flatnonzero(classes == classes[i]) if j > i]
-    return peak_correlations(images, pairs, turn_second=True, block=block)[1]
+    return [(i, int(j)) for i in range(len(classes))
+            for j in np.flatnonzero(classes == classes[i]) if j > i]
+
+
+def surrogates(images: np.ndarray, seed: int, index: Sequence[int] = None) -> np.ndarray:
+    """A phase-randomised surrogate of each image (Theiler et al. 1992): the same Fourier
+    amplitudes, hence the same autocorrelation and smoothness, with phases drawn at random,
+    hence no region in common with any image. Each is centred and scaled to its image's
+    standard deviation; image k draws its phases from ``(seed, index[k])``."""
+    images = np.asarray(images, dtype=np.float64)
+    index = range(len(images)) if index is None else index
+    out = np.empty_like(images)
+    for k, (a, key) in enumerate(zip(images, index)):
+        F = np.fft.rfft2(a)
+        phases = np.random.default_rng([seed, int(key)]).uniform(0.0, 2 * np.pi, F.shape)
+        s = np.fft.irfft2(np.abs(F) * np.exp(1j * phases), s=a.shape)
+        s -= s.mean()
+        sd = s.std()
+        out[k] = s * (a.std() / sd) if sd > 0 else s
+    return out
+
+
+def surrogate_null(images: np.ndarray, classes: Sequence[int], seed: int, block: int = 32
+                   ) -> Tuple[np.ndarray, np.ndarray]:
+    """The peak correlation of every same-class pair ``(i, j)``, ``i < j``, image j replaced
+    by its surrogate: what the search finds between two images of one texture that share no
+    pixel. Returns ``(pairs (m, 2), peak (m,))``. The classes are taken one at a time, to
+    keep the memory small."""
+    classes = np.asarray(classes)
+    out_pairs, out_peaks = [], []
+    for c in np.unique(classes):
+        idx = np.flatnonzero(classes == c)
+        sub = np.asarray(images)[idx]
+        pairs = [(a, b) for a in range(len(idx)) for b in range(a + 1, len(idx))]
+        sur = surrogates(sub, seed, index=idx)
+        P, peak, _ = peak_correlations(sub, pairs, second=sur, block=block)
+        out_pairs.append(idx[P])
+        out_peaks.append(peak)
+    if not out_pairs:
+        return np.zeros((0, 2), int), np.zeros(0)
+    return np.concatenate(out_pairs), np.concatenate(out_peaks)
+
+
+def overlap_calibration(paths: Sequence, crop: int = 160, offset: Tuple[int, int] = (20, 30)
+                        ) -> np.ndarray:
+    """The correlation of two overlapping crops of each image, each JPEG-encoded again with
+    the image's own quantisation tables: what a true overlap between two crops of one strip
+    image, compressed apart, gives. The crops are ``crop`` pixels square, the second shifted
+    by ``offset``, so that they share ``(crop - dy) x (crop - dx)`` pixels."""
+    import io
+
+    from PIL import Image
+
+    dy, dx = offset
+    out = np.empty(len(paths))
+    for k, p in enumerate(paths):
+        with Image.open(p) as im:
+            tables = getattr(im, "quantization", None)
+            grey = im.convert("L")
+        if grey.size != (SIDE, SIDE):
+            raise ValueError(f"{p}: {grey.size}, not {SIDE} x {SIDE}")
+
+        def encoded(box):
+            buf = io.BytesIO()
+            kwargs = {"qtables": tables} if tables else {"quality": 95}
+            grey.crop(box).save(buf, "JPEG", **kwargs)
+            buf.seek(0)
+            with Image.open(buf) as again:
+                return np.asarray(again.convert("L"), dtype=np.float64)
+
+        a = encoded((0, 0, crop, crop))
+        b = encoded((dx, dy, dx + crop, dy + crop))
+        out[k] = np.corrcoef(a[dy:, dx:].ravel(), b[:crop - dy, :crop - dx].ravel())[0, 1]
+    return out
 
 
 def threshold_from_null(null_peaks: np.ndarray) -> float:
@@ -225,6 +319,51 @@ def threshold_from_null(null_peaks: np.ndarray) -> float:
     while k / 100.0 <= top:
         k += 1
     return k / 100.0
+
+
+def power_quantile(values: np.ndarray, p: float = 0.01) -> float:
+    """The p-quantile of ``values``: the (n + 1)p-th smallest, as the repository's other
+    quantiles (``method="weibull"``)."""
+    return float(np.quantile(np.asarray(values, dtype=float), p, method="weibull"))
+
+
+def threshold_from_power(calibration: np.ndarray, classes: Sequence[int],
+                         p: float = 0.01) -> float:
+    """The largest hundredth at or below the smallest per-class p-quantile of the true
+    overlaps' correlations: in every class, at least 1 - p of them reach it."""
+    calibration, classes = np.asarray(calibration, dtype=float), np.asarray(classes)
+    low = min(power_quantile(calibration[classes == c], p) for c in np.unique(classes))
+    k = int(np.floor(low * 100.0 + 1e-9))
+    while k / 100.0 > low:
+        k -= 1
+    return k / 100.0
+
+
+def threshold(null_peaks: np.ndarray, calibration: np.ndarray, classes: Sequence[int]
+              ) -> Tuple[float, float, float]:
+    """``(tau, tau_null, tau_power)``, tau the lower of the two: missing a true overlap leaks
+    a test image into training, grouping two distinct images only makes a split cautious."""
+    tau_null = threshold_from_null(null_peaks)
+    tau_power = threshold_from_power(calibration, classes)
+    return min(tau_null, tau_power), tau_null, tau_power
+
+
+def code_digest() -> str:
+    """The SHA-256 of this module's code without its docstrings and comments (of its syntax
+    tree): what a cache of the search is keyed on, so that rewording a docstring does not
+    call for a search again, while any change of code does."""
+    import ast
+    import hashlib
+
+    with open(__file__, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if (isinstance(body, list) and body and isinstance(body[0], ast.Expr)
+                and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)):
+            node.body = body[1:] or [ast.Pass()]
+    return hashlib.sha256(ast.dump(tree).encode("utf-8")).hexdigest()
 
 
 def groups(n: int, pairs: Sequence[Tuple[int, int]]) -> np.ndarray:

@@ -6,6 +6,10 @@ looked at before, and why the near-duplicate rule is not the one the design docu
 proposed, is in *Before the rules were fixed* below. A change made after the manifest is
 built is recorded here as an amendment, with its reason.
 
+**The rules of the sections *Near-duplicates* and *Split*, and the filling of the coils,
+failed on NEU-DET and are replaced by Amendment 1, at the end.** They are kept as they were
+committed.
+
 The images and their labels are real (NEU-DET); the coils, the positions on them, the true
 severity, the scrap bands and the flatness are simulated. Every row the simulator writes says
 so: `neu-det-v1+sim-coil-v1`, and `synthetic-cal-v1` for the flatness profiles. Conclusions
@@ -127,3 +131,74 @@ Looked at on 16 December 2026, without any result of the loop (there is none yet
   holds overlapping crops of the same strip images.
 
 Hence the rule above: pixels, all pairs, a threshold from a null.
+
+## Amendment 1: the declared near-duplicate rule failed
+
+Written on 16 December 2026, after the declared search had run on NEU-DET and before the
+amended search ran; no manifest had been built.
+
+**What the declared rule gave.** The 180° null reached a peak of 0.9954, so the threshold
+was 1.00, and 23 pairs met it: crops whose shared region is identical to the last bit of
+single precision. The rule was meant to find every overlapping crop; it found almost none.
+
+**Why it failed.** Its null assumed that no image of NEU-DET is another turned by 180°. That
+is false: the highest null peaks all come from `inclusion_1` to `inclusion_10`, which match
+each other turned by 180° over regions of up to 164 × 198 pixels (`inclusion_1` against
+`inclusion_10` turned: 0.9945). The dataset holds turned copies, so a null built by turning
+images contains copies. Two more facts came out of the same search:
+
+- NEU-DET is made mostly of overlapping crops. At a peak of 0.98, 1,519 pairs link 1,280 of
+  the 1,800 images into 301 groups, the largest of 113 images; 235 of the 300 crazing
+  images, 277 of the 300 pitted_surface images. Every class is concerned. The rule of the
+  *Split* section, every image with a near-duplicate in the pool, cannot hold: a class has
+  180 pool places.
+- Most peaks between 0.90 and 0.97 were found at shifts that leave a strip less than 100
+  pixels wide (for inclusion, 1,153 of the 1,262 peaks in [0.90, 0.93)), in the smooth
+  classes (inclusion, pitted_surface): a 50-pixel strip of a smooth texture correlates by
+  chance. One pair of two classes is identical over 96 × 152 pixels (`inclusion_272` and
+  `scratches_69`).
+
+A calibration of true overlaps was also run: two overlapping crops (160 × 160 pixels,
+sharing 140 × 130) of each of 600 images, each encoded again in JPEG with the image's own
+quantisation tables, as two crops of one strip image compressed apart. Their correlation was
+0.969 at the lowest (scratches), and its 1st percentile 0.974 at the lowest (rolled-in_scale).
+
+**The amended rule**, fixed before its results were seen:
+
+- *Overlap.* At least 100 × 100 pixels (each side at least 100): no thin strip.
+- *Symmetries.* The second image of a pair is also taken under each of the seven other
+  symmetries of the square (turned by 90°, 180°, 270°, mirrored about either axis or either
+  diagonal). Every pair is searched as it is; the pairs of one class under the seven
+  symmetries. Turned or mirrored copies across two classes are not searched.
+- *Null.* The second image of every pair of one class is replaced by a phase-randomised
+  surrogate (Theiler et al. 1992): the same Fourier amplitudes, hence the same smoothness,
+  and random phases, hence no region in common with any image. Unlike a turned image, a
+  surrogate cannot be a copy. `τ_null` is the smallest hundredth above the largest of these
+  269,100 null peaks.
+- *Power.* Every image gives a true overlap as above (`neardup.overlap_calibration`);
+  `τ_power` is the largest hundredth at or below the smallest per-class 1st percentile of
+  their correlations (the (n + 1)p-th smallest, as the repository's other quantiles).
+- *Threshold.* `τ = min(τ_null, τ_power)`. Missing a true overlap leaks a test image into
+  the training images; grouping two distinct images only makes the split more cautious.
+  Both values are reported.
+- *Groups.* The connected components of the pairs at or above τ, under any symmetry.
+
+**The amended split.** A group never spans two subsets: groups, not images, are assigned.
+The groups are taken from the largest down (ties in a random order, seed 2026). Each goes to
+a subset where none of its classes exceeds its target (180 / 60 / 60 images per class),
+drawn with a probability proportional to the room the subset has left for the group's
+images; a group that fits nowhere goes where it exceeds the targets least (ties: pool, A/B
+slice, test). The counts per class and subset are recorded; with large groups they can
+differ from 180 / 60 / 60. The perception's split, which is by image, is not reused: it puts
+overlapping crops on both sides.
+
+**The amended coils.** The images of one group are crops of one region of a strip: they sit
+on one coil, within 0.1 m of the group's position in each direction (the physical size of a
+NEU-DET crop is not published; 0.1 m is declared). A coil is filled with whole groups: in the
+pool and the test, after drawing its mixture `p ~ Dirichlet(α, …, α)`, it takes groups one at
+a time (a class drawn from `p` among the classes that still have groups, a group counted
+under its most frequent class, then one of that class's groups at random) until it holds at
+least 20 images; the subset's last coil takes the groups left. The A/B slice has one coil
+per group, and the slice scored by the A/B gate holds one image per coil, drawn at random
+(seed 2026): two crops of one region are not independent units. The other images of an A/B
+group stay on its coil, in no training set and no slice.
