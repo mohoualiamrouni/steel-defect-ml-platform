@@ -27,6 +27,12 @@
 # these and no other, and runs the test suite. To refresh the file, replace the list with
 # the `pip freeze` of a later green run of the job `test`, without the "+cpu" labels, and
 # name that run here.
+#
+# Added on 16 December 2026, without changing any other line: timm, which the perception
+# imports, and the six packages it brings that the file did not hold (hf-xet, httpcore2,
+# httpx2, huggingface_hub, safetensors, truststore). Their versions are those pip resolved
+# for the CI's platform (manylinux x86_64, CPython 3.12) under this file's constraints;
+# the job `locked` checks them like the others.
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
 aiosignal==1.4.0
@@ -67,7 +73,11 @@ gunicorn==26.2.0
 h11==0.16.0
 h5py==3.16.0
 hdbscan==0.8.44
+hf-xet==1.8.2
+httpcore2==2.18.1
+httpx2==2.18.1
 huey==3.5.5
+huggingface_hub==2.7.0
 idna==3.22
 ImageIO==2.38.2
 imbalanced-learn==0.14.2
@@ -125,6 +135,7 @@ python-multipart==0.0.34
 PyYAML==6.0.4
 requests==2.34.2
 ruptures==1.1.10
+safetensors==0.8.0
 scikit-image==0.26.0
 scikit-learn==1.10.0
 scipy==1.18.1
@@ -143,9 +154,11 @@ statsmodels==0.15.0
 sympy==1.14.0
 threadpoolctl==3.8.0
 tifffile==2026.12.12
+timm==1.0.32
 torch==2.15.0
 torchvision==0.29.2
 tqdm==4.70.1
+truststore==0.10.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 umap-learn==0.6.0
