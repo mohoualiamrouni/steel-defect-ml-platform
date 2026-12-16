@@ -88,7 +88,7 @@ The results go to `outputs_perception_neu_summary.json`, with the images' finger
 weights' digests and the environment, and to the README, whatever they are. The test images
 are used once, for this report.
 
-## Amendment, 16 December 2026, before any result
+## Amendment, before any result
 
 The analysis had computed nothing yet when the position embedding's resampling was fixed.
 A check on 20 NEU-DET images, with no label and no head, had compared the DINOv2 embedding

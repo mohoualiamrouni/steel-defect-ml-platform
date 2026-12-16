@@ -87,9 +87,42 @@ results are reported as measured:
   0.0062. Entropy and coreset sampling stay well below random up to 400 labels. The full
   curve, with standard deviations, is under `P1_curve` in the summary.
 
-These numbers come from runs of the script from the images, with NumPy, SciPy,
-scikit-learn and torch on one thread (the morphology features are still extracted by one
-process per core) and the package versions of `requirements-lock.txt`: P1's from a run on
+The inspection loop's perception (`steeldefect_perception`) was compared on the same
+images under a protocol committed before any result (`steeldefect_perception/PROTOCOL.md`;
+`run_perception_neu.py`, summary in `outputs_perception_neu_summary.json`). The split is
+by image, 1,080 pool / 360 validation / 360 test images, with seed 2026.
+
+- **Perception, H5**: a multinomial logistic head was trained on 50 labeled images. With
+  a frozen DINOv2 ViT-S/14 embedding, it reaches a mean macro-F1 of 0.9729 on the 360 test
+  images; with the frozen EfficientNet-B0 embedding above, 0.9424. The gain is +0.0305,
+  with a 95% interval from +0.0143 to +0.0469. The interval comes from a paired bootstrap
+  that resamples the 20 labeled sets and the test images together, with 2,000
+  replicates. It lies above 0, so H5 holds.
+  - In 2 of the 20 sets, EfficientNet-B0 does better, by at most 0.0084. In 11 sets, an
+    exact McNemar test favours DINOv2 at p < 0.05; in none does it favour
+    EfficientNet-B0.
+  - A temperature fitted by cross-validation within the 50 labels brings the DINOv2
+    head's ECE from 0.0469 to 0.0208 (basic bootstrap interval 0.0105 to 0.0237; target
+    0.05) and its Brier score from 0.0472 to 0.0424. All 20 temperatures are below 1:
+    the regularised head is underconfident. In 5 sets the temperature sits at the
+    search's lower bound of 0.05, where the likelihood of the out-of-fold predictions was
+    still rising.
+  - For EfficientNet-B0 the temperature does not help: ECE from 0.0365 to 0.0374, Brier
+    from 0.0826 to 0.0889.
+  - Embedding the 1,800 images with DINOv2 took 103 and 175 seconds in two runs on the
+    12 threads of the development machine; the budget was 10 minutes. One thread and
+    twelve give the same embeddings.
+  - A second run, which computed both embeddings again from the images, gave the same
+    results, set by set; the summary is that run's. Both ran with the versions of
+    `requirements-lock.txt`, timm included.
+  - The weights are checked against their SHA-256 before they are loaded. The embedding
+    equals that of the reference implementation (Hugging Face transformers) when both
+    resample the position embedding as DINOv2's own code does; the protocol's amendment
+    says why that resampling was fixed before any result.
+
+The P1 and P2 numbers come from runs of `run_neu_p1p2.py` from the images, with NumPy,
+SciPy, scikit-learn and torch on one thread (the morphology features are still extracted by
+one process per core) and the package versions of `requirements-lock.txt`: P1's from a run on
 14 December, P2's from a run on 15 December (`--only p2`), after the Hu round-off fix. The
 summary records, under `environment`, the versions of Python and of the nine packages the
 numbers depend on, with the thread pools, a SHA-256 fingerprint of the 1,800 files and
@@ -263,9 +296,12 @@ runs the A/B decision job on that run twice: on SQLite in the `test` job, and on
 the `spark` job. The contract holds after both runs.
 
 So far only the A/B decision job goes through the store; the other jobs still take a
-SparkSession. The rest of the loop is not built yet: a frozen DINOv2 backbone for
-perception, a coil simulator on NEU-DET images, a local orchestrator with an annotation
-oracle, the cutting regret, the monitoring.
+SparkSession. The perception is built (`steeldefect_perception`: the frozen DINOv2
+backbone with its checked weights, the calibrated head, its registered model
+`steeldefect_perception`; the OBT names the head in `classifier_model_version`), and
+compared on NEU-DET above. The rest of the loop is not built yet: a coil simulator on
+NEU-DET images, a local orchestrator with an annotation oracle, the cutting regret, the
+monitoring.
 
 ## Status
 
@@ -326,7 +362,9 @@ included.
 ```text
 steeldefect_active_learning/  P1   defect_clustering/  P2   datamining/  P3
 steeldefect_ssl/              P4   flatness_clustering/     coil flatness clustering
-steeldefect_platform/  OBT schema, jobs DAG, MLflow registry, ingestion, drift, tests
+steeldefect_platform/  OBT schema, data contract and stores, jobs DAG, MLflow registry,
+                       ingestion, drift, tests
+steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 protocol
 databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
 DEPLOY_RUNBOOK.md      deploy and operate
 ```
