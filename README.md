@@ -223,11 +223,49 @@ versions it resolved. The job `locked` runs the same suites with the exact versi
 that the installed versions are the lock's and no other. When `test` fails and `locked`
 passes, the cause is a new upstream release; the Monday run shows one even without a push.
 The job `spark` runs the Databricks jobs of the flatness and P2 pipelines, P1's pool build,
-P3's cutting plan and P4's write of novelty candidates, on a local Spark session with
-Delta Lake (pyspark 3.5.5 and
-delta-spark 3.2.1, pinned because pyspark 3.5.6 and later break Delta's table overwrite).
+P3's cutting plan, P4's write of novelty candidates, and the data contract's Spark store
+with the A/B decision job on its CI fixture, on a local Spark session with Delta Lake
+(pyspark 3.5.5 and delta-spark 3.2.1, pinned because pyspark 3.5.6 and later break Delta's
+table overwrite).
 A fourth job executes the six notebooks, on Mondays and on demand. GitHub disables
 scheduled workflows in a public repository after 60 days without activity.
+
+## Data contract
+
+The pipelines are being joined into one inspection loop that exchanges rows under a single
+contract (`steeldefect_platform/contract.py`). The contract's entities are coils, images
+placed on their coils, defects (the OBT), labels (appended, never updated) and drift
+checks, beside the tables of the A/B gate. Each table has a key, and every derived row
+names its source (`source_version`) and the run that wrote it (`run_id`). Five
+invariants hold after a run, and `contract.violations(store)` lists any that does not:
+
+- **keys**: no key is shared or left partly NULL, and an image points to a coil of the
+  store, a defect to an image and to that image's coil, a label to an image;
+- **one embedding space per read**: a read returns the vectors of one model, all of that
+  model's dimension, and every stored vector belongs to a defect;
+- **provenance**: every row fills `source_version`, and outside production none carries
+  the production prefix;
+- **no label leakage**: no image or coil of an evaluation slice is in a training manifest,
+  and only the modules listed in `LABEL_READERS` name the labels table (a test reads the
+  code);
+- **determinism**: `contract.checksums` digests each table without its volatile columns
+  (write times, random ids), and two runs with the same seed give the same digests.
+
+The jobs reach the tables through one storage interface (`steeldefect_platform/storage.py`)
+with two implementations: Spark and Delta on Databricks, SQLite and Parquet on a laptop and
+in the CI. The SQLite store checks each value against its column's type, as Spark checks a
+DataFrame against its schema, and keeps embeddings in Parquet, one file per model. A job's
+SQL is written once and runs on both, with named parameters (`:name`).
+`steeldefect_platform/fixture.py` writes a small seeded run (`source_version` `ci-fixture`):
+coils split into training, validation and test coils, images, defects with embeddings,
+labels, two training manifests and an evaluation slice of one image per test coil. The CI
+runs the A/B decision job on that run twice: on SQLite in the `test` job, and on Delta in
+the `spark` job. The contract holds after both runs.
+
+So far only the A/B decision job goes through the store; the other jobs still take a
+SparkSession. The rest of the loop is not built yet: a frozen DINOv2 backbone for
+perception, a coil simulator on NEU-DET images, a local orchestrator with an annotation
+oracle, the cutting regret, the monitoring.
 
 ## Status
 
@@ -238,7 +276,8 @@ and on CPU. In the Databricks bundle, the seed, registry demo and daily OBT task
 17) run simplified stand-in notebooks rather than the tested package (the registry demo
 only registers two model versions and runs no A/B test); the header of `databricks.yml`
 explains why. The A/B decision job runs the tested gate; it has not been deployed, and
-nothing in this repository writes the evaluation slice or the training manifests it reads.
+no model of this repository writes the evaluation slice or the training manifests it reads
+(the CI fixture writes synthetic ones, to run the job on the local store and on Delta).
 The flatness, defect-regrouping and active-learning pool-build jobs run the tested package
 too, as does P3's cutting-plan job, which the demo notebook runs (the daily `cutting_plan`
 task is a stand-in that writes a severity summary to a table of its own,
