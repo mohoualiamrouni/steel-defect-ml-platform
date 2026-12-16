@@ -160,9 +160,11 @@ def obt_struct_type():
         StructField("al_cycle", IntegerType(), True),
         StructField("ingest_ts", TimestampType(), True),
         StructField("source_version", StringType(), True),
-        # provenance (data contract): the run that wrote the row, the severity model
+        # provenance (data contract): the run that wrote the row, the severity model, and
+        # the perception head (cnn_model_uri names its backbone)
         StructField("run_id", StringType(), True),
         StructField("severity_model_version", StringType(), True),
+        StructField("classifier_model_version", StringType(), True),
     ]
     return StructType(fields)
 
@@ -207,7 +209,7 @@ CREATE TABLE IF NOT EXISTS {OBT_TABLE} (
   coil_length_m DOUBLE, coil_width_m DOUBLE,
   crop_uri STRING, mask_uri STRING,
   is_labeled BOOLEAN, al_cycle INT, ingest_ts TIMESTAMP, source_version STRING,
-  run_id STRING, severity_model_version STRING
+  run_id STRING, severity_model_version STRING, classifier_model_version STRING
 )
 USING DELTA
 PARTITIONED BY (date_key, line_id)

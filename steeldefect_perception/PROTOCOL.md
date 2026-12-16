@@ -87,3 +87,17 @@ with Holm's method.
 The results go to `outputs_perception_neu_summary.json`, with the images' fingerprint, the
 weights' digests and the environment, and to the README, whatever they are. The test images
 are used once, for this report.
+
+## Amendment, 16 December 2026, before any result
+
+The analysis had computed nothing yet when the position embedding's resampling was fixed.
+A check on 20 NEU-DET images, with no label and no head, had compared the DINOv2 embedding
+with Hugging Face transformers' `Dinov2Model` (`facebook/dinov2-small`, revision
+`ed25f3a31f01632728cabb09d1542f84ab7b0056`), the reference implementation, on the same
+224 × 224 input. timm's loader resamples DINOv2's 37 × 37 position embedding to 16 × 16
+with antialiasing: the class token differed from the reference's by a cosine of 0.974 to
+0.990. The backbone now resamples it as the code of facebookresearch/dinov2 does (bicubic,
+no antialiasing, a scale factor of (16 + 0.1) / 37). With that same interpolation in the
+reference, the two embeddings are equal: the largest difference is 0. transformers 4.57.2
+as installed resamples to the size 16 × 16 without the 0.1, which leaves a cosine of at
+least 0.9963 with this embedding. Nothing else in the protocol changes.
