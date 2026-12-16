@@ -39,7 +39,7 @@ if shutil.which("java") is None and not os.environ.get("JAVA_HOME"):
 from steeldefect_platform import contract  # noqa: E402
 from steeldefect_platform.fixture import FIXTURE_BACKBONE, build_fixture  # noqa: E402
 from steeldefect_platform.obt_schema import (  # noqa: E402
-    OBT_TABLE, obt_struct_type, table_columns,
+    COMPANION_DDL, OBT_TABLE, obt_struct_type, table_columns,
 )
 from steeldefect_platform.storage import SparkStore  # noqa: E402
 
@@ -80,7 +80,15 @@ def test_the_obt_struct_type_and_its_ddl_name_the_same_columns():
         (("date_key", "string"), ("date_key", "date"))]
 
 
+def _drop_contract_tables(spark):
+    """The module's tests share one session and its warehouse: each starts from none of
+    the contract's tables."""
+    for table in (OBT_TABLE, *COMPANION_DDL):
+        spark.sql(f"DROP TABLE IF EXISTS {table}")
+
+
 def test_the_spark_store_creates_appends_merges_and_queries(spark):
+    _drop_contract_tables(spark)
     store = SparkStore(spark)
     store.create_table(COILS)
     assert store.has_table(COILS) and store.columns(COILS) == [n for n, _ in table_columns(COILS)]
@@ -108,6 +116,7 @@ def test_the_fixture_and_the_decision_job_keep_the_contract_on_delta(spark, monk
     for name in ("alias_version", "promote", "promote_if_champion", "use_registry"):
         monkeypatch.setattr(registry, name, refuse)
 
+    _drop_contract_tables(spark)      # the coils of the previous test have no provenance
     store = SparkStore(spark)
     fixture = build_fixture(store, seed=0)
     assert contract.violations(store) == []
