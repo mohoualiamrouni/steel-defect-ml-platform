@@ -257,6 +257,34 @@ COMPANION_DDL: Dict[str, str] = {
         " alpha DOUBLE, drift BOOLEAN, n_reference INT, n_current INT,"
         " source_version STRING, checked_ts TIMESTAMP) USING DELTA"
     ),
+    # The coil simulator's truth (steeldefect_simulator): what each simulated coil is made
+    # of, each image's true severity, and each coil's flatness profile. Like the labels,
+    # only the modules of contract.TRUTH_READERS read these three tables.
+    # One row per simulated coil: the concentration alpha of its class mixture, the
+    # mixture drawn (a JSON list, in the order of the classes), its scrap band if any.
+    "steeldefect.sim_coils": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.sim_coils ("
+        " coil_id STRING, alpha DOUBLE, disposition INT, n_images INT,"
+        " class_mixture STRING, scrap_band_start_m DOUBLE, scrap_band_end_m DOUBLE,"
+        " source_version STRING, run_id STRING, created_ts TIMESTAMP) USING DELTA"
+    ),
+    # One row per image placed on a simulated coil: the defect area of its annotated boxes,
+    # the draws of the severity rule, and the true severity (raised in a scrap band).
+    "steeldefect.sim_images": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.sim_images ("
+        " image_id STRING, coil_id STRING, n_boxes INT, n_boxes_other_class INT,"
+        " defect_area DOUBLE, severity_noise DOUBLE, severity_outlier DOUBLE,"
+        " severity_rule DOUBLE, in_scrap_band BOOLEAN, severity_true DOUBLE,"
+        " source_version STRING, run_id STRING, created_ts TIMESTAMP) USING DELTA"
+    ),
+    # One row per simulated coil: the flatness pattern and the seed its profile is generated
+    # from (flatness_clustering.data.generate_flatness_data; source_version synthetic-cal-v1).
+    "steeldefect.sim_flatness": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.sim_flatness ("
+        " coil_id STRING, pattern STRING, class_id INT, profile_seed BIGINT,"
+        " width_points INT, length_points INT, source_version STRING, run_id STRING,"
+        " created_ts TIMESTAMP) USING DELTA"
+    ),
     "steeldefect.al_candidates": (
         "CREATE TABLE IF NOT EXISTS steeldefect.al_candidates ("
         " segmentation_id STRING, image_id STRING, al_cycle INT, strategy STRING,"
