@@ -22,7 +22,9 @@ registry versions that produced them. The job:
    (``promotion.plan_promotion`` and ``apply_promotion``: a read, then a write, which MLflow
    cannot make atomic), and records the outcome as a second row.
 
-Spark is injected by Databricks.
+The tables are reached through a store (``steeldefect_platform.storage``): Databricks
+injects a SparkSession, which the job wraps (Delta tables); locally and in the CI it takes
+an SQLite store. Its queries are written once, for both.
 
     run:  main(spark, eval_dataset_id="2026-05-eval", model_a_version=6, model_b_version=7,
                model_name="main.steeldefect.steeldefect_segmenter", registry_uri="databricks-uc")
@@ -100,6 +102,11 @@ def _name(value: Any, name: str) -> str:
     return value
 
 
+def _store(target):
+    from steeldefect_platform.storage import as_store
+    return as_store(target)
+
+
 def load_eval_slice(spark, eval_dataset_id: str):
     """The rows of one evaluation slice, as a pandas DataFrame.
 
@@ -107,8 +114,9 @@ def load_eval_slice(spark, eval_dataset_id: str):
     to select other slices.
     """
     _name(eval_dataset_id, "eval_dataset_id")
-    return spark.sql(f"SELECT * FROM {SLICES_TABLE} WHERE eval_dataset_id = :eval_dataset_id",
-                     args={"eval_dataset_id": eval_dataset_id}).toPandas()
+    return _store(spark).query(
+        f"SELECT * FROM {SLICES_TABLE} WHERE eval_dataset_id = :eval_dataset_id",
+        {"eval_dataset_id": eval_dataset_id})
 
 
 def slice_errors(df, model_a_version: int, model_b_version: int) -> List[str]:
@@ -161,8 +169,7 @@ def register_slice_view(spark, df) -> None:
     provenance queries join."""
     pairs = ([(str(i), str(c)) for i, c in zip(df[ID_COL], df[CLUSTER_COL])]
              if {ID_COL, CLUSTER_COL} <= set(df.columns) else [])
-    (spark.createDataFrame(pairs, schema="image_id STRING, coil_id STRING")
-     .createOrReplaceTempView(SLICE_VIEW))
+    _store(spark).temp_view(SLICE_VIEW, pairs, "image_id STRING, coil_id STRING")
 
 
 def training_overlap_errors(spark, model_name: str, model_a_version: int,
@@ -174,7 +181,7 @@ def training_overlap_errors(spark, model_name: str, model_a_version: int,
     image of a coil that was partly used in training is not independent of the training
     set. A version with no row there cannot be checked, and fails closed.
     """
-    found = spark.sql(
+    found = _store(spark).query(
         f"SELECT m.model_version AS model_version,"
         f" COUNT(DISTINCT s.image_id) AS n_images, COUNT(DISTINCT c.coil_id) AS n_coils"
         f" FROM {MANIFEST_TABLE} m"
@@ -182,8 +189,8 @@ def training_overlap_errors(spark, model_name: str, model_a_version: int,
         f" LEFT JOIN {SLICE_VIEW} c ON m.coil_id = c.coil_id"
         f" WHERE m.model_name = :model_name AND m.model_version IN (:version_a, :version_b)"
         f" GROUP BY m.model_version",
-        args={"model_name": model_name, "version_a": model_a_version,
-              "version_b": model_b_version}).toPandas()
+        {"model_name": model_name, "version_a": model_a_version,
+         "version_b": model_b_version})
     overlap = {int(r.model_version): (int(r.n_images), int(r.n_coils))
                for r in found.itertuples()}
     errors = []
@@ -212,7 +219,8 @@ def prior_decisions(spark, model_name: str, model_b_version: int, eval_dataset_i
     keeps none. Each one comes with its slice, its gate version and the statuses of its
     promotion rows.
     """
-    decided = spark.sql(
+    store = _store(spark)
+    decided = store.query(
         f"SELECT DISTINCT d.decision_id AS decision_id, d.model_a_version AS model_a_version,"
         f" d.eval_dataset_id AS eval_dataset_id, d.slice_sha256 AS slice_sha256,"
         f" d.gate_version AS gate_version, d.promotion_status AS promotion_status"
@@ -223,13 +231,13 @@ def prior_decisions(spark, model_name: str, model_b_version: int, eval_dataset_i
         f" AND d.model_b_version = :version_b AND d.conclusion <> 'invalid_input'"
         f" AND (d.eval_dataset_id = :eval_dataset_id OR d.slice_sha256 = :slice_sha256"
         f" OR s.image_id IS NOT NULL)",
-        args={"model_name": model_name, "version_b": model_b_version,
-              "eval_dataset_id": eval_dataset_id, "slice_sha256": digest}).toPandas()
-    promotions = spark.sql(
+        {"model_name": model_name, "version_b": model_b_version,
+         "eval_dataset_id": eval_dataset_id, "slice_sha256": digest})
+    promotions = store.query(
         f"SELECT decision_id, promotion_status FROM {DECISIONS_TABLE}"
         f" WHERE event = 'promotion' AND model_name = :model_name"
         f" AND model_b_version = :version_b",
-        args={"model_name": model_name, "version_b": model_b_version}).toPandas()
+        {"model_name": model_name, "version_b": model_b_version})
     outcomes: Dict[str, List[str]] = {}
     for r in promotions.itertuples():
         outcomes.setdefault(str(r.decision_id), []).append(str(r.promotion_status))
@@ -257,26 +265,22 @@ def ensure_tables(spark) -> None:
     (empty, it makes the provenance check fail closed, with its reason; the slice table is
     the training job's to create), and add to an older decisions table the columns it
     lacks, whose rows keep NULL there (``gate_version`` NULL marks them)."""
-    from steeldefect_platform.obt_schema import COMPANION_DDL, ddl_columns
+    from steeldefect_platform.obt_schema import ddl_columns
 
+    store = _store(spark)
     for table in (DECISIONS_TABLE, DECISION_IMAGES_TABLE, MANIFEST_TABLE):
-        spark.sql(COMPANION_DDL[table])
-    have = {c.lower() for c in spark.table(DECISIONS_TABLE).columns}
-    missing = [f"{name} {kind}" for name, kind in ddl_columns(DECISIONS_TABLE)
+        store.create_table(table)
+    have = {c.lower() for c in store.columns(DECISIONS_TABLE)}
+    missing = [(name, kind) for name, kind in ddl_columns(DECISIONS_TABLE)
                if name.lower() not in have]
     if missing:
-        spark.sql(f"ALTER TABLE {DECISIONS_TABLE} ADD COLUMNS ({', '.join(missing)})")
+        store.add_columns(DECISIONS_TABLE, missing)
 
 
 def append_rows(spark, table: str, rows: List[Dict[str, Any]]) -> None:
     """Append rows with the table's own schema: Spark does not infer the type of a column
     that is None on every row, and a TIMESTAMP column takes a datetime."""
-    from steeldefect_platform.obt_schema import ddl_columns, ddl_schema
-
-    names = [name for name, _ in ddl_columns(table)]
-    data = [tuple(row.get(name) for name in names) for row in rows]
-    (spark.createDataFrame(data, schema=ddl_schema(table))
-     .write.format("delta").mode("append").saveAsTable(table))
+    _store(spark).append(table, rows)
 
 
 def _number(value: Any) -> Optional[float]:
@@ -397,6 +401,7 @@ def main(spark, eval_dataset_id: str, model_a_version: Any, model_b_version: Any
            "model_b_version": b, "model_b_uri": version_uri(model_name, b),
            "promote": promote, "config_path": config_path, "registry_uri": registry_uri,
            "id_col": ID_COL, "cluster_col": CLUSTER_COL, "cascade": cascade}
+    spark = _store(spark)
     ensure_tables(spark)
     df = load_eval_slice(spark, eval_dataset_id)
     register_slice_view(spark, df)

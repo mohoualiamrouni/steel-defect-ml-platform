@@ -90,8 +90,9 @@ jobs:
         run: pytest -q -rf
 
   # The Databricks jobs of the flatness and defect-regrouping pipelines, P1's pool build and
-  # P3's cutting plan, run end to end on a local Spark session with Delta Lake, and the
-  # novelty-candidate write of P4: Spark 3.5.5 and Delta 3.2.1 (the bundle's 15.4 runtime
+  # P3's cutting plan, run end to end on a local Spark session with Delta Lake, with the
+  # novelty-candidate write of P4 and the data contract's Spark store (its CI fixture and
+  # the A/B decision job on Delta): Spark 3.5.5 and Delta 3.2.1 (the bundle's 15.4 runtime
   # runs Spark 3.5), Python 3.11 and Java 17. The test job skips these tests (it has no
   # Spark).
   spark:
@@ -113,8 +114,10 @@ jobs:
           # (apache/spark#50739) refuses Delta's saveAsTable overwrite, "Table ... does not
           # support truncate in batch mode" (delta-io/delta#4671); the fix is in no Delta
           # release yet. pandas 2 and pyarrow < 18: what PySpark 3.5 converts from and to.
+          # seaborn and statsmodels: the A/B metrics that the decision job computes.
           pip install "pyspark==3.5.5" "delta-spark==3.2.1" "pandas>=2.0,<2.3" "numpy<2.3" \
-            "pyarrow>=11,<18" scipy scikit-learn matplotlib tqdm mlflow pyyaml pytest
+            "pyarrow>=11,<18" scipy scikit-learn matplotlib seaborn statsmodels tqdm mlflow \
+            pyyaml pytest
 
       - name: Record the resolved versions
         run: pip freeze
@@ -138,7 +141,8 @@ jobs:
             defect_clustering/tests/test_databricks_spark.py \
             steeldefect_platform/tests/test_novelty_candidates_spark.py \
             steeldefect_active_learning/tests/test_al_pool_build_spark.py \
-            datamining/tests/test_cutting_plan_spark.py
+            datamining/tests/test_cutting_plan_spark.py \
+            steeldefect_platform/tests/test_storage_spark.py
 
   # The notebooks are published with their outputs. Running them every week, and on
   # demand, shows when a change in the code or a new release of a dependency breaks one.
