@@ -160,6 +160,9 @@ def obt_struct_type():
         StructField("al_cycle", IntegerType(), True),
         StructField("ingest_ts", TimestampType(), True),
         StructField("source_version", StringType(), True),
+        # provenance (data contract): the run that wrote the row, the severity model
+        StructField("run_id", StringType(), True),
+        StructField("severity_model_version", StringType(), True),
     ]
     return StructType(fields)
 
@@ -203,7 +206,8 @@ CREATE TABLE IF NOT EXISTS {OBT_TABLE} (
   density_per_m2 DOUBLE, coverage_frac DOUBLE,
   coil_length_m DOUBLE, coil_width_m DOUBLE,
   crop_uri STRING, mask_uri STRING,
-  is_labeled BOOLEAN, al_cycle INT, ingest_ts TIMESTAMP, source_version STRING
+  is_labeled BOOLEAN, al_cycle INT, ingest_ts TIMESTAMP, source_version STRING,
+  run_id STRING, severity_model_version STRING
 )
 USING DELTA
 PARTITIONED BY (date_key, line_id)
@@ -218,6 +222,39 @@ TBLPROPERTIES (
 
 #: Companion tables written back by the pipelines (small, not "big").
 COMPANION_DDL: Dict[str, str] = {
+    # The data contract's entities (steeldefect_platform.contract). Every row says where it
+    # comes from (source_version) and which run wrote it (run_id).
+    # One row per coil.
+    "steeldefect.coils": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.coils ("
+        " coil_id STRING, line_id STRING, length_m DOUBLE, width_m DOUBLE,"
+        " grade STRING, customer STRING, source_version STRING, run_id STRING,"
+        " created_ts TIMESTAMP) USING DELTA"
+    ),
+    # One row per image, placed on its coil. split is the subset of the image's coil,
+    # fixed by the run's manifest. An image carries no label: labels are in
+    # steeldefect.labels, which only training and the annotation oracle read.
+    "steeldefect.images": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.images ("
+        " image_id STRING, coil_id STRING, pos_x_m DOUBLE, pos_y_m DOUBLE,"
+        " image_uri STRING, dataset STRING, split STRING, source_version STRING,"
+        " run_id STRING, created_ts TIMESTAMP) USING DELTA"
+    ),
+    # The labels an annotator gave, one row per image and active-learning cycle, appended
+    # and never updated.
+    "steeldefect.labels": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.labels ("
+        " image_id STRING, al_cycle INT, label INT, label_name STRING, labeler STRING,"
+        " labeled_ts TIMESTAMP, source_version STRING, run_id STRING) USING DELTA"
+    ),
+    # One row per drift check: a cohort against its reference, in one embedding space.
+    "steeldefect.drift_checks": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.drift_checks ("
+        " run_id STRING, cohort STRING, reference_cohort STRING,"
+        " embedding_model_uri STRING, statistic STRING, value DOUBLE, p_value DOUBLE,"
+        " alpha DOUBLE, drift BOOLEAN, n_reference INT, n_current INT,"
+        " source_version STRING, checked_ts TIMESTAMP) USING DELTA"
+    ),
     "steeldefect.al_candidates": (
         "CREATE TABLE IF NOT EXISTS steeldefect.al_candidates ("
         " segmentation_id STRING, image_id STRING, al_cycle INT, strategy STRING,"
@@ -360,6 +397,32 @@ def ddl_columns(table: str) -> List[Tuple[str, str]]:
 def ddl_schema(table: str) -> str:
     """A companion table's columns as a Spark DDL schema string (``"name TYPE, ..."``)."""
     return ", ".join(f"{name} {kind}" for name, kind in ddl_columns(table))
+
+
+def _obt_columns() -> List[Tuple[str, str, bool]]:
+    """``(name, type, not_null)`` of the OBT, read from :data:`OBT_DDL`."""
+    body = OBT_DDL[OBT_DDL.index("(") + 1:OBT_DDL.index("\n)")]
+    body = "\n".join(line.split("--", 1)[0] for line in body.splitlines())
+    columns = []
+    for part in (p.strip() for p in body.split(",")):
+        if part:
+            name, kind = part.split(None, 1)
+            not_null = kind.upper().endswith("NOT NULL")
+            columns.append((name, kind[:-len("NOT NULL")].strip() if not_null else kind.strip(),
+                            not_null))
+    return columns
+
+
+def table_columns(table: str) -> List[Tuple[str, str]]:
+    """The ``(name, type)`` columns of the OBT or of a companion table, read from its DDL."""
+    if table == OBT_TABLE:
+        return [(name, kind) for name, kind, _ in _obt_columns()]
+    return ddl_columns(table)
+
+
+def not_null_columns(table: str) -> List[str]:
+    """The columns the table's DDL declares NOT NULL (the companion tables declare none)."""
+    return [name for name, _, not_null in _obt_columns() if not_null] if table == OBT_TABLE else []
 
 
 def ddl_frame(spark, table: str, rows: List[Dict[str, Any]]):

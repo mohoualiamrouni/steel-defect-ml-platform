@@ -32,7 +32,6 @@ NOT_REQUIRED = {
 TEST_ONLY = {
     "pytest": "the test runner, installed next to requirements.txt",
     "packaging": "installed with pytest, which depends on it",
-    "pyarrow": "installed with mlflow; the serving tests build Arrow batches as Spark does",
     "cloudpickle": "optional: its test falls back on the copy that joblib ships",
 }
 
