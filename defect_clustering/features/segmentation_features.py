@@ -10,7 +10,8 @@ Features per region (24 total)
 * **Shape (10):** area, perimeter, eccentricity, solidity, extent,
   major_axis_length, minor_axis_length, orientation, equivalent_diameter,
   bbox_aspect_ratio.
-* **Hu moments (7):** log-transformed Hu moment invariants.
+* **Hu moments (7):** log-transformed Hu moment invariants; one that is zero up to
+  floating-point round-off gives 0.
 * **GLCM texture (6):** contrast, dissimilarity, homogeneity, energy,
   correlation, ASM.
 * **Compactness (1):** 4 * pi * area / perimeter**2.
@@ -81,6 +82,56 @@ def _safe_divide(numerator: float, denominator: float) -> float:
     if denominator == 0.0:
         return 0.0
     return numerator / denominator
+
+
+#: Relative size below which a Hu invariant, or a third-order normalised moment, is
+#: round-off and taken as zero (about 4,500 times the float64 machine epsilon). On 120
+#: NEU-DET images (28,878 regions), the residues reached 1e-15 of the scale they are
+#: measured against and the genuine values started at 1e-7.
+_HU_ROUNDOFF = 1e-12
+
+
+def _hu_invariants(nu: np.ndarray) -> np.ndarray:
+    """Hu's seven invariants from the normalised central moments ``nu[p, q]``, with the
+    ones that are zero up to round-off set to exactly zero.
+
+    The formulas are scikit-image's ``moments_hu``. An invariant that is zero for a shape
+    (the seventh, Hu's skew invariant, for every shape with an axis of symmetry; the
+    third-order ones for a shape with a centre of symmetry) comes out of them as a residue
+    of the cancellation, about 1e-16 of the terms combined. The signed logarithm of
+    :func:`_log_transform_hu` turned that residue into a feature of about +-22, its sign
+    a matter of round-off: on NEU-DET masks, the largest seventh invariant over an image's
+    regions was such a residue in 90 % of the images. So each third-order moment is set
+    to zero below :data:`_HU_ROUNDOFF` times the second-order scale (nu20 + nu02)^1.5, and
+    each invariant below :data:`_HU_ROUNDOFF` times the sum of the absolute values of the
+    terms it combines.
+    """
+    n20, n02, n11 = float(nu[2, 0]), float(nu[0, 2]), float(nu[1, 1])
+    third_floor = _HU_ROUNDOFF * (abs(n20) + abs(n02)) ** 1.5
+    n30, n21, n12, n03 = (v if abs(v) > third_floor else 0.0
+                          for v in (float(nu[3, 0]), float(nu[2, 1]), float(nu[1, 2]),
+                                    float(nu[0, 3])))
+    a, b = n30 - 3 * n12, 3 * n21 - n03
+    c, d = n30 + n12, n21 + n03
+    e = n20 - n02
+    # The same expressions with every term taken in absolute value: their scale.
+    sa, sb = abs(n30) + 3 * abs(n12), 3 * abs(n21) + abs(n03)
+    sc, sd = abs(n30) + abs(n12), abs(n21) + abs(n03)
+    se = abs(n20) + abs(n02)
+    values_and_scales = (
+        (n20 + n02, se),
+        (e ** 2 + 4 * n11 ** 2, se ** 2 + 4 * n11 ** 2),
+        (a ** 2 + b ** 2, sa ** 2 + sb ** 2),
+        (c ** 2 + d ** 2, sc ** 2 + sd ** 2),
+        (a * c * (c ** 2 - 3 * d ** 2) + b * d * (3 * c ** 2 - d ** 2),
+         sa * sc * (sc ** 2 + 3 * sd ** 2) + sb * sd * (3 * sc ** 2 + sd ** 2)),
+        (e * (c ** 2 - d ** 2) + 4 * n11 * c * d,
+         se * (sc ** 2 + sd ** 2) + 4 * abs(n11) * sc * sd),
+        (b * c * (c ** 2 - 3 * d ** 2) - a * d * (3 * c ** 2 - d ** 2),
+         sb * sc * (sc ** 2 + 3 * sd ** 2) + sa * sd * (3 * sc ** 2 + sd ** 2)),
+    )
+    return np.array([v if abs(v) > _HU_ROUNDOFF * s else 0.0 for v, s in values_and_scales],
+                    dtype=np.float64)
 
 
 def _log_transform_hu(hu: np.ndarray) -> np.ndarray:
@@ -211,8 +262,9 @@ def _region_to_vector(
     # -- Hu moments (7) -----------------------------------------------------
     # From the normalised central moments, as Hu (1962) defines them: invariant to
     # translation, scale and rotation. They were computed from the raw central
-    # moments, which grow with the region's size, so they repeated its area.
-    hu_raw = region.moments_hu
+    # moments, which grow with the region's size, so they repeated its area. An
+    # invariant that is zero up to round-off is exactly zero (_hu_invariants).
+    hu_raw = _hu_invariants(region.moments_normalized)
     hu_feats = _log_transform_hu(hu_raw)
 
     # -- GLCM texture (6) ---------------------------------------------------
