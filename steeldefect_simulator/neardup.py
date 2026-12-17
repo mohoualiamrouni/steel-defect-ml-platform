@@ -7,12 +7,13 @@ of at least :data:`MIN_OVERLAP_SIDE` pixels on each side, the Pearson correlatio
 overlapping grey levels reaches the threshold, the second image taken as it is or under one
 of the :data:`SYMMETRIES` of the square (the dataset holds turned copies).
 
-The threshold (:func:`threshold`) is the lower of two values. One comes from a null that
-cannot hold a copy: the same search with the second image replaced by a phase-randomised
-surrogate (:func:`surrogates`, :func:`surrogate_null`), which keeps its smoothness and
-shares no region. The other comes from true overlaps: two overlapping crops of an image,
-each JPEG-encoded again with its quantisation tables (:func:`overlap_calibration`). The
-rules, and why the first ones failed, are in ``SIMULATOR.md`` (Amendment 1).
+Which peaks make near-duplicates is decided in :mod:`linking`, by target and decoy
+(``SIMULATOR.md``, Amendment 2). This module also keeps the tools of the earlier rules,
+whose outcomes the manifest records: a null of phase-randomised surrogates
+(:func:`surrogates`, :func:`surrogate_null`), which keep an image's smoothness and share no
+region with it, and the threshold of Amendment 1 (:func:`threshold`); and the calibration of
+true overlaps, two overlapping crops of an image, each JPEG-encoded again with its
+quantisation tables (:func:`overlap_calibration`), which gives the power of a threshold.
 
 Every pair asked is searched at every allowed shift. The cross-correlations come from FFTs
 of side :data:`FFT_SIDE`, large enough that no allowed shift meets its alias; the sums over

@@ -12,7 +12,7 @@ import pytest
 
 from steeldefect_platform import contract
 from steeldefect_platform.storage import SQLiteStore
-from steeldefect_simulator import annotations, coils as sim, manifest, split
+from steeldefect_simulator import annotations, coils as sim, linking, manifest, split
 
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.skipif(not (manifest.MANIFEST_DIR / manifest.MANIFEST_JSON).exists(),
@@ -30,12 +30,16 @@ def test_it_reads_back_as_recorded_and_keeps_its_rules(neu):
     assert manifest.check(neu) == []
     assert neu["record"]["source_version"] == sim.SOURCE_VERSION
     near = neu["record"]["near_duplicates"]
-    assert near["tau"] == min(near["tau_null"], near["tau_power"])
-    assert near["null"]["largest_peak"] < near["tau_null"]
-    assert near["lowest_peak_kept"] >= near["tau"]
-    assert (neu["pairs"]["peak_correlation"] >= near["tau"]).all()
+    family_of = {s: f for f, members in linking.FAMILIES.items() for s in members}
+    tau = neu["pairs"]["symmetry"].map(lambda s: near["tau"][family_of[s]])
+    assert (neu["pairs"]["peak_correlation"] >= tau).all()
+    assert not set(neu["pairs"]["symmetry"]) & set(linking.DECOYS)
     assert near["pairs"] == len(neu["pairs"][["image_id_a", "image_id_b"]].drop_duplicates())
-    assert set(neu["pairs"]["symmetry"]) <= set(near["symmetries"])
+    for family, table in near["fdr_tables"].items():
+        row = next(r for r in table if r["threshold"] == near["tau"][family])
+        assert row["fdr"] <= near["fdr_level"]
+        below = [r for r in table if r["threshold"] < near["tau"][family]]
+        assert all(r["fdr"] > near["fdr_level"] for r in below)
     counts = neu["record"]["split"]["counts"]
     for (subset, cls), n in images.groupby(["subset", "class_name"]).size().items():
         assert counts[subset][cls] == n

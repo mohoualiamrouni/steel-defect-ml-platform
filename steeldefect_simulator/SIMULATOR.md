@@ -202,3 +202,37 @@ least 20 images; the subset's last coil takes the groups left. The A/B slice has
 per group, and the slice scored by the A/B gate holds one image per coil, drawn at random
 (seed 2026): two crops of one region are not independent units. The other images of an A/B
 group stay on its coil, in no training set and no slice.
+
+## Amendment 2: the surrogate null let chance in; links by target and decoy
+
+Written on 17 December 2026, after the amended search had run and its threshold had been
+seen, and before any manifest was built or any model was scored on a split: the choice below
+could not favour a result.
+
+**What Amendment 1 gave.** The surrogate null peaked at 0.9193, so `τ_null` = 0.92; the true
+overlaps gave `τ_power` = 0.97 (1st percentiles from 0.974, rolled-in_scale, to 0.993,
+patches). So τ = 0.92: 8,882 links, 1,889 of them between two classes, and one group of 628
+images. That group fits no subset, so the split fell short in three classes (pitted_surface:
+31 A/B and 33 test images instead of 60).
+
+**Why.** A phase-randomised surrogate keeps the smoothness of an image, not its structure:
+two real textures of one class correlate by chance more than an image and a surrogate. The
+search measured it. Mirrored images make a null of real textures: NEU-DET holds no mirrored
+copy (no mirror pair reaches 0.99, where the rotations give 188 pairs, 154 of them turned by
+90°). With the four mirror symmetries as decoys, the estimated share of chance links among
+the same-class links found as they are is 0.40 at 0.92, 0.20 at 0.95, 0.11 at 0.96, 0.033 at
+0.97, 0.003 at 0.98 (the cross-class pairs, another decoy of lower texture similarity, give
+0.135, 0.045, 0.019, 0.007, 0.001). The rule of Amendment 1 assumed the surrogate null was a
+fair null; it is not.
+
+**The rule now** (the target-decoy method of Elias and Gygi, Nature Methods 2007):
+
+- *Targets and decoys.* Links come from the identity (crops that overlap) and from the three
+  rotations (turned copies). The four mirror symmetries are decoys only.
+- *Threshold per family.* For the identity, and for the rotations together, τ is the
+  smallest hundredth from 0.90 up at which the estimated false discovery rate is at most
+  0.05: the mean number of same-class decoy pairs at or above τ, times the number of
+  symmetries of the family, over the number of the family's same-class links at or above τ.
+- *Power.* The share of true overlaps (the JPEG calibration) at or above the identity's τ
+  is reported per class.
+- The outcomes of the declared rule and of Amendment 1 are kept in the manifest's record.

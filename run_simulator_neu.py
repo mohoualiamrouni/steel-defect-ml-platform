@@ -26,7 +26,9 @@ sys.path.insert(0, HERE)
 
 import run_neu_p1p2 as neu  # noqa: E402
 from steeldefect_perception import protocol  # noqa: E402
-from steeldefect_simulator import annotations, coils, manifest, neardup, split  # noqa: E402
+from steeldefect_simulator import (  # noqa: E402
+    annotations, coils, linking, manifest, neardup, split,
+)
 
 OUT = os.path.join(HERE, "steeldefect_simulator", "outputs")
 SUMMARY = os.path.join(HERE, "outputs_simulator_neu_summary.json")
@@ -102,20 +104,23 @@ DECLARED_RULE_OUTCOME = {
 }
 
 
-def near_duplicates(results, y, tau):
-    """The pairs at or above ``tau`` under any symmetry: ``(pairs (m, 2), peak, shift,
-    symmetry)``, one row per pair and symmetry it was found under."""
-    rows = []
-    for symmetry, arr in results.items():
-        peak = np.nan_to_num(arr[:, :, 0], nan=-1.0)
-        for i, j in np.argwhere(peak >= tau):
-            rows.append((int(i), int(j), float(arr[i, j, 0]), int(arr[i, j, 1]),
-                         int(arr[i, j, 2]), symmetry))
-    rows.sort(key=lambda r: (r[0], r[1], r[5]))
-    if not rows:
-        return np.zeros((0, 2), int), np.zeros(0), np.zeros((0, 2), int), []
-    return (np.array([(r[0], r[1]) for r in rows]), np.array([r[2] for r in rows]),
-            np.array([(r[3], r[4]) for r in rows]), [r[5] for r in rows])
+def amendment_1_outcome(results, null_peaks, calibration, y):
+    """What the rule of Amendment 1 gave: tau = min(tau_null, tau_power) over every
+    symmetry, its links, its largest group and the split it led to."""
+    tau, tau_null, tau_power = neardup.threshold(null_peaks, calibration, y)
+    edges = set()
+    for arr in results.values():
+        for i, j in np.argwhere(np.nan_to_num(arr[:, :, 0], nan=-1.0) >= tau):
+            edges.add((int(i), int(j)))
+    n = len(y)
+    groups = neardup.groups(n, sorted(edges))
+    members = neardup.group_members(groups)
+    _, report = split.group_split(y, groups)
+    return {"tau": tau, "tau_null": tau_null, "tau_power": tau_power, "pairs": len(edges),
+            "pairs_across_classes": int(sum(y[i] != y[j] for i, j in edges)),
+            "largest_group": int(max((len(m) for m in members), default=1)),
+            "split_counts": report["counts"],
+            "groups_that_fit_nowhere": report["groups_that_fit_nowhere"]}
 
 
 def build(neu_root=neu.NEU_ROOT, annotations_folder=None, recompute=False,
@@ -131,15 +136,14 @@ def build(neu_root=neu.NEU_ROOT, annotations_folder=None, recompute=False,
     iu = np.triu_indices(n, 1)
     same = (y[:, None] == y[None, :])[iu]
     null_peaks = surrogate[iu][same]
-    tau, tau_null, tau_power = neardup.threshold(null_peaks, calibration, y)
-    found, peaks, shifts, symmetries = near_duplicates(results, y, tau)
+    same_class = {s: arr[:, :, 0][iu][same] for s, arr in results.items()}
+    tau, tables = linking.thresholds(same_class)
+    found, peaks, shifts, symmetries = linking.links(results, tau)
     pairs = np.unique(found, axis=0) if len(found) else found
-    print(f"surrogate null: largest of {len(null_peaks)} peaks {null_peaks.max():.4f} -> "
-          f"tau_null {tau_null:.2f}; true overlaps -> tau_power {tau_power:.2f}; "
-          f"tau {tau:.2f}: {len(pairs)} pairs")
+    print(f"target-decoy thresholds {tau}: {len(pairs)} pairs")
+    amendment_1 = amendment_1_outcome(results, null_peaks, calibration, y)
     if search_only:
-        return None, {"tau": tau, "tau_null": tau_null, "tau_power": tau_power,
-                      "pairs": int(len(pairs))}, {}
+        return None, {"tau": tau, "pairs": int(len(pairs)), "amendment_1": amendment_1}, {}
 
     files = [os.path.relpath(p, neu_root).replace(os.sep, "/") for p in paths]
     digests = []
@@ -195,7 +199,7 @@ def build(neu_root=neu.NEU_ROOT, annotations_folder=None, recompute=False,
         power[c] = {"lowest": round(float(v.min()), 4),
                     "quantile_0.01": round(neardup.power_quantile(v), 4),
                     "median": round(float(np.median(v)), 4),
-                    "share_at_or_above_tau": round(float((v >= tau).mean()), 4)}
+                    "share_at_or_above_tau": round(float((v >= tau["identity"]).mean()), 4)}
     images_frame = frames["images"]
     counts = {s: {c: int(((images_frame["subset"] == s)
                           & (images_frame["class_name"] == c)).sum()) for c in classes}
@@ -203,20 +207,22 @@ def build(neu_root=neu.NEU_ROOT, annotations_folder=None, recompute=False,
     near = {
         "rule": "peak Pearson correlation of the grey levels over the shifts that leave at "
                 f"least {neardup.MIN_OVERLAP_SIDE} x {neardup.MIN_OVERLAP_SIDE} pixels, the "
-                "second image as it is or under a symmetry of the square",
-        "declared_rule_outcome": DECLARED_RULE_OUTCOME,
-        "symmetries": list(neardup.SYMMETRIES),
+                "second image as it is or under a symmetry of the square; links by target "
+                "and decoy (SIMULATOR.md, Amendment 2)",
+        "declared_rule_outcome": DECLARED_RULE_OUTCOME, "amendment_1_outcome": amendment_1,
+        "symmetries_searched": list(neardup.SYMMETRIES),
+        "families": {k: list(v) for k, v in linking.FAMILIES.items()},
+        "decoys": list(linking.DECOYS), "fdr_level": linking.FDR_LEVEL,
         "pairs_searched": {s: int(np.isfinite(results[s][:, :, 0][iu]).sum())
                            for s in results},
-        "null": {"kind": "phase-randomised surrogate of the second image, same-class pairs",
-                 "seed": NULL_SEED, "pairs": int(len(null_peaks)),
-                 "largest_peak": round(float(null_peaks.max()), 6),
-                 "quantiles": {q: round(float(np.quantile(null_peaks, float(q))), 4)
-                               for q in ("0.5", "0.99", "0.999")}},
-        "power": power, "tau_null": tau_null, "tau_power": tau_power, "tau": tau,
+        "tau": tau, "fdr_tables": tables, "power": power,
+        "surrogate_null": {"seed": NULL_SEED, "pairs": int(len(null_peaks)),
+                           "largest_peak": round(float(null_peaks.max()), 6),
+                           "quantiles": {q: round(float(np.quantile(null_peaks, float(q))), 4)
+                                         for q in ("0.5", "0.99", "0.999")}},
         "pairs": int(len(pairs)),
-        "pairs_per_symmetry": {s: int(sum(x == s for x in symmetries))
-                               for s in neardup.SYMMETRIES},
+        "links_per_symmetry": {s: int(sum(x == s for x in symmetries))
+                               for members in linking.FAMILIES.values() for s in members},
         "pairs_across_classes": int(sum(y[i] != y[j] for i, j in pairs)),
         "pairs_of_identical_files": int(sum(digests[i] == digests[j] for i, j in pairs)),
         "lowest_peak_kept": round(float(peaks.min()), 6) if len(peaks) else None,
