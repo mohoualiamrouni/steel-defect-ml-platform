@@ -1,0 +1,737 @@
+{
+  "source_version": "neu-det-v1+sim-coil-v1",
+  "flatness_source_version": "synthetic-cal-v1",
+  "declared_in": "steeldefect_simulator/SIMULATOR.md",
+  "seed": 2026,
+  "parameters": {
+    "seed": 2026,
+    "alphas": [
+      0.1,
+      1.0,
+      10.0
+    ],
+    "images_per_coil": 20,
+    "coil_length_m": [
+      500.0,
+      1500.0
+    ],
+    "coil_width_m": [
+      1.0,
+      2.0
+    ],
+    "scrap_band_p": 0.15,
+    "scrap_band_length_m": [
+      8.0,
+      25.0
+    ],
+    "scrap_band_severity": [
+      0.65,
+      0.85
+    ],
+    "severity_noise_sd": 0.04,
+    "outlier_p": 0.05,
+    "outlier_shift": [
+      0.1,
+      0.25
+    ],
+    "base_severity": {
+      "crazing": 0.6,
+      "inclusion": 0.35,
+      "patches": 0.25,
+      "pitted_surface": 0.3,
+      "rolled-in_scale": 0.45,
+      "scratches": 0.4
+    },
+    "placement": {
+      "inclusion": "clustered",
+      "pitted_surface": "clustered"
+    },
+    "flatness_points": [
+      150,
+      2000
+    ],
+    "group_spread_m": 0.1
+  },
+  "near_duplicates": {
+    "rule": "peak Pearson correlation of the grey levels over the shifts that leave at least 100 x 100 pixels, the second image as it is or under a symmetry of the square; links by target and decoy (SIMULATOR.md, Amendment 2)",
+    "declared_rule_outcome": {
+      "null": "same-class pairs, the second image turned by 180 degrees",
+      "null_largest_peak": 0.9954,
+      "threshold": 1.0,
+      "pairs": 23,
+      "why_it_failed": "inclusion_1 to inclusion_10 are copies of one another turned by 180 degrees: the null held copies"
+    },
+    "amendment_1_outcome": {
+      "tau": 0.92,
+      "tau_null": 0.92,
+      "tau_power": 0.97,
+      "pairs": 8882,
+      "pairs_across_classes": 1889,
+      "largest_group": 628,
+      "split_counts": {
+        "pool": {
+          "0": 180,
+          "1": 194,
+          "2": 180,
+          "3": 236,
+          "4": 180,
+          "5": 195
+        },
+        "ab_slice": {
+          "0": 60,
+          "1": 49,
+          "2": 60,
+          "3": 31,
+          "4": 60,
+          "5": 48
+        },
+        "test": {
+          "0": 60,
+          "1": 57,
+          "2": 60,
+          "3": 33,
+          "4": 60,
+          "5": 57
+        }
+      },
+      "groups_that_fit_nowhere": [
+        {
+          "images": 628,
+          "to": "pool",
+          "exceeds_by": 85
+        }
+      ]
+    },
+    "symmetries_searched": [
+      "identity",
+      "rot90",
+      "rot180",
+      "rot270",
+      "flip_rows",
+      "flip_columns",
+      "transpose",
+      "antitranspose"
+    ],
+    "families": {
+      "identity": [
+        "identity"
+      ],
+      "rotations": [
+        "rot90",
+        "rot180",
+        "rot270"
+      ]
+    },
+    "decoys": [
+      "flip_rows",
+      "flip_columns",
+      "transpose",
+      "antitranspose"
+    ],
+    "fdr_level": 0.05,
+    "pairs_searched": {
+      "identity": 1619100,
+      "rot90": 269100,
+      "rot180": 269100,
+      "rot270": 269100,
+      "flip_rows": 269100,
+      "flip_columns": 269100,
+      "transpose": 269100,
+      "antitranspose": 269100
+    },
+    "tau": {
+      "identity": 0.97,
+      "rotations": 0.98
+    },
+    "fdr_tables": {
+      "identity": [
+        {
+          "threshold": 0.9,
+          "links": 3987,
+          "decoys": {
+            "flip_rows": 3032,
+            "flip_columns": 1198,
+            "transpose": 1541,
+            "antitranspose": 1919
+          },
+          "expected_false": 1922.5,
+          "fdr": 0.4822
+        },
+        {
+          "threshold": 0.91,
+          "links": 3363,
+          "decoys": {
+            "flip_rows": 2379,
+            "flip_columns": 905,
+            "transpose": 1242,
+            "antitranspose": 1508
+          },
+          "expected_false": 1508.5,
+          "fdr": 0.4486
+        },
+        {
+          "threshold": 0.92,
+          "links": 2785,
+          "decoys": {
+            "flip_rows": 1804,
+            "flip_columns": 646,
+            "transpose": 948,
+            "antitranspose": 1118
+          },
+          "expected_false": 1129.0,
+          "fdr": 0.4054
+        },
+        {
+          "threshold": 0.93,
+          "links": 2289,
+          "decoys": {
+            "flip_rows": 1281,
+            "flip_columns": 445,
+            "transpose": 697,
+            "antitranspose": 802
+          },
+          "expected_false": 806.25,
+          "fdr": 0.3522
+        },
+        {
+          "threshold": 0.94,
+          "links": 1836,
+          "decoys": {
+            "flip_rows": 816,
+            "flip_columns": 276,
+            "transpose": 466,
+            "antitranspose": 517
+          },
+          "expected_false": 518.75,
+          "fdr": 0.2825
+        },
+        {
+          "threshold": 0.95,
+          "links": 1473,
+          "decoys": {
+            "flip_rows": 478,
+            "flip_columns": 154,
+            "transpose": 269,
+            "antitranspose": 296
+          },
+          "expected_false": 299.25,
+          "fdr": 0.2032
+        },
+        {
+          "threshold": 0.96,
+          "links": 1194,
+          "decoys": {
+            "flip_rows": 210,
+            "flip_columns": 75,
+            "transpose": 114,
+            "antitranspose": 133
+          },
+          "expected_false": 133.0,
+          "fdr": 0.1114
+        },
+        {
+          "threshold": 0.97,
+          "links": 997,
+          "decoys": {
+            "flip_rows": 54,
+            "flip_columns": 32,
+            "transpose": 20,
+            "antitranspose": 25
+          },
+          "expected_false": 32.75,
+          "fdr": 0.0328
+        },
+        {
+          "threshold": 0.98,
+          "links": 869,
+          "decoys": {
+            "flip_rows": 6,
+            "flip_columns": 2,
+            "transpose": 0,
+            "antitranspose": 1
+          },
+          "expected_false": 2.25,
+          "fdr": 0.0026
+        },
+        {
+          "threshold": 0.99,
+          "links": 652,
+          "decoys": {
+            "flip_rows": 0,
+            "flip_columns": 0,
+            "transpose": 0,
+            "antitranspose": 0
+          },
+          "expected_false": 0.0,
+          "fdr": 0.0
+        },
+        {
+          "threshold": 1.0,
+          "links": 14,
+          "decoys": {
+            "flip_rows": 0,
+            "flip_columns": 0,
+            "transpose": 0,
+            "antitranspose": 0
+          },
+          "expected_false": 0.0,
+          "fdr": 0.0
+        }
+      ],
+      "rotations": [
+        {
+          "threshold": 0.9,
+          "links": 4905,
+          "decoys": {
+            "flip_rows": 3032,
+            "flip_columns": 1198,
+            "transpose": 1541,
+            "antitranspose": 1919
+          },
+          "expected_false": 5767.5,
+          "fdr": 1.1758
+        },
+        {
+          "threshold": 0.91,
+          "links": 3868,
+          "decoys": {
+            "flip_rows": 2379,
+            "flip_columns": 905,
+            "transpose": 1242,
+            "antitranspose": 1508
+          },
+          "expected_false": 4525.5,
+          "fdr": 1.17
+        },
+        {
+          "threshold": 0.92,
+          "links": 2999,
+          "decoys": {
+            "flip_rows": 1804,
+            "flip_columns": 646,
+            "transpose": 948,
+            "antitranspose": 1118
+          },
+          "expected_false": 3387.0,
+          "fdr": 1.1294
+        },
+        {
+          "threshold": 0.93,
+          "links": 2281,
+          "decoys": {
+            "flip_rows": 1281,
+            "flip_columns": 445,
+            "transpose": 697,
+            "antitranspose": 802
+          },
+          "expected_false": 2418.75,
+          "fdr": 1.0604
+        },
+        {
+          "threshold": 0.94,
+          "links": 1575,
+          "decoys": {
+            "flip_rows": 816,
+            "flip_columns": 276,
+            "transpose": 466,
+            "antitranspose": 517
+          },
+          "expected_false": 1556.25,
+          "fdr": 0.9881
+        },
+        {
+          "threshold": 0.95,
+          "links": 1005,
+          "decoys": {
+            "flip_rows": 478,
+            "flip_columns": 154,
+            "transpose": 269,
+            "antitranspose": 296
+          },
+          "expected_false": 897.75,
+          "fdr": 0.8933
+        },
+        {
+          "threshold": 0.96,
+          "links": 566,
+          "decoys": {
+            "flip_rows": 210,
+            "flip_columns": 75,
+            "transpose": 114,
+            "antitranspose": 133
+          },
+          "expected_false": 399.0,
+          "fdr": 0.7049
+        },
+        {
+          "threshold": 0.97,
+          "links": 296,
+          "decoys": {
+            "flip_rows": 54,
+            "flip_columns": 32,
+            "transpose": 20,
+            "antitranspose": 25
+          },
+          "expected_false": 98.25,
+          "fdr": 0.3319
+        },
+        {
+          "threshold": 0.98,
+          "links": 214,
+          "decoys": {
+            "flip_rows": 6,
+            "flip_columns": 2,
+            "transpose": 0,
+            "antitranspose": 1
+          },
+          "expected_false": 6.75,
+          "fdr": 0.0315
+        },
+        {
+          "threshold": 0.99,
+          "links": 188,
+          "decoys": {
+            "flip_rows": 0,
+            "flip_columns": 0,
+            "transpose": 0,
+            "antitranspose": 0
+          },
+          "expected_false": 0.0,
+          "fdr": 0.0
+        },
+        {
+          "threshold": 1.0,
+          "links": 0,
+          "decoys": {
+            "flip_rows": 0,
+            "flip_columns": 0,
+            "transpose": 0,
+            "antitranspose": 0
+          },
+          "expected_false": 0.0,
+          "fdr": 0.0
+        }
+      ]
+    },
+    "power": {
+      "crazing": {
+        "lowest": 0.9895,
+        "quantile_0.01": 0.991,
+        "median": 0.9962,
+        "share_at_or_above_tau": 1.0
+      },
+      "inclusion": {
+        "lowest": 0.9716,
+        "quantile_0.01": 0.9802,
+        "median": 0.993,
+        "share_at_or_above_tau": 1.0
+      },
+      "patches": {
+        "lowest": 0.9918,
+        "quantile_0.01": 0.9922,
+        "median": 0.9991,
+        "share_at_or_above_tau": 1.0
+      },
+      "pitted_surface": {
+        "lowest": 0.9824,
+        "quantile_0.01": 0.9847,
+        "median": 0.9967,
+        "share_at_or_above_tau": 1.0
+      },
+      "rolled-in_scale": {
+        "lowest": 0.9718,
+        "quantile_0.01": 0.9735,
+        "median": 0.9888,
+        "share_at_or_above_tau": 1.0
+      },
+      "scratches": {
+        "lowest": 0.945,
+        "quantile_0.01": 0.9821,
+        "median": 0.9981,
+        "share_at_or_above_tau": 0.9933
+      }
+    },
+    "surrogate_null": {
+      "seed": 2026,
+      "pairs": 269100,
+      "largest_peak": 0.919313,
+      "quantiles": {
+        "0.5": 0.399,
+        "0.99": 0.7821,
+        "0.999": 0.8514
+      }
+    },
+    "pairs": 1248,
+    "links_per_symmetry": {
+      "identity": 1034,
+      "rot90": 171,
+      "rot180": 10,
+      "rot270": 33
+    },
+    "pairs_across_classes": 37,
+    "pairs_of_identical_files": 1,
+    "lowest_peak_kept": 0.9701,
+    "groups": 276,
+    "images_in_groups": 1091,
+    "largest_group": 107,
+    "group_sizes": {
+      "2": 152,
+      "3": 51,
+      "4": 32,
+      "5": 12,
+      "6": 6,
+      "7": 3,
+      "8": 2,
+      "9": 4,
+      "10": 1,
+      "11": 3,
+      "13": 1,
+      "14": 3,
+      "21": 1,
+      "22": 1,
+      "23": 2,
+      "43": 1,
+      "107": 1
+    },
+    "images_in_groups_per_class": {
+      "crazing": 170,
+      "inclusion": 194,
+      "patches": 73,
+      "pitted_surface": 228,
+      "rolled-in_scale": 148,
+      "scratches": 278
+    },
+    "groups_and_lone_images_per_class": {
+      "crazing": 200,
+      "inclusion": 153,
+      "patches": 259,
+      "pitted_surface": 111,
+      "rolled-in_scale": 198,
+      "scratches": 65
+    }
+  },
+  "split": {
+    "rule": "near-duplicate groups, largest first (SIMULATOR.md, Amendment 1)",
+    "seed": 2026,
+    "targets_per_class": {
+      "pool": 180,
+      "ab_slice": 60,
+      "test": 60
+    },
+    "counts": {
+      "pool": {
+        "crazing": 180,
+        "inclusion": 180,
+        "patches": 180,
+        "pitted_surface": 180,
+        "rolled-in_scale": 180,
+        "scratches": 180
+      },
+      "ab_slice": {
+        "crazing": 60,
+        "inclusion": 60,
+        "patches": 60,
+        "pitted_surface": 60,
+        "rolled-in_scale": 60,
+        "scratches": 60
+      },
+      "test": {
+        "crazing": 60,
+        "inclusion": 60,
+        "patches": 60,
+        "pitted_surface": 60,
+        "rolled-in_scale": 60,
+        "scratches": 60
+      }
+    },
+    "groups_that_fit_nowhere": [],
+    "ab_slice_scored_images": 188,
+    "ab_slice_scored_per_class": {
+      "crazing": 38,
+      "inclusion": 32,
+      "patches": 54,
+      "pitted_surface": 22,
+      "rolled-in_scale": 25,
+      "scratches": 17
+    }
+  },
+  "h5_test_overlap": {
+    "test_images": 360,
+    "with_a_near_duplicate_in_the_pool": 168,
+    "with_a_near_duplicate_in_the_test": 86,
+    "with_a_near_duplicate_among_the_50_labeled": {
+      "per_set": [
+        22,
+        16,
+        12,
+        11,
+        15,
+        17,
+        19,
+        13,
+        13,
+        10,
+        13,
+        13,
+        11,
+        11,
+        14,
+        13,
+        11,
+        10,
+        15,
+        11
+      ],
+      "min": 10,
+      "max": 22,
+      "mean": 13.5
+    }
+  },
+  "annotations": {
+    "boxes": 4189,
+    "boxes_other_class": 188,
+    "images_with_other_class_boxes": 123,
+    "area_mean_per_class": {
+      "crazing": 0.5103,
+      "inclusion": 0.2215,
+      "patches": 0.3692,
+      "pitted_surface": 0.818,
+      "rolled-in_scale": 0.3065,
+      "scratches": 0.1877
+    }
+  },
+  "concentration": {
+    "0.1": {
+      "pool": {
+        "coils": 44,
+        "top_class_share": 0.8622,
+        "classes_per_coil": 1.8182,
+        "coils_in_subset": 45,
+        "images_per_coil_min": 1,
+        "images_per_coil_max": 125
+      },
+      "test": {
+        "coils": 17,
+        "top_class_share": 0.794,
+        "classes_per_coil": 2.2353,
+        "coils_in_subset": 17,
+        "images_per_coil_min": 20,
+        "images_per_coil_max": 24
+      }
+    },
+    "1": {
+      "pool": {
+        "coils": 44,
+        "top_class_share": 0.6274,
+        "classes_per_coil": 3.3636,
+        "coils_in_subset": 44,
+        "images_per_coil_min": 17,
+        "images_per_coil_max": 124
+      },
+      "test": {
+        "coils": 17,
+        "top_class_share": 0.6333,
+        "classes_per_coil": 3.4706,
+        "coils_in_subset": 17,
+        "images_per_coil_min": 5,
+        "images_per_coil_max": 30
+      }
+    },
+    "10": {
+      "pool": {
+        "coils": 44,
+        "top_class_share": 0.4893,
+        "classes_per_coil": 4.2273,
+        "coils_in_subset": 44,
+        "images_per_coil_min": 11,
+        "images_per_coil_max": 126
+      },
+      "test": {
+        "coils": 17,
+        "top_class_share": 0.4967,
+        "classes_per_coil": 4.2353,
+        "coils_in_subset": 17,
+        "images_per_coil_min": 20,
+        "images_per_coil_max": 31
+      }
+    }
+  },
+  "contract": {
+    "0.1": {
+      "steeldefect.coils": {
+        "rows": 250,
+        "sha256": "9f0d414f7863e0aea05418e8f96cd231c81c431f0a2cb81fdbea4bb03b79c63c"
+      },
+      "steeldefect.images": {
+        "rows": 1800,
+        "sha256": "acfe303917c25e5ee114ba190d54bb5c31d4366b3fe8d1e7dc62cbcae480047a"
+      },
+      "steeldefect.sim_coils": {
+        "rows": 250,
+        "sha256": "6c56bad4d81d56f52c34cf4e03a0e6340bc27a9adc6658e180c4fe1510f13cde"
+      },
+      "steeldefect.sim_images": {
+        "rows": 1800,
+        "sha256": "747ba4ea2ab349fbc7ffeb0aaec20f8bad0ba3bda53805a51aaf80a6b5f41151"
+      },
+      "steeldefect.sim_flatness": {
+        "rows": 250,
+        "sha256": "c7d8a264a0c65931e072c0f51fc26c0c5b53512684f96ceb898cab9dcec3840a"
+      }
+    },
+    "1": {
+      "steeldefect.coils": {
+        "rows": 249,
+        "sha256": "8c564a9d574efe7592a1fe1132a73b88424da15419e8759eded188eea035c7e4"
+      },
+      "steeldefect.images": {
+        "rows": 1800,
+        "sha256": "6a72544221929f33248ad5e88c304cf66bfe034cfd90caeb1f3531fadfb50492"
+      },
+      "steeldefect.sim_coils": {
+        "rows": 249,
+        "sha256": "c6c09bac911f00c72aff4708dfbce68f4c958e406e8211deeaab7d7b5d080389"
+      },
+      "steeldefect.sim_images": {
+        "rows": 1800,
+        "sha256": "fc723b482009b2aaf4789174df20c9b5b277954afdbd3b1fadd539813712f25d"
+      },
+      "steeldefect.sim_flatness": {
+        "rows": 249,
+        "sha256": "088c6d3be2341dbdbd482fbddd45a3a61ec89e2a4c0fc1bed16cb37d689baa17"
+      }
+    },
+    "10": {
+      "steeldefect.coils": {
+        "rows": 249,
+        "sha256": "86a1e4f8b2cb9c34ec4bca4dfe80095d54ad84f820544891073c396374bd3f54"
+      },
+      "steeldefect.images": {
+        "rows": 1800,
+        "sha256": "c42e60aeef4c3bc86f9d501f33c8386ae4897d56c0732b43b2bf316a0ec92393"
+      },
+      "steeldefect.sim_coils": {
+        "rows": 249,
+        "sha256": "e2474240800b4193f151f4daa543de1a5dfd6318340509c7001562063e0bcb16"
+      },
+      "steeldefect.sim_images": {
+        "rows": 1800,
+        "sha256": "3b795a6155f19dfc708b6d2f54569b78236509f34745147d8161661fee5152bc"
+      },
+      "steeldefect.sim_flatness": {
+        "rows": 249,
+        "sha256": "a68c8eda96874b828b408cf536e8b507b039204c8954b399d1bf877600e71ef6"
+      }
+    }
+  },
+  "images": {
+    "count": 1800,
+    "sha256": "c63a3607cde9ad6015917328ffe42bfe4439f82ac596e430424a659224eba6cf"
+  },
+  "files": {
+    "neu_images.csv": "14209554d9fc637bcfe5dbc3e2539ead7c17b40d439922eabd636d93a3bed509",
+    "neu_coils.csv": "8dc73316ea5ccdcd40f1a7af890f719f78aa00002909f5095b63aac99f30fed1",
+    "neu_layouts.csv": "af252fd4b74b7446f3da5edd831eacb8ad8a68835bb4fd854ce296902f630afa",
+    "neu_near_duplicates.csv": "b2ca2591ed08a1a9b0465fafa64019188f482ec77247c8306f707de2644fec29"
+  }
+}

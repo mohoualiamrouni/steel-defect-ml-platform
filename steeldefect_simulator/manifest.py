@@ -171,7 +171,10 @@ def read(folder=MANIFEST_DIR) -> Dict[str, Any]:
         data = (folder / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != record["files"][name]:
             raise ValueError(f"{name} does not match the digest its manifest records")
+        # round_trip: each number reads back as the float that was written, on any
+        # platform and pandas version, so that the contract's checksums match the record
         out[key] = pd.read_csv(folder / name, keep_default_na=False, na_values=[""],
+                               float_precision="round_trip",
                                dtype={"group": str, "class_mixture": str, "file": str,
                                       "file_a": str, "file_b": str, "symmetry": str})
     out["coils"]["class_mixture"] = out["coils"]["class_mixture"].fillna("")
