@@ -14,7 +14,8 @@ invariants hold after every run, and :func:`violations` lists the ones that do n
 3. **Provenance.** Every row of a table that has ``source_version`` fills it, and outside a
    production store no row carries the production prefix.
 4. **No label leakage.** No image, and no coil, of an evaluation slice is in a training
-   manifest. Only the modules of :data:`LABEL_READERS` read ``steeldefect.labels``
+   manifest. Only the modules of :data:`LABEL_READERS` read ``steeldefect.labels``, and
+   only those of :data:`TRUTH_READERS` the coil simulator's truth (:data:`TRUTH_TABLES`)
    (``tests/test_contract_readers.py`` checks the code).
 5. **Determinism.** :func:`checksums` digests each table without its volatile columns
    (:data:`VOLATILE`: times, random ids): two runs with the same seed give the same digests.
@@ -40,6 +41,12 @@ SLICES_TABLE = "steeldefect.ab_eval_slices"
 MANIFEST_TABLE = "steeldefect.model_training_images"
 DECISIONS_TABLE = "steeldefect.ab_decisions"
 DECISION_IMAGES_TABLE = "steeldefect.ab_decision_images"
+SIM_COILS_TABLE = "steeldefect.sim_coils"
+SIM_IMAGES_TABLE = "steeldefect.sim_images"
+SIM_FLATNESS_TABLE = "steeldefect.sim_flatness"
+#: The coil simulator's truth: what the coils are made of, the true severities, the
+#: flatness profiles. Read only by the modules of TRUTH_READERS.
+TRUTH_TABLES: Tuple[str, ...] = (SIM_COILS_TABLE, SIM_IMAGES_TABLE, SIM_FLATNESS_TABLE)
 
 #: The source_version of rows a CI fixture writes: never a production prefix.
 SOURCE_CI_FIXTURE = "ci-fixture"
@@ -57,6 +64,9 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "steeldefect.al_candidates": ("al_cycle", "segmentation_id"),
     "steeldefect.cutting_plans": ("plan_id",),
     "steeldefect.cutting_plan_pieces": ("plan_id", "piece_idx"),
+    SIM_COILS_TABLE: ("coil_id",),
+    SIM_IMAGES_TABLE: ("image_id",),
+    SIM_FLATNESS_TABLE: ("coil_id",),
 }
 
 #: (table, column) -> (table, column): every non-NULL value of the first is in the second.
@@ -65,6 +75,10 @@ REFERENCES: Tuple[Tuple[str, str, str, str], ...] = (
     (OBT_TABLE, "image_id", IMAGES_TABLE, "image_id"),
     (OBT_TABLE, "coil_id", COILS_TABLE, "coil_id"),
     (LABELS_TABLE, "image_id", IMAGES_TABLE, "image_id"),
+    (SIM_COILS_TABLE, "coil_id", COILS_TABLE, "coil_id"),
+    (SIM_IMAGES_TABLE, "image_id", IMAGES_TABLE, "image_id"),
+    (SIM_IMAGES_TABLE, "coil_id", COILS_TABLE, "coil_id"),
+    (SIM_FLATNESS_TABLE, "coil_id", COILS_TABLE, "coil_id"),
 )
 
 #: Columns that differ between two runs with the same seed: left out of the checksums.
@@ -81,12 +95,15 @@ VOLATILE: Dict[str, Tuple[str, ...]] = {
     "steeldefect.cutting_plans": ("created_ts",),
     "steeldefect.novelty_candidates": ("created_ts",),
     "steeldefect.defect_regrouping": ("created_ts",),
+    SIM_COILS_TABLE: ("created_ts",),
+    SIM_IMAGES_TABLE: ("created_ts",),
+    SIM_FLATNESS_TABLE: ("created_ts",),
 }
 
 #: The tables :func:`checksums` digests by default.
 CHECKSUM_TABLES: Tuple[str, ...] = (
     COILS_TABLE, IMAGES_TABLE, OBT_TABLE, LABELS_TABLE, DRIFT_TABLE, SLICES_TABLE,
-    MANIFEST_TABLE, DECISIONS_TABLE, DECISION_IMAGES_TABLE,
+    MANIFEST_TABLE, DECISIONS_TABLE, DECISION_IMAGES_TABLE, *TRUTH_TABLES,
 )
 
 #: The only modules that read steeldefect.labels: the annotation oracle and training (their
@@ -95,6 +112,14 @@ CHECKSUM_TABLES: Tuple[str, ...] = (
 LABEL_READERS: Tuple[str, ...] = (
     "steeldefect_platform/contract.py",
     "steeldefect_platform/fixture.py",
+)
+
+#: The only modules that read the simulator's truth (TRUTH_TABLES): the contract and the
+#: simulator, which writes it; the severity model and the regret, which learn and score
+#: against it, join the list when they are written.
+TRUTH_READERS: Tuple[str, ...] = (
+    "steeldefect_platform/contract.py",
+    "steeldefect_simulator/coils.py",
 )
 
 
@@ -150,6 +175,12 @@ def reference_violations(store) -> List[str]:
                               f" ON o.image_id = i.image_id WHERE o.coil_id <> i.coil_id")
             if n:
                 out.append(f"keys: {n} defect(s) name a coil that is not their image's")
+    if store.has_table(SIM_IMAGES_TABLE) and store.has_table(IMAGES_TABLE):
+        n = _count(store, f"SELECT COUNT(*) FROM {SIM_IMAGES_TABLE} s JOIN {IMAGES_TABLE} i"
+                          f" ON s.image_id = i.image_id"
+                          f" WHERE s.coil_id IS NULL OR s.coil_id <> i.coil_id")
+        if n:
+            out.append(f"keys: {n} simulated image(s) name a coil that is not their image's")
     return out
 
 

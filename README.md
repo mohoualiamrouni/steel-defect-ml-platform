@@ -37,7 +37,9 @@ generator and every script that writes OBT rows uses the same value. An augmente
 image carries the tag when every image it is made from does, and none otherwise: it never
 takes a plant tag from its sources, since a blend of plant images was never in a plant.
 Runs on this data validate the *architecture and methods*, not production numbers; a
-production feed would carry `steeldefect-prod-*`.
+production feed would carry `steeldefect-prod-*`. The coil simulator's rows carry
+`neu-det-v1+sim-coil-v1`: the NEU-DET images and labels are real, the coils, positions, true
+severities and scrap bands are simulated (its flatness profiles keep `synthetic-cal-v1`).
 
 The synthetic data that P2, P3 and P4 generate on a first run is reused by the next
 runs only if it was generated with the same parameters, the same generating code, the
@@ -120,6 +122,34 @@ by image, 1,080 pool / 360 validation / 360 test images, with seed 2026.
     resample the position embedding as DINOv2's own code does; the protocol's amendment
     says why that resampling was fixed before any result.
 
+**NEU-DET is made mostly of overlapping crops**, found when the coil simulator searched for
+near-duplicates (`run_simulator_neu.py`; rules in `steeldefect_simulator/SIMULATOR.md`, summary
+in `outputs_simulator_neu_summary.json`). Every pair of the 1,800 images was correlated at every
+shift that leaves at least 100 × 100 pixels in common, as they are and, within a class, turned
+or mirrored. The thresholds come from a target-decoy method: NEU-DET holds turned copies but no
+mirrored one, so mirrored images measure chance between two real textures of one class. At an
+estimated false discovery rate of 3%, the search found:
+
+- 1,034 pairs of overlapping crops (peak correlation at least 0.97) and 214 pairs of turned
+  copies (at least 0.98; 171 of them turned by 90°), 37 of the 1,248 pairs across two classes,
+  and two identical files (`patches_101`, `patches_105`);
+- 1,091 of the 1,800 images (61%) in 276 groups, the largest of 107 images. A class holds
+  between 65 (scratches) and 259 (patches) independent units, a group or a lone image, out of
+  300 images;
+- a calibration on true overlaps (two overlapping crops of each image, JPEG-encoded again with
+  the image's own tables) puts at least 99.3% of them at or above the threshold, in every
+  class.
+
+A split by image therefore puts crops of one region on both sides, and the splits above are by
+image. Of H5's 360 test images, 168 share pixels, as they are or turned, with an image of its
+pool, and each of its 20 labeled sets shares pixels with 10 to 22 of them (13.5 on average).
+Both embeddings saw the same leaks, since the comparison is paired, but how much of H5's gain,
+and of the absolute scores of H5 and P1, they explain is not measured yet. The rules of the
+search were declared before it ran and amended twice, each amendment written before the step it
+governs: the first null held turned copies, and the second, of phase-randomised images, let in
+chance (40% at its threshold of 0.92, by the same decoys). `SIMULATOR.md` keeps the three rules
+and what each gave.
+
 The P1 and P2 numbers come from runs of `run_neu_p1p2.py` from the images, with NumPy,
 SciPy, scikit-learn and torch on one thread (the morphology features are still extracted by
 one process per core) and the package versions of `requirements-lock.txt`: P1's from a run on
@@ -176,6 +206,14 @@ works its authors list, K. Song and Y. Yan (Applied Surface Science, 2013), Y. H
 (IEEE Transactions on Instrumentation and Measurement, 2020) and Y. Bao et al. (IEEE
 Transactions on Instrumentation and Measurement, 2021), and do not redistribute the
 images.
+
+To build the coil simulator's manifest again, copy the archive's `ANNOTATIONS/` folder to
+`steeldefect_ssl/data/neu_det/annotations/` (ignored by git), or point
+`STEELDEFECT_NEU_ANNOTATIONS` at a folder of NEU-DET's annotation files, and run
+`python run_simulator_neu.py`. The pixel search took about 50 minutes on the laptop
+described there; it is cached under `steeldefect_simulator/outputs`, keyed on the search's
+code, and the rest takes a minute. With the same images, the build writes the committed
+manifest byte for byte (a test checks it where the images and the cache are).
 
 ## Notebooks
 
@@ -299,9 +337,23 @@ So far only the A/B decision job goes through the store; the other jobs still ta
 SparkSession. The perception is built (`steeldefect_perception`: the frozen DINOv2
 backbone with its checked weights, the calibrated head, its registered model
 `steeldefect_perception`; the OBT names the head in `classifier_model_version`), and
-compared on NEU-DET above. The rest of the loop is not built yet: a coil simulator on
-NEU-DET images, a local orchestrator with an annotation oracle, the cutting regret, the
-monitoring.
+compared on NEU-DET above.
+
+The coil simulator is built (`steeldefect_simulator`). It places NEU-DET's images on
+simulated coils, with three degrees of class mixing within a coil (Dirichlet concentration
+α = 0.1, 1, 10). Each image gets a true severity from a declared rule: a base per class times
+0.5 + 0.8 × the area of its annotated boxes, plus noise and rare outliers, raised in a scrap
+band. Each coil gets a flatness profile. The near-duplicate groups found above, not images,
+are split into the pool, the A/B slice and the test (180, 60 and 60 images per class) and
+placed on coils, so that no group and no coil spans two subsets. The A/B gate scores one image
+per group: 188 independent images instead of 360. The split and the three layouts are frozen in
+a manifest (`steeldefect_simulator/manifest/`: file names, digests and numbers, no pixel). Images
+get opaque ids and content-addressed URIs, which say nothing of the class. The simulator's truth
+(true severities, coil composition, flatness) goes to three contract tables that only listed
+modules may read, as the labels. A test builds the manifest again from NEU-DET byte for byte,
+and each layout writes the contract's tables with the checksums it records, in the CI too. The
+rest of the loop is not built yet: a local orchestrator with an annotation oracle, the cutting
+regret, the monitoring.
 
 ## Status
 
@@ -365,6 +417,7 @@ steeldefect_ssl/              P4   flatness_clustering/     coil flatness cluste
 steeldefect_platform/  OBT schema, data contract and stores, jobs DAG, MLflow registry,
                        ingestion, drift, tests
 steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 protocol
+steeldefect_simulator/   near-duplicate search, frozen split and coil layouts on NEU-DET
 databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
 DEPLOY_RUNBOOK.md      deploy and operate
 ```

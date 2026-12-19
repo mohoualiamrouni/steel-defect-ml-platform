@@ -36,6 +36,8 @@ figures/
 **/data/synthetic_profiles/
 **/data/sample_images/
 **/outputs/
+# NEU-DET's annotation files (VOC XML), read by the coil simulator: not redistributed.
+**/neu_det/annotations/
 
 # Vendored third-party reference implementations and papers (not part of this project)
 Documentation/
