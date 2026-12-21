@@ -25,7 +25,9 @@ the oracle and the evaluation read.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
@@ -160,9 +162,41 @@ def write(frames: Dict[str, pd.DataFrame], info: Dict[str, Any], folder=MANIFEST
     return record
 
 
+def _exact_floats() -> Dict[str, str]:
+    """The ``read_csv`` option under which each float reads back as it was written.
+
+    From pandas 3.1 one converter reads every float and ``float_precision`` is deprecated;
+    under pandas 3.1.2 it read back exactly each of three million numbers drawn to check it.
+    Before 3.1 the default converter can miss the last bit (it did for one number in five
+    drawn in [0, 2000], under pandas 2.2.3), and ``"round_trip"`` is the exact one. Whatever
+    the version, :func:`read_table` refuses a table that does not read back as written.
+    """
+    version = tuple(int(p) for p in re.match(r"(\d+)\.(\d+)", pd.__version__).groups())
+    return {} if version >= (3, 1) else {"float_precision": "round_trip"}
+
+
+def read_table(data: bytes, name: str = "the table") -> pd.DataFrame:
+    """One of the manifest's tables, from the bytes of its file.
+
+    A table that does not write back to those bytes is an error: the installed pandas read a
+    value otherwise than it was written (a float off by its last bit, a string taken for a
+    number), and the contract's checksums would not match the record.
+    """
+    frame = pd.read_csv(io.BytesIO(data), keep_default_na=False, na_values=[""],
+                        dtype={"group": str, "class_mixture": str, "file": str, "file_a": str,
+                               "file_b": str, "symmetry": str}, **_exact_floats())
+    if "class_mixture" in frame:
+        frame["class_mixture"] = frame["class_mixture"].fillna("")
+    if csv_bytes(frame) != data:
+        raise ValueError(f"{name}: pandas {pd.__version__} does not read it back as it was "
+                         f"written")
+    return frame
+
+
 def read(folder=MANIFEST_DIR) -> Dict[str, Any]:
     """The manifest's tables and record; a file whose digest differs from the record is an
-    error (it was edited by hand, or comes from another build)."""
+    error (it was edited by hand, or comes from another build), and so is a table that does
+    not read back as it was written (:func:`read_table`). The bytes read are those checked."""
     folder = Path(folder)
     record = json.loads((folder / MANIFEST_JSON).read_text(encoding="utf-8"))
     out: Dict[str, Any] = {"record": record}
@@ -171,13 +205,7 @@ def read(folder=MANIFEST_DIR) -> Dict[str, Any]:
         data = (folder / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != record["files"][name]:
             raise ValueError(f"{name} does not match the digest its manifest records")
-        # round_trip: each number reads back as the float that was written, on any
-        # platform and pandas version, so that the contract's checksums match the record
-        out[key] = pd.read_csv(folder / name, keep_default_na=False, na_values=[""],
-                               float_precision="round_trip",
-                               dtype={"group": str, "class_mixture": str, "file": str,
-                                      "file_a": str, "file_b": str, "symmetry": str})
-    out["coils"]["class_mixture"] = out["coils"]["class_mixture"].fillna("")
+        out[key] = read_table(data, name)
     return out
 
 

@@ -1,6 +1,8 @@
 """The frozen manifest: built twice the same, read back only as written, checked, and turned
 into contract rows that keep the five invariants on SQLite."""
+import io
 import json
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -56,6 +58,83 @@ def test_a_hand_edited_manifest_is_refused(dataset, tmp_path):
     path.write_bytes(path.read_bytes().replace(b",False,", b",True,", 1))
     with pytest.raises(ValueError, match="digest"):
         manifest.read(tmp_path)
+
+
+def _floats_as_written():
+    """Doubles as pandas writes them: any bit pattern (subnormals and both signs included),
+    and numbers of the manifest's size."""
+    rng = np.random.default_rng(2026)
+    patterns = rng.integers(0, 2**63, size=40_000, dtype=np.uint64).view(np.float64)
+    patterns = patterns[np.isfinite(patterns)]
+    patterns[: patterns.size // 2] *= -1.0
+    return np.concatenate([patterns, rng.random(20_000) * 2000.0])
+
+
+def test_every_float_reads_back_as_written():
+    values = _floats_as_written()
+    data = manifest.csv_bytes(pd.DataFrame({"x": values}))
+    back = manifest.read_table(data)["x"].to_numpy(dtype=np.float64)
+    assert np.array_equal(back.view(np.uint64), values.view(np.uint64))
+    if manifest._exact_floats():
+        # before pandas 3.1 the option is needed: the default converter misses last bits
+        plain = pd.read_csv(io.BytesIO(data))["x"].to_numpy(dtype=np.float64)
+        assert not np.array_equal(plain.view(np.uint64), values.view(np.uint64))
+
+
+@pytest.mark.parametrize("version, option", [
+    ("2.0.0", {"float_precision": "round_trip"}), ("2.2.3", {"float_precision": "round_trip"}),
+    ("3.0.0rc1", {"float_precision": "round_trip"}), ("3.0.2", {"float_precision": "round_trip"}),
+    ("3.1.0", {}), ("3.1.2", {}), ("3.2.0.dev0+15.gabc1234", {}), ("3.10.1", {}), ("4.0.0", {}),
+])
+def test_the_option_follows_the_pandas_version(monkeypatch, version, option):
+    monkeypatch.setattr(manifest.pd, "__version__", version)
+    assert manifest._exact_floats() == option
+
+
+@pytest.mark.parametrize("option", [{"float_precision": "round_trip"}, {}])
+def test_a_table_is_read_with_that_option(monkeypatch, option):
+    seen = []
+    read_csv = pd.read_csv
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs)
+        return read_csv(*args, **kwargs)
+
+    monkeypatch.setattr(manifest, "_exact_floats", lambda: dict(option))
+    monkeypatch.setattr(manifest.pd, "read_csv", spy)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)    # round_trip, from pandas 3.1
+        manifest.read_table(manifest.csv_bytes(pd.DataFrame({"x": [0.1, 2.5]})))
+    assert len(seen) == 1 and seen[0].get("float_precision") == option.get("float_precision")
+
+
+def test_reading_raises_no_deprecation_warning(dataset, tmp_path):
+    manifest.write(_frames(dataset), {}, tmp_path)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        warnings.simplefilter("error", FutureWarning)
+        manifest.read(tmp_path)
+
+
+def test_a_float_read_back_off_by_its_last_bit_is_refused(dataset, tmp_path, monkeypatch):
+    manifest.write(_frames(dataset), {}, tmp_path)
+    read_csv = pd.read_csv
+
+    def last_bit_off(*args, **kwargs):
+        frame = read_csv(*args, **kwargs)
+        if "severity_true" in frame:
+            frame.loc[0, "severity_true"] = np.nextafter(frame.loc[0, "severity_true"], 2.0)
+        return frame
+
+    monkeypatch.setattr(manifest.pd, "read_csv", last_bit_off)
+    with pytest.raises(ValueError, match=r"neu_layouts\.csv: pandas .* does not read it back"):
+        manifest.read(tmp_path)
+
+
+def test_a_string_read_as_a_number_is_refused():
+    data = manifest.csv_bytes(pd.DataFrame({"grade": ["1.4510", "1.4301"]}))
+    with pytest.raises(ValueError, match="neu_coils.csv: pandas .* does not read it back"):
+        manifest.read_table(data, "neu_coils.csv")
 
 
 def test_groups_stay_together_and_the_gate_scores_one_image_per_ab_group(dataset):
