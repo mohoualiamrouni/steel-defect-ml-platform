@@ -78,6 +78,15 @@ def test_the_frozen_split_is_the_protocol_s():
     assert (matched["image_id"][test][rep] == matched["group"][test][rep]).all()
 
 
+def shared_in_sets():
+    """For each of the 20 labeled sets, the images that share a group with another image of
+    the set, counted from the tracked manifest."""
+    _, _, _, _, matched, _ = _tracked()
+    pool = np.flatnonzero(matched["subset"] == "pool")
+    return [int(sum(n for n in np.unique(matched["group"][d], return_counts=True)[1] if n > 1))
+            for d in protocol.labeled_draws(pool)]
+
+
 def test_the_labeled_sets_are_frozen():
     frames, files, classes, y, matched, position = _tracked()
     pool = np.flatnonzero(matched["subset"] == "pool")
@@ -91,6 +100,9 @@ def test_the_labeled_sets_are_frozen():
     held = [matched["group"][d] for d in draws]
     assert (min(len(set(g.tolist())) for g in held), max(len(set(g.tolist())) for g in held)) \
         == (37, 47)
+    # the images of a set that share a group with another image of the set
+    shared = shared_in_sets()
+    assert (min(shared), max(shared)) == (6, 18)
     # the pool in the manifest's own order would give other sets
     by_id = np.array([position[i] for i in frames["images"]["image_id"]
                       if matched["subset"][position[i]] == "pool"])
@@ -430,7 +442,6 @@ def test_the_analysis_modules_do_not_pull_the_simulator():
 # ---- the published summary ---------------------------------------------------------------
 
 
-@pytest.mark.skipif(not Path(runner.SUMMARY).exists(), reason="H5-G has not run yet")
 def test_the_tracked_summary_follows_from_its_own_numbers():
     with open(runner.SUMMARY, encoding="utf-8") as fh:
         summary = json.load(fh)
@@ -452,7 +463,20 @@ def test_the_tracked_summary_follows_from_its_own_numbers():
                                                         "mcnemar_equal"))
     assert summary["code"]["files"]["steeldefect_perception/protocol.py"] == \
         groups.FROZEN["steeldefect_perception/protocol.py"]
+    # the code of the registered run is unchanged. These three files are frozen from that run
+    # on: its summary is not written again, so a later change goes to a new module
+    for name in ("steeldefect_perception/groups.py", "steeldefect_perception/protocol.py",
+                 "run_perception_neu_groups.py"):
+        assert summary["code"]["files"][name] == runner.sha256_file(ROOT / name), (
+            f"{name} is not the file that ran H5-G: it is frozen, put the change in another "
+            f"module")
     audit = summary["audit_of_h5"]
     assert [audit["counts"][p]["cases"] for p in "abc"] == [270, 701, 6229]
+    assert summary["labeled_sets"]["images_sharing_a_group_per_set"] == shared_in_sets()
+    # the protocol as it was when the run started: what stands above its notes after the run
+    text = (ROOT / "steeldefect_perception" / "PROTOCOL_GROUPS.md").read_bytes()
+    registered = text.split(b"\n## Notes after the run\n")[0]
+    assert hashlib.sha256(registered).hexdigest() == summary["protocol"]["sha256"]
+    assert summary["code"]["tracked_files_unchanged"] is True
     assert summary["below_the_thresholds"]["left_out_min"] == 29
     assert summary["below_the_thresholds"]["left_out_max"] == 73

@@ -211,3 +211,58 @@ setting and B = 200:
   the datasets (by image 88% and 88%): the split by group has less power, as it should.
 
 These figures describe the synthetic model, not NEU-DET.
+
+## Notes after the run
+
+Added on 20 and 21 December 2026, after the run of commit `b6c6180`. Nothing above was edited:
+the summary records the SHA-256 of this file as it was when the run started, and a test compares
+the text above this heading with it.
+
+- **The run.** One run, in the locked environment, on one thread, from commit `b6c6180` with the
+  tracked files unchanged. H5 was reproduced exactly (largest calibration difference 0.0); then
+  the heads were fitted on the split by group. The primary interval holds 0: the second of the
+  three readings.
+- **A count.** "These 2,775 pairs" counts a pair once per symmetry under which it reaches 0.90:
+  the file holds 2,758 distinct pairs of a test and a pool image. The analysis uses each test
+  image's set of partners and does not depend on that count.
+- **A digest.** The summary names `neu_pairs_below_threshold.csv` without its SHA-256; the run
+  checks the file against the digest written in *Data* before any head is fitted.
+- **One analysis more, exploratory.** The README also gives H5's interval when its own 360 test
+  images are resampled by the 274 units they form, 39 near-duplicate groups of several crops
+  (125 images) and 235 lone images: +0.0129 to +0.0494, from the predictions the audit computed
+  again. It was not registered and decides nothing; a review of the results computed it first,
+  and the choice to report it was made after it was seen. It allows for crops of one region
+  among H5's test images, not for the pixels they share with H5's pool. A script written after
+  the run computes it, `run_perception_neu_h5_by_group.py`, with the bootstrap of this protocol,
+  its seed and its 2,000 replicates; it fits no head, and stops unless the stored predictions,
+  resampled by image, give H5's published interval exactly. Its summary is
+  `outputs_perception_neu_h5_by_group_summary.json`.
+- **Looks at the stored predictions.** Before the results were committed, two independent
+  reviews recomputed every reported number from the stored predictions with code of their own,
+  and found them equal. They also looked at the predictions in ways that are in no protocol.
+  These looks decide nothing, and no choice rests on them but the one of the note above.
+  - *How close the primary bound is to 0.* Run again with seeds 0 to 29, the registered
+    bootstrap gives a lower bound between -0.0021 and +0.0003, above 0 for 2 of the 30; with
+    seed 2026 and 20,000 replicates it gives -0.0009 (both computed again with
+    `groups.two_way_bootstrap_by_group`). With the groups drawn within classes, the alternative
+    that *Primary analysis* set aside, the code of one review gives +0.0004 with seed 2026 and
+    2,000 replicates, a bound above 0 for 11 of 40 other seeds, and -0.0004 with 40,000
+    replicates. The registered draw, seed and number of replicates decide: the gain is not
+    shown. The bound lies within the bootstrap's own noise of 0, and below 0 with more
+    replicates under either way of drawing.
+  - *The other looks, which are not reported.* On the new test: the predictions by class;
+    without the few groups that carry most of the difference, and on the lone images alone; one
+    image per group drawn at random; random images left out in place of the partners below the
+    thresholds, and the same test images in the sets where a partner is labeled and in those
+    where none is; the spread of the registered replicates; the interval by image with other
+    seeds, with more replicates and within classes. On H5's runs: the same test images in the
+    sets where they are paired and in those where they are not; bootstraps of the audit's
+    differences; one image per group; the interval by group of the note above with more
+    replicates.
+  - A last review, of the texts and of the script written after the run, recomputed reported
+    numbers only and checked that each stored prediction is the class of highest stored
+    probability; one of its scripts also printed the mean of the 2,000 replicates of H5's
+    interval by image, which no summary reports.
+- **The code of the run.** `groups.py`, `protocol.py` and `run_perception_neu_groups.py` are
+  unchanged since the run: a test compares them with the digests the summary recorded. They stay
+  as they are: the summary is not written again, and a later change goes to a new module.
