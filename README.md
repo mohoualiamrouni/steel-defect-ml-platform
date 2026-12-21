@@ -99,10 +99,17 @@ by image, 1,080 pool / 360 validation / 360 test images, with seed 2026.
   images; with the frozen EfficientNet-B0 embedding above, 0.9424. The gain is +0.0305,
   with a 95% interval from +0.0143 to +0.0469. The interval comes from a paired bootstrap
   that resamples the 20 labeled sets and the test images together, with 2,000
-  replicates. It lies above 0, so H5 holds.
+  replicates. It lies above 0, so H5 holds on this split by image; resampling the 274 units
+  its 360 test images form (39 groups of crops and 235 lone images) gives +0.0129 to +0.0494
+  (exploratory, in no protocol, and reported after it was seen:
+  `run_perception_neu_h5_by_group.py`, from the predictions the audit below computed again;
+  summary in `outputs_perception_neu_h5_by_group_summary.json`). That interval allows for crops
+  of one region among the test images, not for the pixels they share with the pool. On a split
+  by near-duplicate group the gain is not shown (H5-G, below).
   - In 2 of the 20 sets, EfficientNet-B0 does better, by at most 0.0084. In 11 sets, an
     exact McNemar test favours DINOv2 at p < 0.05; in none does it favour
-    EfficientNet-B0.
+    EfficientNet-B0 (the test counts the 360 test images as independent pairs; 125 of them
+    sit in 39 groups of crops).
   - A temperature fitted by cross-validation within the 50 labels brings the DINOv2
     head's ECE from 0.0469 to 0.0208 (basic bootstrap interval 0.0105 to 0.0237; target
     0.05) and its Brier score from 0.0472 to 0.0424. All 20 temperatures are below 1:
@@ -142,13 +149,89 @@ estimated false discovery rate of 3%, the search found:
 
 A split by image therefore puts crops of one region on both sides, and the splits above are by
 image. Of H5's 360 test images, 168 share pixels, as they are or turned, with an image of its
-pool, and each of its 20 labeled sets shares pixels with 10 to 22 of them (13.5 on average).
-Both embeddings saw the same leaks, since the comparison is paired, but how much of H5's gain,
-and of the absolute scores of H5 and P1, they explain is not measured yet. The rules of the
-search were declared before it ran and amended twice, each amendment written before the step it
-governs: the first null held turned copies, and the second, of phase-randomised images, let in
-chance (40% at its threshold of 0.92, by the same decoys). `SIMULATOR.md` keeps the three rules
-and what each gave.
+pool, and each of its 20 labeled sets shares pixels with 10 to 22 of them (13.5 on average). The
+rules of the search were declared before it ran and amended twice, each amendment written before
+the step it governs: the first null held turned copies, and the second, of phase-randomised
+images, let in chance (40% at its threshold of 0.92, by the same decoys). `SIMULATOR.md` keeps
+the three rules and what each gave.
+
+**H5 again, on a split that no near-duplicate group crosses (H5-G)**, pre-registered in
+`steeldefect_perception/PROTOCOL_GROUPS.md` and pushed before any head was fitted on that split
+(`run_perception_neu_groups.py`, summary in `outputs_perception_neu_groups_summary.json`). The
+split is the coil simulator's: 1,080 pool images and 360 test images, which form 208 independent
+units, 62 groups of 2 to 13 crops and 146 lone images. The embeddings, the head and the size of
+the 20 labeled sets are H5's. The interval resamples the labeled sets and the test groups, not
+the test images: crops of one region are not independent. Before fitting anything on that split,
+the run computed H5 again from the same caches and got its published numbers exactly. The first
+result below is the primary analysis and alone decides H5-G; the three that follow are the
+protocol's secondary analyses, reported and deciding nothing; the audit is exploratory.
+
+- **H5-G does not hold.** DINOv2 reaches a mean macro-F1 of 0.9699 and EfficientNet-B0 0.9534: a
+  gain of +0.0164, with a 95% interval from -0.0013 to +0.0383. The interval holds 0, so the
+  gain is not shown on 208 groups; nor does this show that the embeddings are equal. In 2 of the
+  20 sets EfficientNet-B0 does better, by at most 0.0107. Resampling the same predictions by
+  image, as H5 did, gives an interval from +0.0014 to +0.0322. It would pass the criterion by
+  about as little as the interval by group misses it, and only by counting the crops of one
+  region as independent: this interval decides nothing. The bound by group is close to 0: run
+  again after the result with other seeds, or with ten times the replicates, the same bootstrap
+  puts it between -0.0021 and +0.0003 (in no protocol; the notes at the end of
+  `PROTOCOL_GROUPS.md` give these looks, which decide nothing).
+- With one image per group (208 images) DINOv2 reaches 0.9576 and EfficientNet-B0 0.9504: a gain
+  of +0.0072, with an interval from -0.0192 to +0.0357, and EfficientNet-B0 does better in 9 of
+  the 20 sets. An exact McNemar test on those images favours DINOv2 at p < 0.05 in 1 of the 20
+  sets and EfficientNet-B0 in none.
+- Calibration: the temperature brings the DINOv2 head's ECE from 0.0413 to 0.0219 (basic
+  interval by group 0.0069 to 0.0254; target 0.05) and its Brier score from 0.0490 to 0.0456.
+  All 20 of its temperatures are below 1, and none sits on the search's lower bound. For
+  EfficientNet-B0: ECE from 0.0331 to 0.0301 (basic interval by group 0.0083 to 0.0356), Brier
+  from 0.0735 to 0.0739; 18 of its 20 temperatures are below 1 and one sits on the lower bound.
+- Below the near-duplicate thresholds, 2,758 pairs of a pool and a test image still correlate at
+  0.90 or more, as they are or turned (2,775 when a pair is counted once per symmetry, as the
+  protocol counts them); the simulator's decoys put most of the same-class ones down to chance.
+  Leaving out of each set's test images those paired with one of its labeled images (29 to 73
+  images, 54 on average) gives +0.0239 against +0.0164. As registered, this has no interval and
+  decides nothing: the images left out are almost all pitted_surface, inclusion and scratches,
+  so the change mixes a residual leak with the class mix and the choice of images, and it does
+  not measure what these pairs are worth to either embedding.
+- An audit of H5's own runs (exploratory: it reads H5's test images a second time, which H5's
+  protocol had ruled out; it tests nothing and decides nothing) sorts each set's test images
+  into those paired with one of its 50 labeled images (270 cases over the 20 sets), those in the
+  group of one without being paired (701) and the others (6,229). On the paired images both
+  heads are almost always right (DINOv2 266 of 270, EfficientNet-B0 267 of 270), so these cases
+  add nothing to the gain. That does not show an equal help: at the accuracy each head has on
+  the unlinked images of the same classes, DINOv2 would be right on about 259 of them and
+  EfficientNet-B0 on about 247, so the pairs, if they helped, helped EfficientNet-B0 more. On
+  the 701 cases in the group of a labeled image, DINOv2 is right on 666 and EfficientNet-B0 on
+  622; the same reckoning gives about 665 and 637, so EfficientNet-B0 falls about 15 short of
+  it there: the reckoning is rough. Without the paired images the gain is +0.0321, and on the
+  unlinked images alone +0.0291, against +0.0305 on all: the audit gives no sign that H5's gain
+  came from its leaks. On the unlinked cases the accuracies are 0.9750 and 0.9477, against
+  0.9729 and 0.9433 on all of H5's test cases, and DINOv2's advantage on the unlinked cases is
+  mostly on scratches and inclusion (accuracy 0.9265 against 0.8296, and 0.9631 against
+  0.9043); the new test has 15 and 22 independent groups in these two classes. This describes
+  H5's runs: no analysis by class of the new test is registered or reported, and it does not
+  explain H5-G's result.
+
+So the evidence that DINOv2 beats EfficientNet-B0 at 50 labels is weaker than H5 reported: on
+the split by group the estimate is +0.0164, against +0.0305 in H5, its interval by group holds
+0, and with one image per group it is +0.0072. H5 and H5-G differ by the split, the test images
+and the labeled images, so the two estimates are not a before and an after of one leak, and the
+comparison describes without testing: each estimate lies inside the other's interval, DINOv2's
+mean hardly moves (0.9729, then 0.9699) and EfficientNet-B0's rises (0.9424, then 0.9534). The
+loop keeps the DINOv2 backbone: `PROTOCOL_GROUPS.md`, pushed before this run, says that it stays
+whatever H5-G gives, as the loop's design had fixed it before H5 was run (that document is not
+in this repository), and why the test images do not reopen the choice. Keeping it does not rest
+on a shown gain. P1's curves above still come from splits by image.
+
+Reads of the 360 test images of the simulator's split, each with its protocol: H5-G scored all
+of them, once (`PROTOCOL_GROUPS.md`); 72 of them were also among H5's test images, scored by H5
+(`PROTOCOL.md`) and a second time by the audit above (`PROTOCOL_GROUPS.md`, exploratory); 119
+were in at least one of H5's labeled sets. After the run nothing was scored again, but the
+stored predictions were read in no protocol: by the resampling of H5 by group given with H5
+above (the 72 once more), and by the reviews of the results, which recomputed the reported
+numbers and looked at the predictions in other ways (the notes at the end of
+`PROTOCOL_GROUPS.md` list them, with what the looks at the primary bound gave). No result per
+image is published.
 
 The P1 and P2 numbers come from runs of `run_neu_p1p2.py` from the images, with NumPy,
 SciPy, scikit-learn and torch on one thread (the morphology features are still extracted by
@@ -416,7 +499,7 @@ steeldefect_active_learning/  P1   defect_clustering/  P2   datamining/  P3
 steeldefect_ssl/              P4   flatness_clustering/     coil flatness clustering
 steeldefect_platform/  OBT schema, data contract and stores, jobs DAG, MLflow registry,
                        ingestion, drift, tests
-steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 protocol
+steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G protocols
 steeldefect_simulator/   near-duplicate search, frozen split and coil layouts on NEU-DET
 databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
 DEPLOY_RUNBOOK.md      deploy and operate

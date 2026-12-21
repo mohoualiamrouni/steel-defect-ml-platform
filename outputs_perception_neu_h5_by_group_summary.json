@@ -1,0 +1,120 @@
+{
+  "source_version": "neu-det-v1",
+  "dataset": "NEU-DET (public)",
+  "exploratory": true,
+  "status": "in no protocol: added after the run of H5-G; it tests nothing and decides nothing",
+  "predictions": {
+    "file": "steeldefect_perception/outputs/neu_groups_scores.npz",
+    "tracked": false,
+    "written_by": "run_perception_neu_groups.py",
+    "arrays": [
+      "h5_test",
+      "h5_dinov2_vits14_predictions",
+      "h5_efficientnet_b0_predictions"
+    ],
+    "sha256": "470a62e9a46ea96ef461ea90c966a4f010de3d38004bb0f54f84c6d12ac91b83"
+  },
+  "code": {
+    "files": {
+      "run_perception_neu_h5_by_group.py": "4ec3bbe8b316653626680980a6d6c08c7bb9d45af516394b4f72b6b9d0be95c3",
+      "steeldefect_perception/groups.py": "bea068ab51accaa20cc53c1f0ee25951ad27ca7f22af54da3a9656bb2f14b16c",
+      "steeldefect_perception/protocol.py": "953f341cebf6c5046eeb6573e81bc1554dbbdcda0194a5f596535143e86a4f59",
+      "requirements-lock.txt": "7e22199cf301c10316b87123913e12f1521e3af7cfb74b2d202fef47a2f505a7"
+    }
+  },
+  "frozen": {
+    "steeldefect_perception/protocol.py": "953f341cebf6c5046eeb6573e81bc1554dbbdcda0194a5f596535143e86a4f59",
+    "outputs_perception_neu_summary.json": "ccc736b7414a908dbb9912eaa0829f2c04088418643d2b9798f8899a42d6e2b3",
+    "steeldefect_simulator/manifest/neu_images.csv": "14209554d9fc637bcfe5dbc3e2539ead7c17b40d439922eabd636d93a3bed509",
+    "steeldefect_simulator/manifest/neu_near_duplicates.csv": "b2ca2591ed08a1a9b0465fafa64019188f482ec77247c8306f707de2644fec29"
+  },
+  "h5": {
+    "summary": "outputs_perception_neu_summary.json",
+    "split": "by image",
+    "test": {
+      "images": 360,
+      "groups": 274,
+      "groups_of_several_images": 39,
+      "images_in_groups_of_several": 125,
+      "largest_group": 23
+    },
+    "interval_by_image": {
+      "estimate": 0.030453008509741263,
+      "ci_low": 0.014321601695894531,
+      "ci_high": 0.04692452530277451,
+      "unit": "image",
+      "B": 2000,
+      "seed": 2026,
+      "alpha": 0.05,
+      "equal_to_the_published_one": true
+    },
+    "interval_by_group": {
+      "estimate": 0.030453008509741263,
+      "ci_low": 0.012865729485333178,
+      "ci_high": 0.049392517875451576,
+      "per_set": [
+        0.0416596971769273,
+        0.05758727111195261,
+        0.0026995462645098556,
+        0.041621525978644214,
+        0.05630161352827534,
+        0.02269564572676852,
+        0.013982838636002803,
+        0.03114593255550857,
+        -0.00802220391754993,
+        0.02354543794346886,
+        0.030758006638505697,
+        0.06697799751199396,
+        -0.008368649586163901,
+        0.07384857894897512,
+        0.03797127679086676,
+        0.008569111552669484,
+        0.016978841614302187,
+        0.04795774228915961,
+        0.028511266670994462,
+        0.022638692759013757
+      ],
+      "B": 2000,
+      "seed": 2026,
+      "alpha": 0.05,
+      "unit": "group",
+      "groups": 274,
+      "replicates_mean": 0.030335122134413167,
+      "replicate_images_min": 304,
+      "replicate_images_max": 456,
+      "replicate_images_mean": 359.5745
+    }
+  },
+  "images": {
+    "count": 1800,
+    "sha256": "c63a3607cde9ad6015917328ffe42bfe4439f82ac596e430424a659224eba6cf"
+  },
+  "environment": {
+    "python": "3.12.2",
+    "platform": "win-amd64",
+    "machine": "ARM64",
+    "packages": {
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.10.0",
+      "scikit-image": "0.26.0",
+      "pandas": "3.1.2",
+      "torch": "2.15.0+cpu",
+      "torchvision": "0.29.2+cpu",
+      "pillow": "13.0.0",
+      "opencv-python-headless": "5.1.0.95"
+    },
+    "cv2": "5.1.0",
+    "thread_pools": [
+      {
+        "internal_api": "openblas",
+        "version": "0.3.34.237.2",
+        "architecture": "Haswell",
+        "num_threads": 1
+      }
+    ]
+  },
+  "seeds": {
+    "bootstrap": 2026
+  }
+}
