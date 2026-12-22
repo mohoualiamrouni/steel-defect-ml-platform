@@ -66,6 +66,11 @@ class Store(Protocol):
     def merge(self, table: str, rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
         """Write rows by key: a row replaces the table's row with the same key, if any."""
 
+    def update(self, table: str, rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
+        """Set, in the table's row with each row's key, the columns the row carries and no
+        other. Every row carries the same columns; a key the table lacks raises, and nothing
+        is written."""
+
     def temp_view(self, name: str, rows: Sequence[Tuple], schema: str) -> None:
         """Register ``rows`` as the temporary relation ``name`` (``schema``: Spark DDL)."""
 
@@ -80,6 +85,28 @@ class Store(Protocol):
 
     def embedding_models(self) -> List[str]:
         """The URIs of the models whose embeddings the store holds."""
+
+
+def _native(value: Any) -> Any:
+    """A numpy scalar as the Python value it holds; anything else as it is."""
+    return value.item() if isinstance(value, np.generic) else value
+
+
+def _update_columns(rows: Sequence[Dict[str, Any]], keys: Sequence[str]
+                    ) -> Tuple[List[str], List[str]]:
+    """The columns an update's rows carry, and those it sets (all but the key)."""
+    if not keys:
+        raise ValueError("an update needs a key")
+    columns = list(rows[0])
+    if any(set(row) != set(columns) for row in rows):
+        raise ValueError("every row of an update carries the same columns")
+    missing = [k for k in keys if k not in columns]
+    if missing:
+        raise ValueError(f"the rows of an update carry no value for the key {missing}")
+    sets = [c for c in columns if c not in keys]
+    if not sets:
+        raise ValueError("an update sets at least one column")
+    return columns, sets
 
 
 def as_store(target: Any) -> "Store":
@@ -266,6 +293,31 @@ class SQLiteStore:
             self.db.executemany(f"INSERT INTO {table} ({', '.join(names)}) "
                                 f"VALUES ({', '.join('?' * len(names))})", values)
 
+    def update(self, table: str, rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
+        if not rows:
+            return
+        columns, sets = _update_columns(rows, keys)
+        names, values = self._rows(table, rows)     # every value checked against its type
+        if set(columns) - set(names):
+            raise ValueError(f"{sorted(set(columns) - set(names))} of {table} cannot be set "
+                             f"here")
+        position = {n: j for j, n in enumerate(names)}
+        key_values = [tuple(v[position[k]] for k in keys) for v in values]
+        if any(None in kv for kv in key_values):
+            raise ValueError(f"a row has no value for the key {list(keys)}")
+        if len(set(key_values)) != len(key_values):
+            raise ValueError(f"two rows share a key {list(keys)}")
+        sql = (f"UPDATE {table} SET {', '.join(f'{c} = ?' for c in sets)}"
+               f" WHERE {' AND '.join(f'{k} = ?' for k in keys)}")
+        with self.db:      # one transaction: a key the table lacks undoes the whole update
+            counts = [self.db.execute(sql, tuple(v[position[c]] for c in sets) + kv).rowcount
+                      for v, kv in zip(values, key_values)]
+            lacking = sum(n == 0 for n in counts)
+            if lacking:
+                raise KeyError(f"{lacking} row(s) of the update have no row in {table}")
+            if any(n > 1 for n in counts):
+                raise ValueError(f"a key of the update holds several rows of {table}")
+
     def temp_view(self, name: str, rows: Sequence[Tuple], schema: str) -> None:
         columns = _parse_schema(schema)
         with self.db:
@@ -402,9 +454,13 @@ class SparkStore:
     def query(self, sql: str, params: Optional[Dict[str, Any]] = None) -> pd.DataFrame:
         return self.spark.sql(sql, args=dict(params or {})).toPandas()
 
-    def _frame(self, table: str, rows: Sequence[Dict[str, Any]]):
+    def _frame(self, table: str, rows: Sequence[Dict[str, Any]],
+               columns: Optional[Sequence[str]] = None):
         """``rows`` as a DataFrame with the table's own schema: Spark does not infer the type
-        of a column that is None on every row, and a TIMESTAMP column takes a datetime."""
+        of a column that is None on every row, and a TIMESTAMP column takes a datetime.
+
+        With ``columns``, the frame holds those columns only: an update leaves the others,
+        the OBT's NOT NULL ones among them, out of its rows."""
         if table == OBT_TABLE:
             from steeldefect_platform.obt_schema import obt_struct_type
             schema = obt_struct_type()
@@ -415,14 +471,24 @@ class SparkStore:
         unknown = sorted({key for row in rows for key in row} - set(names))
         if unknown:
             raise ValueError(f"{table} has no column {unknown}")
+        if columns is not None:
+            names = list(columns)
+            if table == OBT_TABLE:
+                from pyspark.sql.types import StructType
+                schema = StructType([schema[name] for name in names])
+            else:
+                kind = dict(table_columns(table))
+                schema = ", ".join(f"{name} {kind[name]}" for name in names)
         if table == OBT_TABLE:
             # The OBT's StructType carries date_key as text ('YYYY-MM-DD'), its DDL as DATE:
             # the frame is built with the text and cast, as seed_obt does.
             rows = [{**row, "date_key": row["date_key"].isoformat()}
                     if isinstance(row.get("date_key"), _dt.date) else row for row in rows]
-        data = [tuple(row.get(name) for name in names) for row in rows]
+        # numpy scalars, which the SQLite store takes, are unboxed: Spark's schema check
+        # refuses an np.int64 for an INT
+        data = [tuple(_native(row.get(name)) for name in names) for row in rows]
         frame = self.spark.createDataFrame(data, schema=schema)
-        if table == OBT_TABLE:
+        if table == OBT_TABLE and "date_key" in names:
             from pyspark.sql import functions as F
             frame = frame.withColumn("date_key", F.to_date("date_key"))
         return frame
@@ -442,6 +508,23 @@ class SparkStore:
         (DeltaTable.forName(self.spark, table).alias("t")
          .merge(self._frame(table, rows).alias("s"), on)
          .whenMatchedUpdateAll().whenNotMatchedInsertAll().execute())
+
+    def update(self, table: str, rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
+        if not rows:
+            return
+        from delta.tables import DeltaTable
+
+        columns, sets = _update_columns(rows, keys)
+        frame = self._frame(table, rows, columns)
+        if frame.select(*keys).distinct().count() != len(rows):
+            raise ValueError(f"two rows share a key {list(keys)}")
+        lacking = frame.join(self.spark.table(table).select(*keys), on=list(keys),
+                             how="left_anti").count()
+        if lacking:
+            raise KeyError(f"{lacking} row(s) of the update have no row in {table}")
+        on = " AND ".join(f"t.{k} = s.{k}" for k in keys)
+        (DeltaTable.forName(self.spark, table).alias("t").merge(frame.alias("s"), on)
+         .whenMatchedUpdate(set={c: f"s.{c}" for c in sets}).execute())
 
     def temp_view(self, name: str, rows: Sequence[Tuple], schema: str) -> None:
         self.spark.createDataFrame(list(rows), schema=schema).createOrReplaceTempView(name)

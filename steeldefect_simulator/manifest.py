@@ -324,3 +324,10 @@ def store_rows(frames: Dict[str, pd.DataFrame], alpha: float, seed: int = sim.SE
         for key in ("n_boxes", "n_boxes_other_class"):
             im[key] = int(im[key])
     return sim.store_rows(images, placed_coils, placed_images, alpha, seed=seed, now=now)
+
+
+def write_layout(store, frames: Dict[str, pd.DataFrame], alpha: float, seed: int = sim.SEED,
+                 now=None) -> Dict[str, int]:
+    """Write the stored layout ``alpha`` into ``store``: its coils and images, and the
+    simulator's truth, which only the contract's truth readers read; the rows of each table."""
+    return sim.write_store(store, store_rows(frames, alpha, seed=seed, now=now))

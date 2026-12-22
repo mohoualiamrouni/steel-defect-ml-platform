@@ -142,7 +142,8 @@ jobs:
             steeldefect_platform/tests/test_novelty_candidates_spark.py \
             steeldefect_active_learning/tests/test_al_pool_build_spark.py \
             datamining/tests/test_cutting_plan_spark.py \
-            steeldefect_platform/tests/test_storage_spark.py
+            steeldefect_platform/tests/test_storage_spark.py \
+            steeldefect_loop/tests/test_loop_spark.py
 
   # The notebooks are published with their outputs. Running them every week, and on
   # demand, shows when a change in the code or a new release of a dependency breaks one.

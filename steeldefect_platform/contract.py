@@ -14,7 +14,8 @@ invariants hold after every run, and :func:`violations` lists the ones that do n
 3. **Provenance.** Every row of a table that has ``source_version`` fills it, and outside a
    production store no row carries the production prefix.
 4. **No label leakage.** No image, and no coil, of an evaluation slice is in a training
-   manifest. Only the modules of :data:`LABEL_READERS` read ``steeldefect.labels``, and
+   manifest, and no image of a held-out split (:data:`HELD_OUT_SPLITS`: the test, the A/B
+   subset). Only the modules of :data:`LABEL_READERS` read ``steeldefect.labels``, and
    only those of :data:`TRUTH_READERS` the coil simulator's truth (:data:`TRUTH_TABLES`)
    (``tests/test_contract_readers.py`` checks the code).
 5. **Determinism.** :func:`checksums` digests each table without its volatile columns
@@ -41,6 +42,7 @@ SLICES_TABLE = "steeldefect.ab_eval_slices"
 MANIFEST_TABLE = "steeldefect.model_training_images"
 DECISIONS_TABLE = "steeldefect.ab_decisions"
 DECISION_IMAGES_TABLE = "steeldefect.ab_decision_images"
+CHAMPION_MOVES_TABLE = "steeldefect.champion_moves"
 SIM_COILS_TABLE = "steeldefect.sim_coils"
 SIM_IMAGES_TABLE = "steeldefect.sim_images"
 SIM_FLATNESS_TABLE = "steeldefect.sim_flatness"
@@ -50,6 +52,9 @@ TRUTH_TABLES: Tuple[str, ...] = (SIM_COILS_TABLE, SIM_IMAGES_TABLE, SIM_FLATNESS
 
 #: The source_version of rows a CI fixture writes: never a production prefix.
 SOURCE_CI_FIXTURE = "ci-fixture"
+#: The splits of steeldefect.images whose images no training manifest may hold: the test,
+#: and the A/B subset (the coil simulator's), scored by the gate or kept out of everything.
+HELD_OUT_SPLITS: Tuple[str, ...] = ("test", "ab_slice")
 
 #: Each table's key: no two rows share it, and no row leaves part of it NULL.
 KEYS: Dict[str, Tuple[str, ...]] = {
@@ -61,6 +66,7 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     SLICES_TABLE: ("eval_dataset_id", "image_id"),
     MANIFEST_TABLE: ("model_name", "model_version", "image_id"),
     DECISION_IMAGES_TABLE: ("decision_id", "image_id"),
+    CHAMPION_MOVES_TABLE: ("move_id",),
     "steeldefect.al_candidates": ("al_cycle", "segmentation_id"),
     "steeldefect.cutting_plans": ("plan_id",),
     "steeldefect.cutting_plan_pieces": ("plan_id", "piece_idx"),
@@ -91,6 +97,7 @@ VOLATILE: Dict[str, Tuple[str, ...]] = {
     SLICES_TABLE: ("scored_ts",),
     DECISIONS_TABLE: ("decision_id", "event_ts"),
     DECISION_IMAGES_TABLE: ("decision_id",),
+    CHAMPION_MOVES_TABLE: ("moved_ts",),
     "steeldefect.al_candidates": ("created_ts",),
     "steeldefect.cutting_plans": ("created_ts",),
     "steeldefect.novelty_candidates": ("created_ts",),
@@ -103,15 +110,17 @@ VOLATILE: Dict[str, Tuple[str, ...]] = {
 #: The tables :func:`checksums` digests by default.
 CHECKSUM_TABLES: Tuple[str, ...] = (
     COILS_TABLE, IMAGES_TABLE, OBT_TABLE, LABELS_TABLE, DRIFT_TABLE, SLICES_TABLE,
-    MANIFEST_TABLE, DECISIONS_TABLE, DECISION_IMAGES_TABLE, *TRUTH_TABLES,
+    MANIFEST_TABLE, DECISIONS_TABLE, DECISION_IMAGES_TABLE, CHAMPION_MOVES_TABLE,
+    *TRUTH_TABLES,
 )
 
-#: The only modules that read steeldefect.labels: the annotation oracle and training (their
-#: modules join this list when they are written), the contract itself, and the CI fixture,
-#: which writes the oracle's labels.
+#: The only modules that read steeldefect.labels: the contract itself, the CI fixture, which
+#: writes the labels of its synthetic run, and the loop's annotation oracle and training node.
 LABEL_READERS: Tuple[str, ...] = (
     "steeldefect_platform/contract.py",
     "steeldefect_platform/fixture.py",
+    "steeldefect_loop/oracle.py",
+    "steeldefect_loop/training.py",
 )
 
 #: The only modules that read the simulator's truth (TRUTH_TABLES): the contract and the
@@ -206,20 +215,38 @@ def provenance_violations(store, production: bool = False) -> List[str]:
                           f" WHERE cnn_dim IS NOT NULL AND cnn_model_uri IS NULL")
         if n:
             out.append(f"provenance: {n} defect(s) declare an embedding without its model")
+        # On Delta a vector is a column of its defect's row, and a read selects vectors by
+        # their model: a vector whose row names no model, or no dimension, no read would see.
+        if "cnn_vector" in store.columns(OBT_TABLE):
+            n = _count(store, f"SELECT COUNT(*) FROM {OBT_TABLE} WHERE cnn_vector IS NOT NULL"
+                              f" AND (cnn_model_uri IS NULL OR cnn_dim IS NULL)")
+            if n:
+                out.append(f"provenance: {n} defect(s) hold a vector without its model or "
+                           f"dimension")
     return out
 
 
 def leakage_violations(store) -> List[str]:
-    """Images, and coils, of an evaluation slice that a training manifest holds."""
-    if not (store.has_table(SLICES_TABLE) and store.has_table(MANIFEST_TABLE)):
+    """Images, and coils, of an evaluation slice that a training manifest holds; images of
+    a held-out split that a training manifest holds."""
+    if not store.has_table(MANIFEST_TABLE):
         return []
     out = []
-    for column, what in (("image_id", "image"), ("coil_id", "coil")):
-        n = _count(store, f"SELECT COUNT(DISTINCT s.{column}) FROM {SLICES_TABLE} s"
-                          f" JOIN {MANIFEST_TABLE} m ON m.{column} = s.{column}")
+    if store.has_table(SLICES_TABLE):
+        for column, what in (("image_id", "image"), ("coil_id", "coil")):
+            n = _count(store, f"SELECT COUNT(DISTINCT s.{column}) FROM {SLICES_TABLE} s"
+                              f" JOIN {MANIFEST_TABLE} m ON m.{column} = s.{column}")
+            if n:
+                out.append(f"leakage: {n} {what}(s) of an evaluation slice are in a training "
+                           f"manifest")
+    if store.has_table(IMAGES_TABLE):
+        held = {f"held_{k}": s for k, s in enumerate(HELD_OUT_SPLITS)}
+        n = _count(store, f"SELECT COUNT(DISTINCT m.image_id) FROM {MANIFEST_TABLE} m"
+                          f" JOIN {IMAGES_TABLE} i ON i.image_id = m.image_id"
+                          f" WHERE i.split IN ({', '.join(':' + k for k in held)})", held)
         if n:
-            out.append(f"leakage: {n} {what}(s) of an evaluation slice are in a training "
-                       f"manifest")
+            out.append(f"leakage: {n} image(s) of a held-out split "
+                       f"({', '.join(HELD_OUT_SPLITS)}) are in a training manifest")
     return out
 
 
@@ -242,13 +269,16 @@ def embedding_violations(store) -> List[str]:
         if n:
             out.append(f"embeddings: {n} vector(s) of {uri} belong to no defect of the OBT")
         if "cnn_dim" in store.columns(OBT_TABLE):
+            # NULL is not another value to <>: a defect that declares no model, or no
+            # dimension, for its stored vector is counted too
             n = _count(store, f"SELECT COUNT(*) FROM {OBT_TABLE} o JOIN contract_embedding_ids e"
                               f" ON o.segmentation_id = e.segmentation_id"
-                              f" WHERE o.cnn_model_uri <> :uri OR o.cnn_dim <> :dim",
+                              f" WHERE o.cnn_model_uri IS NULL OR o.cnn_dim IS NULL"
+                              f" OR o.cnn_model_uri <> :uri OR o.cnn_dim <> :dim",
                        {"uri": uri, "dim": int(vectors.shape[1])})
             if n:
                 out.append(f"embeddings: {n} defect(s) with a {uri} vector declare another "
-                           f"model or dimension")
+                           f"model or dimension, or none")
     return out
 
 

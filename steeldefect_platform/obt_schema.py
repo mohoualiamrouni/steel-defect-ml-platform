@@ -337,6 +337,19 @@ COMPANION_DDL: Dict[str, str] = {
         " champion_before INT, champion_after INT, promoted_model_uri STRING,"
         " verdict_json STRING, diagnostics_json STRING, job_json STRING) USING DELTA"
     ),
+    # The moves of a model's @champion that no A/B decision makes, one row each: the first
+    # champion of a model (from no champion) and a rollback, both by compare-and-set
+    # (steeldefect_platform.mlflow_registry.promote_if_champion), with what was asked, what the
+    # alias held before and after, and why. A row is written pending before the registry is
+    # called, then given its status: applied, refused, failed or unknown. The decision job
+    # records its own promotions in steeldefect.ab_decisions.
+    "steeldefect.champion_moves": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.champion_moves ("
+        " move_id STRING, model_name STRING, kind STRING, expected_champion INT,"
+        " requested_version INT, status STRING, champion_before INT, champion_after INT,"
+        " detail STRING, reason STRING, source_version STRING, run_id STRING,"
+        " moved_ts TIMESTAMP) USING DELTA"
+    ),
     # One row per segmentation and model version (defect_clustering/serving.py): the
     # training rows of a version (source 'training', with its run's H2 measures) and the
     # rows it assigned later (source 'online'). Cluster ids of two versions are unrelated,
