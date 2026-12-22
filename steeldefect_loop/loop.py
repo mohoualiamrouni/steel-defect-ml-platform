@@ -30,7 +30,7 @@ Every cycle's decision is taken on the same 188 images, and the champion that a 
 leaves was chosen on them: the gate's level covers one decision, not the ``cycles`` decisions
 of a run. After the last cycle the champion scores the images once more.
 
-Only the oracle and the training node read ``steeldefect.labels``; the gate reads the slice's
+Only the oracle and the training node read the labels table; the gate reads the slice's
 labels, which the oracle gives. No step reads a test image's label. :meth:`Loop.rollback`
 moves ``@champion`` back, by the same compare-and-set, to a version that held it earlier in the
 run, if it still points where the run left it.
