@@ -111,6 +111,51 @@ def test_a_merge_replaces_rows_by_key_and_is_all_or_nothing(store):
     assert store.query(f"SELECT coil_id, length_m FROM {COILS} ORDER BY coil_id").equals(got)
 
 
+def test_an_update_sets_the_columns_it_carries_and_no_other(store):
+    store.create_table(COILS)
+    store.append(COILS, [{"coil_id": "c1", "length_m": 1.0, "grade": "A", "created_ts": NOW},
+                         {"coil_id": "c2", "length_m": 2.0, "grade": "B"}])
+    store.update(COILS, [{"coil_id": "c2", "grade": "Z"}, {"coil_id": "c1", "grade": None}],
+                 keys=["coil_id"])
+    got = store.query(f"SELECT coil_id, length_m, grade, created_ts FROM {COILS} ORDER BY coil_id")
+    assert got.values.tolist() == [["c1", 1.0, None, "2026-12-16T09:30:00+00:00"],
+                                   ["c2", 2.0, "Z", None]]
+    with pytest.raises(KeyError, match="1 row"):          # c9 is not there: nothing changes
+        store.update(COILS, [{"coil_id": "c1", "grade": "Y"}, {"coil_id": "c9", "grade": "Y"}],
+                     keys=["coil_id"])
+    with pytest.raises(TypeError):
+        store.update(COILS, [{"coil_id": "c1", "length_m": "long"}], keys=["coil_id"])
+    for rows, message in (([{"coil_id": "c1", "grade": "Y"}, {"coil_id": "c2"}], "same columns"),
+                          ([{"grade": "Y"}], "no value for the key"),
+                          ([{"coil_id": "c1"}], "at least one column"),
+                          ([{"coil_id": "c1", "grade": "Y"}, {"coil_id": "c1", "grade": "X"}],
+                           "share a key")):
+        with pytest.raises(ValueError, match=message):
+            store.update(COILS, rows, keys=["coil_id"])
+    assert store.query(f"SELECT coil_id, length_m, grade, created_ts FROM {COILS}"
+                       f" ORDER BY coil_id").equals(got)
+
+
+def test_an_update_of_a_defect_keeps_its_other_columns_and_its_vector(store):
+    store.create_table(OBT_TABLE)
+    row = {"segmentation_id": "s1", "coil_id": "c1", "line_id": "L1", "image_id": "i1",
+           "event_ts": NOW, "date_key": NOW.date(), "defect_kind": "local", "cnn_dim": 2,
+           "cnn_model_uri": "m"}
+    store.append(OBT_TABLE, [row])
+    store.write_embeddings("m", ["s1"], np.array([[0.6, 0.8]], np.float32))
+    store.update(OBT_TABLE, [{"segmentation_id": "s1", "defect_type": "scratches",
+                              "steeldefect_class_conf": np.float64(0.9), "al_cycle": np.int64(2),
+                              "is_labeled": np.bool_(True)}], keys=["segmentation_id"])
+    got = store.query(f"SELECT * FROM {OBT_TABLE}").iloc[0]
+    assert (got["defect_type"], got["al_cycle"], got["is_labeled"]) == ("scratches", 2, 1)
+    assert (got["coil_id"], got["cnn_dim"], got["cnn_model_uri"]) == ("c1", 2, "m")
+    assert np.isclose(got["steeldefect_class_conf"], 0.9)
+    assert store.read_embeddings("m")[1].tolist() == [[np.float32(0.6), np.float32(0.8)]]
+    with pytest.raises(ValueError, match="not stored in SQLite"):
+        store.update(OBT_TABLE, [{"segmentation_id": "s1", "cnn_vector": [0.0, 1.0]}],
+                     keys=["segmentation_id"])
+
+
 def test_queries_take_named_parameters_and_temporary_relations(store):
     store.create_table(COILS)
     store.append(COILS, [{"coil_id": f"c{j}", "length_m": float(j)} for j in range(5)])

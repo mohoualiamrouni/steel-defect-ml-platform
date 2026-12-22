@@ -108,6 +108,31 @@ def test_the_spark_store_creates_appends_merges_and_queries(spark):
     assert store.columns(COILS)[-1] == "note"
 
 
+def test_an_update_sets_its_columns_and_keeps_the_vector_on_delta(spark):
+    # On Delta a vector is a column of its OBT row: a merge of the row would empty it.
+    _drop_contract_tables(spark)
+    store = SparkStore(spark)
+    store.create_table(OBT_TABLE)
+    now = dt.datetime(2026, 12, 16, 9, 30, tzinfo=dt.timezone.utc)
+    store.append(OBT_TABLE, [{"segmentation_id": "s1", "coil_id": "c1", "line_id": "L1",
+                              "image_id": "i1", "event_ts": now, "date_key": now.date(),
+                              "defect_kind": "local"}])
+    store.write_embeddings("m", ["s1"], np.array([[0.6, 0.8]], np.float32))
+    store.update(OBT_TABLE, [{"segmentation_id": "s1", "defect_type": "scratches",
+                              "steeldefect_class_conf": np.float64(0.9), "al_cycle": np.int64(2),
+                              "is_labeled": np.bool_(True)}], keys=["segmentation_id"])
+    got = store.query(f"SELECT defect_type, al_cycle, is_labeled, coil_id, cnn_dim, cnn_model_uri"
+                      f" FROM {OBT_TABLE}").iloc[0]
+    assert (got["defect_type"], int(got["al_cycle"]), bool(got["is_labeled"])) == (
+        "scratches", 2, True)
+    assert (got["coil_id"], int(got["cnn_dim"]), got["cnn_model_uri"]) == ("c1", 2, "m")
+    ids, vectors, _ = store.read_embeddings("m")
+    assert ids == ["s1"] and np.allclose(vectors, [[0.6, 0.8]])
+    with pytest.raises(KeyError, match="no row"):
+        store.update(OBT_TABLE, [{"segmentation_id": "s9", "defect_type": "x"}],
+                     keys=["segmentation_id"])
+
+
 def test_the_fixture_and_the_decision_job_keep_the_contract_on_delta(spark, monkeypatch):
     import steeldefect_platform.mlflow_registry as registry
 
