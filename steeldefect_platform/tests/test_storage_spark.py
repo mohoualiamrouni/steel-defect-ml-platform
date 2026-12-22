@@ -116,7 +116,7 @@ def test_an_update_sets_its_columns_and_keeps_the_vector_on_delta(spark):
     now = dt.datetime(2026, 12, 16, 9, 30, tzinfo=dt.timezone.utc)
     store.append(OBT_TABLE, [{"segmentation_id": "s1", "coil_id": "c1", "line_id": "L1",
                               "image_id": "i1", "event_ts": now, "date_key": now.date(),
-                              "defect_kind": "local"}])
+                              "defect_kind": "local", "source_version": "ci-fixture"}])
     store.write_embeddings("m", ["s1"], np.array([[0.6, 0.8]], np.float32))
     store.update(OBT_TABLE, [{"segmentation_id": "s1", "defect_type": "scratches",
                               "steeldefect_class_conf": np.float64(0.9), "al_cycle": np.int64(2),
