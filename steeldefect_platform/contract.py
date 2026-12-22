@@ -114,12 +114,13 @@ CHECKSUM_TABLES: Tuple[str, ...] = (
     *TRUTH_TABLES,
 )
 
-#: The only modules that read steeldefect.labels: the annotation oracle and training (their
-#: modules join this list when they are written), the contract itself, and the CI fixture,
-#: which writes the oracle's labels.
+#: The only modules that read steeldefect.labels: the contract itself, the CI fixture, which
+#: writes the labels of its synthetic run, and the loop's annotation oracle and training node.
 LABEL_READERS: Tuple[str, ...] = (
     "steeldefect_platform/contract.py",
     "steeldefect_platform/fixture.py",
+    "steeldefect_loop/oracle.py",
+    "steeldefect_loop/training.py",
 )
 
 #: The only modules that read the simulator's truth (TRUTH_TABLES): the contract and the

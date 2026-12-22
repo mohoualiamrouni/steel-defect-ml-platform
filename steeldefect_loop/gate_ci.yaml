@@ -1,0 +1,24 @@
+# The A/B gate of the loop on the CI's world, and for the CI only (steeldefect_loop.ci_embeddings:
+# the manifest's real split, groups and coils, synthetic vectors): NEU-DET's six classes, the
+# slice's own class mix, and a plan sized for its 188 scored images. Only ab_testing is set: the
+# other sections keep their defaults. The gate of an experiment on NEU-DET is declared with its
+# protocol.
+ab_testing:
+  alpha: 0.05
+  bootstrap_n: 0                       # the diagnostic bootstrap, which the gate does not read
+  sequential: null
+  promotion:
+    min_gain: 0.0
+    # A class on which both heads are right on every image passes from 16 images at 0.25
+    # (paired.noninferiority_floor): every class of the slice (17 to 54 images) can. At 0.10
+    # the floor is 42 images, and four classes could never pass.
+    noninferiority_margin: 0.25
+    class_margins: {}
+    expected_classes: [0, 1, 2, 3, 4, 5]
+    class_prior: "slice"
+    false_alarm_margin: 0.005
+    class_false_alarm_margins: {}
+    min_detectable_gain: 0.10
+    planning_discordance: 0.20         # planned size 122 images (paired.planning_n), of 188
+    power: 0.80
+    require_no_class_regression: true
