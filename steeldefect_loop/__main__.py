@@ -1,12 +1,12 @@
 """``python -m steeldefect_loop FOLDER``: the loop on the CI's world, in a folder of its own.
 
 The world is the simulator's manifest (NEU-DET's real split, near-duplicate groups and coils)
-with synthetic vectors in place of DINOv2's (``steeldefect_loop.ci_embeddings``): nothing to
-download, about a minute on a CPU. FOLDER, empty or absent, gets the store
-(``store/steeldefect.sqlite``, the embeddings in Parquet) and the MLflow registry
-(``registry/``); pick it outside the repository, or under an ``outputs/`` folder, which git
-ignores. The run's summary is printed as JSON: per cycle, the labels acquired, the champion,
-the challenger and the gate's decision.
+with synthetic vectors in place of DINOv2's (``steeldefect_loop.ci_embeddings``), its heads
+registered as ``steeldefect_perception_ci``: nothing to download. FOLDER, empty or absent,
+gets the store (``store/steeldefect.sqlite``, the embeddings in Parquet) and the MLflow
+registry (``registry/``); pick it outside the repository, or under an ``outputs/`` folder,
+which git ignores. The run's summary is printed as JSON: per cycle, the labels acquired, the
+champion, the challenger and the gate's decision.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def main(argv=None) -> int:
     world = from_manifest(frames, ci_embeddings.synthetic_vectors(frames),
                           ci_embeddings.CI_BACKBONE, ci_embeddings.CI_SOURCE)
     config = loop.LoopConfig(strategy=args.strategy, seed=args.seed, cycles=args.cycles,
-                             batch=args.batch)
+                             batch=args.batch, model_name=ci_embeddings.CI_MODEL)
     store = SQLiteStore(folder / "store")
     try:
         manifest.write_layout(store, frames, world.alpha)

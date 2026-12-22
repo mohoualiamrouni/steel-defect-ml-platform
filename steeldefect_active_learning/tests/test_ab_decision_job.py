@@ -298,6 +298,7 @@ def test_the_decision_row_explains_the_verdict(job, registry, config_path, make,
     params = json.loads(row["job_json"])
     assert (params["id_col"], params["cluster_col"], params["promote"]) == ("image_id", "coil_id", False)
     assert params["cascade"]["bootstrap_n"] == 0 and params["registry_uri"] is None
+    assert params["config_sha256"] == hashlib.sha256(Path(config_path).read_bytes()).hexdigest()
     # promote=False: the decision is recorded, and the registry is left alone.
     assert (row["promotion_status"], row["promotion_detail"]) == (
         ("not_requested", "promote_B with promote=False: decision only")
@@ -735,6 +736,19 @@ def test_the_dispatcher_passes_an_empty_name_on_to_be_refused(job, registry, con
         with pytest.raises(ValueError):
             jobs.job_ab_decision("eval-1", "6", "7", config_path=config_path, **kwargs)
     assert spark.statements == [] and spark.queries == [] and registry["registry_uri"] is None
+
+
+def test_a_decision_records_its_configuration_without_this_machine_s_folders(job, registry):
+    # The shipped configuration lies in the checkout: its path is recorded from the checkout's
+    # root, so that two checkouts, or the CI and a laptop, give the same decision rows.
+    spark = FakeSpark(_promote_frame())
+    job.main(spark, "eval-1", A, B, promote=False)
+    params = json.loads(spark.rows()[0]["job_json"])
+    assert params["config_path"] == "steeldefect_active_learning/config/pipeline_config.yaml"
+    assert params["config_sha256"] == hashlib.sha256(
+        Path(SHIPPED_CONFIG_PATH).read_bytes()).hexdigest()
+    elsewhere = str(Path(SHIPPED_CONFIG_PATH).anchor) + "elsewhere/gate.yaml"
+    assert job.recorded_path(elsewhere) == elsewhere          # outside it: as given
 
 
 def test_the_job_selects_the_registry_it_is_given(job, registry, config_path):

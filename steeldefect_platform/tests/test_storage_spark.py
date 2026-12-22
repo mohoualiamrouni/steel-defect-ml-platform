@@ -131,6 +131,11 @@ def test_an_update_sets_its_columns_and_keeps_the_vector_on_delta(spark):
     with pytest.raises(KeyError, match="no row"):
         store.update(OBT_TABLE, [{"segmentation_id": "s9", "defect_type": "x"}],
                      keys=["segmentation_id"])
+    # A vector whose row names no model or dimension: no read selects it, the contract sees it.
+    assert contract.provenance_violations(store) == []
+    spark.sql(f"UPDATE {OBT_TABLE} SET cnn_model_uri = NULL, cnn_dim = NULL")
+    assert contract.provenance_violations(store) == [
+        "provenance: 1 defect(s) hold a vector without its model or dimension"]
 
 
 def test_the_fixture_and_the_decision_job_keep_the_contract_on_delta(spark, monkeypatch):

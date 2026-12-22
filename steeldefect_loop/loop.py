@@ -11,33 +11,43 @@ registry's ``@champion`` is set on it, from no champion, by compare-and-set (rec
 
 Each cycle c = 1, ..., ``cycles``:
 
-1. the champion, loaded from the registry by its alias, scores the images of the subsets
-   ``scored`` (the pool and the A/B subset by default) into their OBT rows;
-2. the strategy picks ``batch`` pool images not labeled yet, from their stored embeddings
-   (:mod:`steeldefect_loop.selection`), and writes them to ``steeldefect.al_candidates``;
+1. the champion, the version this run left at ``@champion`` (the alias must still point at
+   it), loaded from the registry, scores the images of the subsets ``scored`` (the pool and
+   the A/B subset by default) into their OBT rows;
+2. the strategy picks ``batch`` pool images not labeled yet (:mod:`steeldefect_loop.selection`:
+   TypiClust from their stored embeddings, or uniform draws), written to
+   ``steeldefect.al_candidates``;
 3. the oracle labels them, at cycle c;
-4. the training node fits a challenger on every label acquired, registers it and writes its
-   manifest;
-5. champion and challenger, both loaded from the registry, score the frozen slice under an
-   eval_dataset_id of their own: the gate judges the artifacts it would promote;
+4. the training node fits a challenger on every label this run acquired, registers it and
+   writes its manifest;
+5. champion and challenger, both loaded from the registry, score the slice's scored images
+   under an eval_dataset_id of their own: the gate judges the artifacts it would promote;
 6. the A/B decision job (``steeldefect_active_learning/databricks/02_ab_decision.py``, the one
    the bundle runs) decides on the challenger and, on promote_B, moves ``@champion`` to it by
    compare-and-set.
 
-After the last cycle the champion scores the images once more. Only the oracle and the
-training node read labels; no step reads a test image's label. :meth:`Loop.rollback` moves
-``@champion`` back by the same compare-and-set, for a scripted rollback.
+Every cycle's decision is taken on the same 188 images, and the champion that a promotion
+leaves was chosen on them: the gate's level covers one decision, not the ``cycles`` decisions
+of a run. After the last cycle the champion scores the images once more.
+
+Only the oracle and the training node read ``steeldefect.labels``; the gate reads the slice's
+labels, which the oracle gives. No step reads a test image's label. :meth:`Loop.rollback`
+moves ``@champion`` back, by the same compare-and-set, to a version that held it earlier in the
+run, if it still points where the run left it.
 
 A run has no resume: it needs a store and a registry of its own, and refuses a store that holds
-defects or a registry that holds its model (a run that stopped is run again elsewhere). The
-loop calls its steps directly; it is not a task of ``steeldefect_platform.jobs`` yet.
+labels, defects or the tables of an earlier run, and a registry that holds its model. A step
+that fails leaves the run unable to go on (a run that stopped is run again elsewhere). The loop
+calls its steps directly; it is not a task of ``steeldefect_platform.jobs`` yet.
 """
 from __future__ import annotations
 
 import contextlib
 import dataclasses
 import datetime as _dt
+import functools
 import json
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,9 +61,9 @@ from steeldefect_platform.contract import DECISIONS_TABLE, KEYS
 
 GATE_CI = str(Path(__file__).resolve().parent / "gate_ci.yaml")
 STRATEGIES = ("typiclust", "random")
-CANDIDATES_TABLE = "steeldefect.al_candidates"
 DECISION_JOB = "steeldefect_active_learning/databricks/02_ab_decision.py"
 EXPERIMENT = "steeldefect-loop"
+_URI_VARIABLES = ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI")
 
 
 @dataclass(frozen=True)
@@ -61,7 +71,7 @@ class LoopConfig:
     """A loop run: its strategy and seed, the initial set's size per class, the images per
     cycle and the number of cycles, the registered model, the gate's configuration, and the
     subsets the champion scores into the OBT. Every cycle's challenger is decided on the same
-    frozen slice: ``cycles`` is the number of decisions taken on it."""
+    slice: ``cycles`` is the number of decisions taken on it."""
     strategy: str = "typiclust"
     seed: int = 0
     initial_per_class: int = 1
@@ -79,21 +89,35 @@ class LoopConfig:
 
 @contextlib.contextmanager
 def local_registry(folder) -> Iterator[str]:
-    """MLflow on an SQLite store in ``folder`` for the time of the block, with the loop's
-    experiment and its artifacts there; yields the experiment's id. Only the tracking URI is
-    set, and put back after: the registry follows it, and no experiment is made active."""
+    """MLflow on an SQLite store in ``folder`` for the time of the block, as tracking store and
+    as model registry, with the loop's experiment and its artifacts there; yields the
+    experiment's id. The URIs and their environment variables are put back as they were after
+    the block, and no experiment is made active."""
     import mlflow
+    import mlflow.tracking._model_registry.utils as registry_utils
+    import mlflow.tracking._tracking_service.utils as tracking_utils
 
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    original = mlflow.get_tracking_uri()
-    mlflow.set_tracking_uri(f"sqlite:///{(folder / 'mlflow.db').as_posix()}")
+    uri = f"sqlite:///{(folder / 'mlflow.db').as_posix()}"
+    environment = {name: os.environ.get(name) for name in _URI_VARIABLES}
+    module_state = [(tracking_utils, "_tracking_uri"), (registry_utils, "_registry_uri")]
+    saved = [(module, name, getattr(module, name)) for module, name in module_state
+             if hasattr(module, name)]
+    mlflow.set_tracking_uri(uri)
+    mlflow.set_registry_uri(uri)
     try:
         found = mlflow.get_experiment_by_name(EXPERIMENT)
         yield (found.experiment_id if found is not None else mlflow.create_experiment(
             EXPERIMENT, artifact_location=(folder / "artifacts").as_uri()))
     finally:
-        mlflow.set_tracking_uri(original)
+        for name, value in environment.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        for module, name, value in saved:
+            setattr(module, name, value)
 
 
 def _git_sha() -> str:
@@ -103,13 +127,35 @@ def _git_sha() -> str:
     try:
         sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=here, capture_output=True,
                              text=True, timeout=10)
-        status = subprocess.run(["git", "status", "--porcelain"], cwd=here, capture_output=True,
-                                text=True, timeout=30)
+        status = subprocess.run(["git", "--no-optional-locks", "status", "--porcelain"],
+                                cwd=here, capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return "unknown"
     if sha.returncode != 0 or status.returncode != 0:
         return "unknown"
     return sha.stdout.strip() + ("+dirty" if status.stdout.strip() else "")
+
+
+class Refused(ValueError):
+    """A step asked for that the run refuses before it writes anything: the run goes on."""
+
+
+def _one_step(method):
+    """A step of the run: refused once a step has failed, and the run marked as failed when
+    this one raises, unless it refused before writing anything (:class:`Refused`)."""
+    @functools.wraps(method)
+    def step(self, *args, **kwargs):
+        if self.failed is not None:
+            raise RuntimeError(f"an earlier step failed ({self.failed}): this run cannot go "
+                               f"on; run it again in a store and a registry of their own")
+        try:
+            return method(self, *args, **kwargs)
+        except Refused:
+            raise
+        except BaseException as exc:
+            self.failed = f"{method.__name__}: {type(exc).__name__}: {exc}"
+            raise
+    return step
 
 
 class Loop:
@@ -122,12 +168,23 @@ class Loop:
             raise ValueError(f"strategy {config.strategy!r} is not one of {STRATEGIES}")
         if config.batch < 1 or config.cycles < 0:
             raise ValueError("a cycle labels at least one image, and cycles is not negative")
+        if tuple(oracle.class_names) != tuple(world.class_names):
+            raise ValueError(f"the oracle numbers the classes {oracle.class_names}, the world "
+                             f"{world.class_names}")
+        wanted = config.initial_per_class * len(world.class_names) + config.cycles * config.batch
+        if wanted > len(world.ids("pool")):
+            raise ValueError(f"the run labels {wanted} images; the pool holds "
+                             f"{len(world.ids('pool'))}")
         self.store, self.world, self.oracle, self.config = store, world, oracle, config
         self.experiment_id = experiment_id
         self.run_id = config.run_name
         self.labeled: Dict[str, int] = {}
         self.history: List[Dict[str, Any]] = []
         self.rollbacks = 0
+        self.failed: Optional[str] = None
+        #: The version this run left at @champion, and every version that held it in the run.
+        self.champion: Optional[int] = None
+        self.champions: List[int] = []
         self._job = None
         settings = dataclasses.asdict(config)
         settings["gate_config"] = Path(config.gate_config).name
@@ -146,16 +203,23 @@ class Loop:
         training.write_manifest(self.store, self.world, self.config.model_name, version, ids)
         return version
 
-    def _champion_version(self) -> int:
+    def _alias(self) -> Optional[int]:
         from steeldefect_platform.mlflow_registry import alias_version
 
         return alias_version(self.config.model_name)
 
-    def _champion(self):
-        """The version @champion points at, and its head, loaded from the registry."""
-        from steeldefect_platform.mlflow_registry import load_production
+    def _load(self, version: int):
+        import mlflow
 
-        return self._champion_version(), load_production(self.config.model_name)
+        return mlflow.sklearn.load_model(f"models:/{self.config.model_name}/{int(version)}")
+
+    def _check_champion(self) -> None:
+        """The alias must still point where this run left it."""
+        found = self._alias()
+        if found != self.champion:
+            raise RuntimeError(f"@champion of {self.config.model_name} reads "
+                               f"{'unset' if found is None else f'v{found}'}, but this run left "
+                               f"it at v{self.champion}: it moved outside the run")
 
     def _score(self, head, version: int) -> None:
         from steeldefect_active_learning.ab_testing.promotion import version_uri
@@ -182,13 +246,16 @@ class Loop:
                  "score_total": None if s is None else float(s), "rank": rank,
                  "selected": True, "model_uri": self.world.backbone_uri, "created_ts": now}
                 for rank, (i, s) in enumerate(zip(chosen, scores))]
-        self.store.create_table(CANDIDATES_TABLE)
-        self.store.merge(CANDIDATES_TABLE, rows, keys=KEYS[CANDIDATES_TABLE])
+        self.store.create_table(scoring.CANDIDATES_TABLE)
+        self.store.merge(scoring.CANDIDATES_TABLE, rows, keys=KEYS[scoring.CANDIDATES_TABLE])
         return chosen
 
     def _label(self, ids: List[str], cycle: int) -> None:
         self.oracle.label(self.store, ids, cycle, self.run_id)
         self.labeled.update({i: cycle for i in ids})
+
+    def _fit(self):
+        return training.fit(self.store, self.world, self.config.seed, self.run_id)
 
     def _job_module(self):
         if self._job is None:
@@ -210,66 +277,92 @@ class Loop:
 
     # -- the cycles ---------------------------------------------------------------------------
 
+    @_one_step
     def start(self) -> Dict[str, Any]:
         """Cycle 0: the store's defects and vectors, the initial set, the first head as
         @champion."""
         from mlflow.tracking import MlflowClient
 
+        if self.history:
+            raise Refused("the run has started already")
         if MlflowClient().search_registered_models(
                 filter_string=f"name = '{self.config.model_name}'"):
             raise ValueError(f"the registry already holds {self.config.model_name}: a run "
                              f"needs a registry of its own")
+        if self.oracle.labels_in(self.store):
+            raise ValueError("the store already holds labels: a loop run needs a store of its "
+                             "own")
         scoring.prepare(self.store, self.world, self.run_id)
         self._label(self.oracle.initial_set(self.config.initial_per_class, self.config.seed), 0)
-        head, ids = training.fit(self.store, self.world, self.config.seed)
+        head, ids = self._fit()
         version = self._register(head, ids, 0)
         champion.first_champion(self.store, self.config.model_name, version, self.run_id,
                                 self.world.source_version)
+        self.champion, self.champions = version, [version]
         record = {"cycle": 0, "labels": len(ids), "champion_before": None,
                   "challenger": version, "decision": None, "conclusion": None,
                   "failing_criteria": None, "promoted": None, "champion": version}
         self.history.append(record)
         return record
 
+    @_one_step
     def cycle(self, cycle: int) -> Dict[str, Any]:
         """One cycle: score, select, label, train, slice, decide."""
-        import mlflow
-
         if cycle != len(self.history) or cycle < 1:
-            raise ValueError(f"cycle {cycle} after {len(self.history)} cycle(s)")
-        champion_version, champion_head = self._champion()
+            raise Refused(f"cycle {cycle} after {len(self.history)} cycle(s)")
+        self._check_champion()
+        champion_version = self.champion
+        champion_head = self._load(champion_version)
         self._score(champion_head, champion_version)
         self._label(self._select(cycle), cycle)
-        head, ids = training.fit(self.store, self.world, self.config.seed)
+        head, ids = self._fit()
         version = self._register(head, ids, cycle)
-        challenger = mlflow.sklearn.load_model(f"models:/{self.config.model_name}/{version}")
+        challenger = self._load(version)
         dataset_id = slices.eval_dataset_id(self.run_id, cycle)
         slices.write_slice(self.store, self.world, self.oracle, champion_head, challenger,
                            champion_version, version, dataset_id)
         promoted = self._job_module().main(self.store, dataset_id, champion_version, version,
                                            model_name=self.config.model_name, promote=True,
                                            config_path=self.config.gate_config)
+        expected = version if promoted is not None else champion_version
+        now = self._alias()
+        if now != expected:
+            raise RuntimeError(f"after the decision @champion reads v{now}, not v{expected}")
+        if promoted is not None:
+            self.champion = version
+            self.champions.append(version)
         decision = self._decision(dataset_id)
         record = {"cycle": cycle, "labels": len(ids), "champion_before": champion_version,
                   "challenger": version, **decision, "promoted": promoted is not None,
-                  "champion": self._champion_version()}
+                  "champion": self.champion}
         self.history.append(record)
         return record
 
+    @_one_step
     def rollback(self, version: int, reason: str) -> Dict[str, Any]:
-        """Move ``@champion`` back to ``version``, if it still points where this run left it."""
+        """Move ``@champion`` back to ``version``, a version that held it earlier in this run,
+        if the alias still points where the run left it."""
+        version = int(version)
+        if version not in self.champions or version == self.champion:
+            raise Refused(f"v{version} is not a version that held @champion before in this "
+                             f"run ({', '.join(f'v{v}' for v in self.champions) or 'none'}; "
+                             f"now v{self.champion})")
+        self._check_champion()
         self.rollbacks += 1
-        return champion.rollback(self.store, self.config.model_name, version,
-                                 self._champion_version(), reason, self.run_id,
-                                 self.world.source_version, self.rollbacks)
+        moved = champion.rollback(self.store, self.config.model_name, version, self.champion,
+                                  reason, self.run_id, self.world.source_version,
+                                  self.rollbacks)
+        self.champion = version
+        return moved
 
+    @_one_step
     def finish(self) -> Dict[str, Any]:
         """The champion scores the images once more; the run's summary."""
-        champion_version, champion_head = self._champion()
-        self._score(champion_head, champion_version)
+        self._check_champion()
+        self._score(self._load(self.champion), self.champion)
         return {"run_id": self.run_id, "strategy": self.config.strategy,
                 "seed": self.config.seed, "model_name": self.config.model_name,
-                "cycles": list(self.history), "champion": champion_version,
+                "cycles": list(self.history), "champion": self.champion,
                 "labels": len(self.labeled)}
 
 

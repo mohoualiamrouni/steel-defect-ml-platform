@@ -10,8 +10,9 @@ ab_testing:
   promotion:
     min_gain: 0.0
     # A class on which both heads are right on every image passes from 16 images at 0.25
-    # (paired.noninferiority_floor): every class of the slice (17 to 54 images) can. At 0.10
-    # the floor is 42 images, and four classes could never pass.
+    # (paired.noninferiority_floor), fewer than any class of the slice holds (17 to 54). At
+    # 0.10 the floor is 42 images, above five of the six classes: those pass only if the
+    # challenger wins enough of their discordant images. The shipped configuration has 0.05.
     noninferiority_margin: 0.25
     class_margins: {}
     expected_classes: [0, 1, 2, 3, 4, 5]

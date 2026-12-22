@@ -76,6 +76,12 @@ class Oracle:
             out += rng.choice(members, size=per_class, replace=False).tolist()
         return sorted(out)
 
+    def labels_in(self, store) -> int:
+        """How many labels the store holds already, from any run."""
+        if not store.has_table(LABELS_TABLE):
+            return 0
+        return int(store.query(f"SELECT COUNT(*) AS n FROM {LABELS_TABLE}")["n"].iloc[0])
+
     def label(self, store, image_ids: Sequence[str], al_cycle: int, run_id: str,
               now: Optional[_dt.datetime] = None) -> int:
         """Write the labels of ``image_ids`` to the labels table at ``al_cycle``; the number

@@ -12,18 +12,22 @@ published curve depends on them, and they stay.
 Where this follows the paper, and where its official code (avihu111/TypiClust,
 ``deep-al/pycls/al/typiclust.py``) differs:
 
-* clusters: K-means into min(|L| + B, ``max_clusters``) clusters of the labeled and unlabeled
-  rows, scikit-learn's ``KMeans`` with ``n_init`` runs drawn from the round's seed (paper and
-  code: ``KMeans`` up to 50 clusters and ``MiniBatchKMeans``, batches of 5,000, above, unseeded);
-* clusters of at most ``min_cluster_size`` (5) rows are left out, as in both;
-* order: the clusters with the fewest labeled rows first, the largest first among those, sorted
-  once, and the picks go round-robin over that order when B exceeds the clusters (the official
-  code; Appendix F.1 chooses again before each pick, which differs only when a cluster is
-  visited twice);
-* typicality: the inverse of the mean Euclidean distance from an unlabeled row to its K nearest
-  unlabeled rows of the cluster (the paper's equation 4; the official code averages squared
-  distances, plus 1e-5), with K = min(20, n // 2) for n such rows (the official code; Appendix
-  F.1 says min(20, cluster size));
+* clusters: K-means into min(|L| + B, ``max_clusters``) clusters of the rows given, the labeled
+  and unlabeled pool, with scikit-learn's ``KMeans`` and ``n_init`` runs drawn from the round's
+  seed. Appendix F.1 uses ``KMeans`` up to 50 clusters and ``MiniBatchKMeans`` above; the
+  official code does too, unseeded, in batches of 5,000, and fits them on every training
+  feature (validation rows included) before it keeps L and U;
+* clusters of at most ``min_cluster_size`` (5) rows are left out, as in the official code
+  (Appendix F.1 says both "less than 5 samples" and "of size larger than 5");
+* order: the clusters with the fewest labeled rows first, the largest first among those,
+  sorted once; the picks go round-robin over that order (the official code). Appendix F.1
+  chooses again before each pick: the two orders differ once B exceeds the uncovered clusters
+  kept;
+* typicality: the inverse of the mean Euclidean distance from an unlabeled row to its K
+  nearest unlabeled rows of the cluster (the paper's equation 4 names K nearest neighbours and
+  the Euclidean distance; the cluster's unlabeled rows are the official code's, which averages
+  squared distances, plus 1e-5), with K = min(20, n // 2) for n such rows (the official code;
+  Appendix F.1 says min(20, cluster size));
 * a row picked leaves its cluster's unlabeled rows before the next pick there;
 * when the clusters kept have no unlabeled row left, the picks go on, round-robin in the same
   order, in the clusters left out (the official code fails there: on no cluster kept, or on a

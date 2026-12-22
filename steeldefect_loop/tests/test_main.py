@@ -17,6 +17,7 @@ def test_the_command_runs_the_loop_in_a_folder_of_its_own(tmp_path, capsys):
     out = capsys.readouterr().out
     summary = json.loads(out[out.rindex("\n{\n") + 1:])      # the JSON after the job's lines
     assert (summary["strategy"], summary["seed"], summary["labels"]) == ("random", 3, 11)
+    assert summary["model_name"] == "steeldefect_perception_ci"   # never the real head's name
     assert [c["cycle"] for c in summary["cycles"]] == [0, 1]
     assert (folder / "store" / "steeldefect.sqlite").exists()
     assert (folder / "registry" / "mlflow.db").exists()

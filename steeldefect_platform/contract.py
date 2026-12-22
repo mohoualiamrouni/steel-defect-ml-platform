@@ -215,6 +215,14 @@ def provenance_violations(store, production: bool = False) -> List[str]:
                           f" WHERE cnn_dim IS NOT NULL AND cnn_model_uri IS NULL")
         if n:
             out.append(f"provenance: {n} defect(s) declare an embedding without its model")
+        # On Delta a vector is a column of its defect's row, and a read selects vectors by
+        # their model: a vector whose row names no model, or no dimension, no read would see.
+        if "cnn_vector" in store.columns(OBT_TABLE):
+            n = _count(store, f"SELECT COUNT(*) FROM {OBT_TABLE} WHERE cnn_vector IS NOT NULL"
+                              f" AND (cnn_model_uri IS NULL OR cnn_dim IS NULL)")
+            if n:
+                out.append(f"provenance: {n} defect(s) hold a vector without its model or "
+                           f"dimension")
     return out
 
 

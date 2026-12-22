@@ -1,9 +1,10 @@
 """The loop on Delta: the run of ``test_loop.py``, through the store the Databricks jobs use.
 
-On Delta a vector is a column of its OBT row (``cnn_vector``), which the perception step
-merges whole at each scoring: the vectors read back at the end must be those written at the
-start. The CI's ``spark`` job runs this module; elsewhere it is skipped unless
-``STEELDEFECT_REQUIRE_SPARK=1``, as in ``steeldefect_platform/tests/test_storage_spark.py``.
+On Delta a vector is a column of its OBT row (``cnn_vector``), and each scoring updates the
+row's other columns: the vectors read back at the end must be those written at the start. The
+gate promotes the challenger, so the promotion's rows are written to Delta too. The CI's
+``spark`` job runs this module; elsewhere it is skipped unless ``STEELDEFECT_REQUIRE_SPARK=1``,
+as in ``steeldefect_platform/tests/test_storage_spark.py``.
 """
 from __future__ import annotations
 
@@ -68,14 +69,18 @@ def test_the_loop_runs_on_delta_and_keeps_its_vectors(spark, tmp_path):
                           ci_embeddings.CI_BACKBONE, ci_embeddings.CI_SOURCE)
     store = SparkStore(spark)
     manifest.write_layout(store, frames, world.alpha)     # the simulator's rows, on Delta
-    config = loop.LoopConfig(strategy="typiclust", seed=0, cycles=1, batch=11)
+    config = loop.LoopConfig(strategy="typiclust", seed=0, cycles=1, batch=100,
+                             model_name=ci_embeddings.CI_MODEL)
     with loop.local_registry(tmp_path / "registry") as experiment_id:
         summary = loop.run(store, world, Oracle.from_manifest(frames), config, experiment_id)
     assert contract.violations(store) == []
-    assert [c["labels"] for c in summary["cycles"]] == [6, 17]
-    decisions = store.query(f"SELECT eval_dataset_id, n_images FROM {contract.DECISIONS_TABLE}"
-                            f" WHERE event = 'decision'")
-    assert decisions.values.tolist() == [[f"{summary['run_id']}-c1", len(world.scored)]]
+    assert [c["labels"] for c in summary["cycles"]] == [6, 106]
+    decisions = store.query(f"SELECT event, eval_dataset_id, n_images FROM"
+                            f" {contract.DECISIONS_TABLE} ORDER BY event")
+    assert decisions["event"].tolist() == ["decision", "promotion"]
+    assert decisions[["eval_dataset_id", "n_images"]].values.tolist()[0] == [
+        f"{summary['run_id']}-c1", len(world.scored)]
+    assert summary["cycles"][1]["promoted"] and summary["champion"] == 2
     obt = store.query(f"SELECT image_id, classifier_model_version FROM {OBT_TABLE}"
                       f" WHERE classifier_model_version IS NOT NULL")
     assert set(obt["classifier_model_version"]) == {

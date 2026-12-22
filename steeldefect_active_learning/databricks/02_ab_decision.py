@@ -76,6 +76,25 @@ def _bootstrap_path() -> None:
         sys.path.insert(0, root)
 
 
+def recorded_path(path: str) -> str:
+    """A configuration's path as a decision records it: relative to the checkout, with "/",
+    when the file is in it, so that a decision row names no machine's folders and two
+    checkouts record the same value; as given otherwise."""
+    full, root = os.path.abspath(path), os.path.abspath(_repo_root())
+    try:
+        relative = os.path.relpath(full, root)
+    except ValueError:                    # another drive, on Windows
+        return path
+    return path if relative == ".." or relative.startswith(".." + os.sep) else \
+        relative.replace(os.sep, "/")
+
+
+def file_sha256(path: str) -> str:
+    """The SHA-256 of a file's bytes: what a configuration was, wherever it lies."""
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
 def as_version(value: Any, name: str) -> int:
     """A registry version from a job parameter: a positive integer (numpy's too, not a
     bool), or a string of ASCII digits (Databricks job parameters are strings)."""
@@ -399,7 +418,8 @@ def main(spark, eval_dataset_id: str, model_a_version: Any, model_b_version: Any
     job = {"eval_dataset_id": eval_dataset_id, "model_name": model_name,
            "model_a_version": a, "model_a_uri": version_uri(model_name, a),
            "model_b_version": b, "model_b_uri": version_uri(model_name, b),
-           "promote": promote, "config_path": config_path, "registry_uri": registry_uri,
+           "promote": promote, "config_path": recorded_path(config_path),
+           "config_sha256": file_sha256(config_path), "registry_uri": registry_uri,
            "id_col": ID_COL, "cluster_col": CLUSTER_COL, "cascade": cascade}
     spark = _store(spark)
     ensure_tables(spark)

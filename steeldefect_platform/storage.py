@@ -310,12 +310,13 @@ class SQLiteStore:
         sql = (f"UPDATE {table} SET {', '.join(f'{c} = ?' for c in sets)}"
                f" WHERE {' AND '.join(f'{k} = ?' for k in keys)}")
         with self.db:      # one transaction: a key the table lacks undoes the whole update
-            changed = 0
-            for v, kv in zip(values, key_values):
-                changed += self.db.execute(sql, tuple(v[position[c]] for c in sets) + kv).rowcount
-            if changed != len(rows):
-                raise KeyError(f"{len(rows) - changed} row(s) of the update have no row in "
-                               f"{table}")
+            counts = [self.db.execute(sql, tuple(v[position[c]] for c in sets) + kv).rowcount
+                      for v, kv in zip(values, key_values)]
+            lacking = sum(n == 0 for n in counts)
+            if lacking:
+                raise KeyError(f"{lacking} row(s) of the update have no row in {table}")
+            if any(n > 1 for n in counts):
+                raise ValueError(f"a key of the update holds several rows of {table}")
 
     def temp_view(self, name: str, rows: Sequence[Tuple], schema: str) -> None:
         columns = _parse_schema(schema)

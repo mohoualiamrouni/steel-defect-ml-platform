@@ -3,7 +3,8 @@ images of the A/B subset.
 
 The slice holds the scored images of the simulator's A/B subset: one image per near-duplicate
 group, drawn when the manifest was built, each group on a coil of its own, so that the gate's
-unit of independence, the coil, holds one image. The labels come from the oracle, which gives
+unit of independence, the coil, holds one scored image (a coil of the A/B subset holds 1 to 21
+images; the others are scored by no one). The labels come from the oracle, which gives
 these images' labels and no other. Each challenger gets its own ``eval_dataset_id``: the
 decision job takes one decision per challenger and slice.
 """

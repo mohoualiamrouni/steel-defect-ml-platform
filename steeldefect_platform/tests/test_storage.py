@@ -138,6 +138,13 @@ def test_an_update_sets_the_columns_it_carries_and_no_other(store):
             store.update(COILS, rows, keys=["coil_id"])
     assert store.query(f"SELECT coil_id, length_m, grade, created_ts FROM {COILS}"
                        f" ORDER BY coil_id").equals(got)
+    # A key held by two rows (the key invariant broken) cannot hide a missing one.
+    store.append(COILS, [{"coil_id": "c1", "length_m": 3.0}])
+    with pytest.raises(KeyError, match="1 row"):
+        store.update(COILS, [{"coil_id": "c1", "grade": "Y"}, {"coil_id": "c9", "grade": "Y"}],
+                     keys=["coil_id"])
+    with pytest.raises(ValueError, match="several rows"):
+        store.update(COILS, [{"coil_id": "c1", "grade": "Y"}], keys=["coil_id"])
 
 
 def test_an_update_of_a_defect_keeps_its_other_columns_and_its_vector(store):

@@ -444,33 +444,48 @@ drawn at random; the training node fits the perception head on their stored embe
 registers it as `steeldefect_perception` with its training manifest, and `@champion` is set
 on it by compare-and-set. Then, at each cycle:
 
-1. the champion, loaded from the registry by its alias, writes its predictions into the
-   OBT (`classifier_model_version`);
-2. a strategy picks a batch of pool images from their stored embeddings (`al_candidates`);
+1. the champion, the version the run left at `@champion`, loaded from the registry, writes its
+   predictions into the OBT (`defect_type`, `steeldefect_class_conf`,
+   `classifier_model_version`);
+2. a strategy picks a batch of pool images (`al_candidates`);
 3. the oracle labels them;
-4. a challenger is trained on every label acquired and registered with its manifest;
-5. champion and challenger, both loaded from the registry, score the 188 images of the A/B
-   slice;
+4. a challenger is trained on every label the run acquired, and registered with its manifest;
+5. champion and challenger, both loaded from the registry, score the A/B slice's 188 scored
+   images;
 6. the A/B decision job, the one the bundle runs, decides, and moves `@champion` on
    promote_B.
 
-Two strategies are built: TypiClust, clustering again at every round as its paper does
-(Hacohen et al., 2022; `steeldefect_loop/selection.py` lists where it follows the paper and
-where its official code; P1's version picks once), and uniform draws, nested from one round
-to the next. Only the oracle and the training node read labels, and the oracle labels pool
-images only, each once: no test image is labeled, scored by the gate or written to a
-manifest. A rollback moves `@champion` back by the same compare-and-set; the first champion
-and each rollback are recorded in a contract table of their own (`champion_moves`). A run
-needs a store and a registry of its own and has no resume: one that stops is run again
-elsewhere. The loop calls its steps directly; it is not a task of the jobs DAG yet.
+Two strategies are built: TypiClust, which clusters the pool's stored embeddings again at
+every round as its paper does (Hacohen et al., 2022; `steeldefect_loop/selection.py` lists
+where it follows the paper and where its official code; P1's version picks once), and uniform
+draws, nested from one round to the next. Only the oracle and the training node read
+`steeldefect.labels`; the gate reads the slice's labels, which the oracle gives. The oracle
+labels pool images only, each once: no test image is labeled, scored by the gate or written
+to a manifest. Every cycle's decision is taken on the same 188 images: the gate's level covers
+one decision, not the several decisions of a run, and an experiment's protocol has to count
+them.
+
+A rollback moves `@champion` back, by the same compare-and-set, to a version that held it
+earlier in the run, and only if the alias still points where the run left it; a cycle checks
+that too. MLflow cannot make a compare-and-set atomic (it reads, then writes, then reads back).
+The first champion and each rollback are recorded in a contract table of their own
+(`champion_moves`) before the registry is called, then given their outcome. A run needs a store
+and a registry of its own: it refuses a store that holds labels or another run's rows, and a
+registry that holds its model. It has no resume: a step that fails ends the run, which is run
+again elsewhere. The loop calls its steps directly; it is not a task of the jobs DAG yet.
+
 `python -m steeldefect_loop FOLDER` runs the loop on the manifest's real split, groups and
-coils, with synthetic vectors in place of DINOv2's (`steeldefect_loop/ci_embeddings.py`, rows
-marked `ci-fixture`): about a minute, nothing to download. The CI runs it on SQLite (the same
-checksums for the same seed, a promotion, a scripted rollback) and on Delta. The gate's
-configuration there (`steeldefect_loop/gate_ci.yaml`) is sized for the 188-image slice; that
-of an experiment on NEU-DET goes with its protocol. The loop has not run on NEU-DET's
-embeddings yet: that run, TypiClust against uniform draws, is a pre-registered experiment
-still to come. The cutting regret and the monitoring are not built yet.
+coils, with synthetic vectors in place of DINOv2's (`steeldefect_loop/ci_embeddings.py`):
+nothing to download. Its OBT rows and champion moves are marked `ci-fixture`, and its heads are
+registered as `steeldefect_perception_ci`, never under the real head's name. The CI runs it on
+SQLite and on Delta: a promotion, a scripted rollback, refusals, and, with the same library
+versions, the same checksums for the same seed (a decision row records the gate configuration
+by its path in the checkout and its SHA-256). The gate's configuration there
+(`steeldefect_loop/gate_ci.yaml`) is for the CI only: planned for 122 of the 188 images, with a
+per-class margin of 0.25 (0.05 in the shipped configuration), so that a class of 17 images can
+pass. The loop has not run on NEU-DET's embeddings yet: that experiment, TypiClust against
+uniform draws, will be pre-registered in a later pull request, before it runs. The cutting
+regret and the monitoring are not built yet.
 
 ## Status
 
