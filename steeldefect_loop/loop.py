@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import numpy as np
+import pandas as pd
 
 from steeldefect_loop import champion, scoring, selection, slices, training
 from steeldefect_platform.contract import DECISIONS_TABLE, KEYS
@@ -203,7 +204,8 @@ class Loop:
             {"dataset_id": dataset_id})
         if len(found) != 1:
             raise RuntimeError(f"{len(found)} decision rows for {dataset_id}")
-        return {k: (None if found.iloc[0][k] is None else str(found.iloc[0][k]))
+        # NULL reads back as None under pandas 2 and as NaN under pandas 3 (str(NaN) is "nan")
+        return {k: (None if pd.isna(found.iloc[0][k]) else str(found.iloc[0][k]))
                 for k in found.columns}
 
     # -- the cycles ---------------------------------------------------------------------------

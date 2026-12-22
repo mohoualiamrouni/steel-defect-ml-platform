@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 pytest.importorskip("mlflow")
@@ -115,6 +116,8 @@ def test_each_challenger_gets_one_decision_on_the_frozen_slice(run, world):
         decided = decisions[decisions["model_b_version"] == record["challenger"]].iloc[0]
         assert (decided["decision"], decided["conclusion"]) == (record["decision"],
                                                                  record["conclusion"])
+        failing = decided["failing_criteria"]
+        assert record["failing_criteria"] == (None if pd.isna(failing) else failing)
         assert decided["n_images"] == len(world.scored)
 
 

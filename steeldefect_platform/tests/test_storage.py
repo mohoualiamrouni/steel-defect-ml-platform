@@ -118,8 +118,12 @@ def test_an_update_sets_the_columns_it_carries_and_no_other(store):
     store.update(COILS, [{"coil_id": "c2", "grade": "Z"}, {"coil_id": "c1", "grade": None}],
                  keys=["coil_id"])
     got = store.query(f"SELECT coil_id, length_m, grade, created_ts FROM {COILS} ORDER BY coil_id")
-    assert got.values.tolist() == [["c1", 1.0, None, "2026-12-16T09:30:00+00:00"],
-                                   ["c2", 2.0, "Z", None]]
+    # NULL reads back as None under pandas 2 and as NaN under pandas 3: pd.isna takes both
+    row = got.set_index("coil_id").to_dict("index")
+    assert (row["c1"]["length_m"], row["c1"]["created_ts"]) == (1.0, "2026-12-16T09:30:00+00:00")
+    assert pd.isna(row["c1"]["grade"])
+    assert (row["c2"]["length_m"], row["c2"]["grade"]) == (2.0, "Z") and pd.isna(
+        row["c2"]["created_ts"])
     with pytest.raises(KeyError, match="1 row"):          # c9 is not there: nothing changes
         store.update(COILS, [{"coil_id": "c1", "grade": "Y"}, {"coil_id": "c9", "grade": "Y"}],
                      keys=["coil_id"])
