@@ -112,8 +112,10 @@ def test_an_evaluation_image_or_coil_in_a_training_manifest_is_found(store, colu
     store.append(MANIFEST_TABLE, [row])
     found = contract.leakage_violations(store)
     expected = ["leakage: 1 coil(s) of an evaluation slice are in a training manifest"]
-    if column == "image_id":
+    if column == "image_id":      # the slice's image is also an image of the test split
         expected.insert(0, "leakage: 1 image(s) of an evaluation slice are in a training manifest")
+        expected.append("leakage: 1 image(s) of a held-out split (test, ab_slice) are in a "
+                        "training manifest")
     assert found == expected
 
 
@@ -126,7 +128,33 @@ def test_embeddings_of_another_dimension_or_of_no_defect_are_found(store):
     store.db.execute(f"UPDATE {OBT_TABLE} SET cnn_dim = 99 WHERE segmentation_id = ?",
                      (defect["segmentation_id"],))
     assert (f"embeddings: 1 defect(s) with a {FIXTURE_BACKBONE} vector declare another model "
-            f"or dimension") in contract.embedding_violations(store)
+            f"or dimension, or none") in contract.embedding_violations(store)
+
+
+@pytest.mark.parametrize("column", ["cnn_model_uri", "cnn_dim"])
+def test_a_stored_vector_whose_defect_declares_no_model_is_found(store, column):
+    # A merge that rewrites a defect's row without its embedding columns leaves them NULL,
+    # and NULL <> x counts nothing: the check names NULL itself.
+    defect = _one(store, OBT_TABLE)
+    store.db.execute(f"UPDATE {OBT_TABLE} SET {column} = NULL WHERE segmentation_id = ?",
+                     (defect["segmentation_id"],))
+    assert contract.embedding_violations(store) == [
+        f"embeddings: 1 defect(s) with a {FIXTURE_BACKBONE} vector declare another model or "
+        f"dimension, or none"]
+
+
+@pytest.mark.parametrize("split", ["test", "ab_slice"])
+def test_an_image_of_a_held_out_split_in_a_training_manifest_is_found(store, split):
+    image = store.query(f"SELECT image_id, coil_id FROM {IMAGES_TABLE} WHERE split = 'test'"
+                        f" LIMIT 1").iloc[0]
+    store.db.execute(f"UPDATE {IMAGES_TABLE} SET split = ? WHERE image_id = ?",
+                     (split, image["image_id"]))
+    store.append(MANIFEST_TABLE, [{"model_name": "fixture_classifier", "model_version": 1,
+                                   "image_id": image["image_id"], "coil_id": "another-coil"}])
+    found = contract.leakage_violations(store)
+    expected = "leakage: 1 image(s) of a held-out split (test, ab_slice) are in a training manifest"
+    assert expected in found
+    assert contract.HELD_OUT_SPLITS == ("test", "ab_slice")
 
 
 def test_the_same_seed_gives_the_same_checksums_and_another_seed_others(tmp_path, store):
