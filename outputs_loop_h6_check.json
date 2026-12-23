@@ -1,0 +1,158 @@
+{
+  "source_version": "synthetic-cal-v1",
+  "dataset": "synthetic predictions on the structure of NEU-DET's manifest (no NEU-DET outcome)",
+  "settings": {
+    "interaction": {
+      "difficulty": 0.5,
+      "interaction": 0.4,
+      "seed": 0.05,
+      "unit_effect": 0.0,
+      "rho": 0.6
+    },
+    "interaction_alike_units": {
+      "difficulty": 0.5,
+      "interaction": 0.4,
+      "seed": 0.05,
+      "unit_effect": 0.0,
+      "rho": 0.9
+    },
+    "units_main_effect": {
+      "difficulty": 0.4,
+      "interaction": 0.2,
+      "seed": 0.05,
+      "unit_effect": 0.0,
+      "rho": 0.6
+    },
+    "seed_dominated": {
+      "difficulty": 0.5,
+      "interaction": 0.4,
+      "seed": 0.25,
+      "unit_effect": 0.0,
+      "rho": 0.6
+    }
+  },
+  "model": {
+    "accuracy": [
+      0.92,
+      0.88,
+      0.97,
+      0.9,
+      0.93,
+      0.97
+    ],
+    "partner": [
+      4,
+      3,
+      5,
+      1,
+      0,
+      2
+    ],
+    "to_partner": 0.6,
+    "shift": 0.0
+  },
+  "parameters": {
+    "datasets": 1000,
+    "B": 400,
+    "seeds": 20,
+    "seed": 2026,
+    "share_datasets": 100,
+    "share_B": 200
+  },
+  "results": {
+    "interaction": {
+      "datasets": 1000,
+      "B": 400,
+      "seeds": 20,
+      "lower_bound_above_0": 0.02,
+      "upper_bound_below_0": 0.013,
+      "mcse": 0.004427188724235731,
+      "seed_share": {
+        "datasets": 100,
+        "B": 200,
+        "share_mean": 0.7789252078778423,
+        "share_range": [
+          0.2744688196741394,
+          0.9017244349313515
+        ]
+      }
+    },
+    "interaction_alike_units": {
+      "datasets": 1000,
+      "B": 400,
+      "seeds": 20,
+      "lower_bound_above_0": 0.019,
+      "upper_bound_below_0": 0.013,
+      "mcse": 0.004317290817167636,
+      "seed_share": {
+        "datasets": 100,
+        "B": 200,
+        "share_mean": 0.6987836605368447,
+        "share_range": [
+          0.19381930290422578,
+          0.8771785240190295
+        ]
+      }
+    },
+    "units_main_effect": {
+      "datasets": 1000,
+      "B": 400,
+      "seeds": 20,
+      "lower_bound_above_0": 0.024,
+      "upper_bound_below_0": 0.022,
+      "mcse": 0.004839834707921336,
+      "seed_share": {
+        "datasets": 100,
+        "B": 200,
+        "share_mean": 0.8704360306062086,
+        "share_range": [
+          0.7674654939990595,
+          0.937412245368589
+        ]
+      }
+    },
+    "seed_dominated": {
+      "datasets": 1000,
+      "B": 400,
+      "seeds": 20,
+      "lower_bound_above_0": 0.028,
+      "upper_bound_below_0": 0.035,
+      "mcse": 0.005216895628628198,
+      "seed_share": {
+        "datasets": 100,
+        "B": 200,
+        "share_mean": 0.9488040510110944,
+        "share_range": [
+          0.8862365785209669,
+          0.9824761479880522
+        ]
+      }
+    }
+  },
+  "seconds": 2655.0,
+  "environment": {
+    "python": "3.12.2",
+    "platform": "win-amd64",
+    "machine": "ARM64",
+    "packages": {
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.10.0",
+      "scikit-image": "0.26.0",
+      "pandas": "3.1.2",
+      "torch": "2.15.0+cpu",
+      "torchvision": "0.29.2+cpu",
+      "pillow": "13.0.0",
+      "opencv-python-headless": "5.1.0.95"
+    },
+    "cv2": "5.1.0",
+    "thread_pools": [
+      {
+        "internal_api": "openblas",
+        "version": "0.3.34.237.2",
+        "architecture": "Haswell",
+        "num_threads": 1
+      }
+    ]
+  }
+}
