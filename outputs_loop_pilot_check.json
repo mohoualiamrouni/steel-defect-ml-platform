@@ -1,0 +1,456 @@
+{
+  "source_version": "synthetic-cal-v1",
+  "dataset": "synthetic predictions on the structure of NEU-DET's manifest (no NEU-DET outcome)",
+  "classes": [
+    "crazing",
+    "inclusion",
+    "patches",
+    "pitted_surface",
+    "rolled-in_scale",
+    "scratches"
+  ],
+  "settings": {
+    "interaction": {
+      "difficulty": 0.5,
+      "interaction": 0.4,
+      "seed": 0.05,
+      "unit_effect": 0.05,
+      "rho": 0.6
+    },
+    "interaction_alike_units": {
+      "difficulty": 0.5,
+      "interaction": 0.4,
+      "seed": 0.05,
+      "unit_effect": 0.05,
+      "rho": 0.9
+    },
+    "units_main_effect": {
+      "difficulty": 0.4,
+      "interaction": 0.2,
+      "seed": 0.05,
+      "unit_effect": 0.35,
+      "rho": 0.6
+    }
+  },
+  "model": {
+    "accuracy": [
+      0.92,
+      0.88,
+      0.97,
+      0.9,
+      0.93,
+      0.97
+    ],
+    "partner": [
+      4,
+      3,
+      5,
+      1,
+      0,
+      2
+    ],
+    "to_partner": 0.6,
+    "shift": 0.45
+  },
+  "parameters": {
+    "datasets": 1000,
+    "interval_datasets": 200,
+    "interval_B": 400,
+    "pilots": 60,
+    "pilots_five_folds": 40,
+    "reference_pilots": 400,
+    "seed": 2026,
+    "group_bootstrap_B": 1000,
+    "pilot_bootstrap_B": 2000
+  },
+  "results": {
+    "interaction": {
+      "truth": {
+        "seeds_10": {
+          "delta": 0.040492283828738554,
+          "estimate_sd": 0.013523953297029925,
+          "sigma_seed": 0.03963626837122633,
+          "registered_se": 0.015608682464417717,
+          "registered_power": 0.87,
+          "registered_power_mcse": 0.02378024390118823
+        },
+        "seeds_20": {
+          "delta": 0.04116448541965531,
+          "estimate_sd": 0.010355841079395335,
+          "sigma_seed": 0.040047820342378804,
+          "registered_se": 0.011472820614769319,
+          "registered_power": 0.985,
+          "registered_power_mcse": 0.008595056718835545
+        }
+      },
+      "three_folds": {
+        "pilots": 60,
+        "delta": {
+          "mean": 0.04361270392983745,
+          "sd": 0.005308889749099731
+        },
+        "sigma_seed": {
+          "mean": 0.04306243855321754,
+          "sd": 0.005032989243845905
+        },
+        "se_20": {
+          "mean": 0.01303727003853659,
+          "sd": 0.001219242184195567
+        },
+        "power_20": {
+          "mean": 0.9038467876607785,
+          "sd": 0.06287808582782967
+        },
+        "power_20_at_true_delta": {
+          "mean": 0.8799240232329588,
+          "sd": 0.05619455742217592
+        },
+        "pilot_se": {
+          "mean": 0.006732272451385661,
+          "sd": 0.0006987148886634099
+        },
+        "replicates_sd": {
+          "mean": 0.007821876994645252,
+          "sd": 0.0006999210039999802
+        },
+        "power_20_at_delta_minus_pilot_se": {
+          "mean": 0.7940478424830587,
+          "sd": 0.10476250715570448
+        },
+        "expected_to_hold": {
+          "mean": 1.0,
+          "sd": 0.0
+        }
+      },
+      "five_folds": {
+        "pilots": 40,
+        "delta": {
+          "mean": 0.04615448379392118,
+          "sd": 0.005759893651420878
+        },
+        "sigma_seed": {
+          "mean": 0.04863933010314468,
+          "sd": 0.004407018196823234
+        },
+        "se_20": {
+          "mean": 0.014504180867246474,
+          "sd": 0.000945217378975643
+        },
+        "power_20": {
+          "mean": 0.8781850394330084,
+          "sd": 0.06436085381559163
+        },
+        "power_20_at_true_delta": {
+          "mean": 0.8091619738503582,
+          "sd": 0.048919745986392774
+        },
+        "pilot_se": {
+          "mean": 0.006410216822174355,
+          "sd": 0.0004924139862511861
+        },
+        "replicates_sd": {
+          "mean": 0.0077897683753593155,
+          "sd": 0.0005205392391972754
+        },
+        "power_20_at_delta_minus_pilot_se": {
+          "mean": 0.7719873330515721,
+          "sd": 0.09207314187491972
+        },
+        "expected_to_hold": {
+          "mean": 1.0,
+          "sd": 0.0
+        }
+      },
+      "reference": {
+        "pilots": 400,
+        "delta_mean": 0.04502199805176251,
+        "delta_sd": 0.006644205545324731,
+        "delta_sd_interval": [
+          0.006119124053258858,
+          0.007117864072739498
+        ]
+      }
+    },
+    "interaction_alike_units": {
+      "truth": {
+        "seeds_10": {
+          "delta": 0.04067202609026617,
+          "estimate_sd": 0.014978352046804751,
+          "sigma_seed": 0.04113430549539335,
+          "registered_se": 0.016394254148107502,
+          "registered_power": 0.805,
+          "registered_power_mcse": 0.028015620642777128
+        },
+        "seeds_20": {
+          "delta": 0.040844920270381536,
+          "estimate_sd": 0.011455629995066993,
+          "sigma_seed": 0.041828656781482,
+          "registered_se": 0.013124977127937539,
+          "registered_power": 0.97,
+          "registered_power_mcse": 0.012062338081814825
+        }
+      },
+      "three_folds": {
+        "pilots": 60,
+        "delta": {
+          "mean": 0.04441030396390781,
+          "sd": 0.005674024632930307
+        },
+        "sigma_seed": {
+          "mean": 0.044957319002023856,
+          "sd": 0.00517663318100819
+        },
+        "se_20": {
+          "mean": 0.014009058756598877,
+          "sd": 0.0012330350251936375
+        },
+        "power_20": {
+          "mean": 0.8743426472266693,
+          "sd": 0.06827490404450902
+        },
+        "power_20_at_true_delta": {
+          "mean": 0.8281368416353291,
+          "sd": 0.063054290717633
+        },
+        "pilot_se": {
+          "mean": 0.00713987855717871,
+          "sd": 0.0007036432508807806
+        },
+        "replicates_sd": {
+          "mean": 0.008461969719341,
+          "sd": 0.0006782996315541313
+        },
+        "power_20_at_delta_minus_pilot_se": {
+          "mean": 0.7471311518525913,
+          "sd": 0.10584519316984252
+        },
+        "expected_to_hold": {
+          "mean": 0.9833333333333333,
+          "sd": 0.12909944487358058
+        }
+      },
+      "five_folds": {
+        "pilots": 40,
+        "delta": {
+          "mean": 0.04617199130504575,
+          "sd": 0.004638453449473183
+        },
+        "sigma_seed": {
+          "mean": 0.05013192952150193,
+          "sd": 0.005375640608885339
+        },
+        "se_20": {
+          "mean": 0.015443238295167565,
+          "sd": 0.001437283518859674
+        },
+        "power_20": {
+          "mean": 0.8404834831431789,
+          "sd": 0.07382245905961227
+        },
+        "power_20_at_true_delta": {
+          "mean": 0.7539705754730475,
+          "sd": 0.07553854660705353
+        },
+        "pilot_se": {
+          "mean": 0.006843944944267022,
+          "sd": 0.0007304311706149783
+        },
+        "replicates_sd": {
+          "mean": 0.008331945225485993,
+          "sd": 0.0007544833929729875
+        },
+        "power_20_at_delta_minus_pilot_se": {
+          "mean": 0.7168902928264782,
+          "sd": 0.10352039479361738
+        },
+        "expected_to_hold": {
+          "mean": 1.0,
+          "sd": 0.0
+        }
+      },
+      "reference": {
+        "pilots": 400,
+        "delta_mean": 0.04575394523776191,
+        "delta_sd": 0.007480583278710405,
+        "delta_sd_interval": [
+          0.006970386154964685,
+          0.007959518202390154
+        ]
+      }
+    },
+    "units_main_effect": {
+      "truth": {
+        "seeds_10": {
+          "delta": 0.02047342210075125,
+          "estimate_sd": 0.019052609805390197,
+          "sigma_seed": 0.04840995259182108,
+          "registered_se": 0.019870399854591995,
+          "registered_power": 0.29,
+          "registered_power_mcse": 0.03208582241426889
+        },
+        "seeds_20": {
+          "delta": 0.021470537061140632,
+          "estimate_sd": 0.015740035528233845,
+          "sigma_seed": 0.04925955592192467,
+          "registered_se": 0.016198595959135288,
+          "registered_power": 0.26,
+          "registered_power_mcse": 0.031016124838541645
+        }
+      },
+      "three_folds": {
+        "pilots": 60,
+        "delta": {
+          "mean": 0.02311233355973984,
+          "sd": 0.01059450882442447
+        },
+        "sigma_seed": {
+          "mean": 0.05443006812421487,
+          "sd": 0.007042817675796297
+        },
+        "se_20": {
+          "mean": 0.018630366434729886,
+          "sd": 0.001991850385965777
+        },
+        "power_20": {
+          "mean": 0.2670647039228269,
+          "sd": 0.1523735919642049
+        },
+        "power_20_at_true_delta": {
+          "mean": 0.21495906911631998,
+          "sd": 0.03500187864296869
+        },
+        "pilot_se": {
+          "mean": 0.009966119998401532,
+          "sd": 0.0011121029734444494
+        },
+        "replicates_sd": {
+          "mean": 0.010744061282756404,
+          "sd": 0.0010362350150748601
+        },
+        "power_20_at_delta_minus_pilot_se": {
+          "mean": 0.13577610296362813,
+          "sd": 0.09892813842033153
+        },
+        "expected_to_hold": {
+          "mean": 0.0,
+          "sd": 0.0
+        }
+      },
+      "five_folds": {
+        "pilots": 40,
+        "delta": {
+          "mean": 0.02090938643891486,
+          "sd": 0.01034789320113102
+        },
+        "sigma_seed": {
+          "mean": 0.056152516939489736,
+          "sd": 0.0061174997654707694
+        },
+        "se_20": {
+          "mean": 0.019463787434734404,
+          "sd": 0.002078929872629433
+        },
+        "power_20": {
+          "mean": 0.22443706374651073,
+          "sd": 0.15612584152473974
+        },
+        "power_20_at_true_delta": {
+          "mean": 0.2006184514430851,
+          "sd": 0.03235731390998531
+        },
+        "pilot_se": {
+          "mean": 0.009317923914309082,
+          "sd": 0.001179160468746718
+        },
+        "replicates_sd": {
+          "mean": 0.010314138634582712,
+          "sd": 0.001173707728395818
+        },
+        "power_20_at_delta_minus_pilot_se": {
+          "mean": 0.12063360564794598,
+          "sd": 0.10893011636947547
+        },
+        "expected_to_hold": {
+          "mean": 0.0,
+          "sd": 0.0
+        }
+      },
+      "reference": {
+        "pilots": 400,
+        "delta_mean": 0.022398831640114424,
+        "delta_sd": 0.010357373196239965,
+        "delta_sd_interval": [
+          0.009625464486705686,
+          0.011093192602372352
+        ]
+      }
+    }
+  },
+  "seconds": 4452.6,
+  "digest": {
+    "interaction": {
+      "se_ratio_three": 1.136361360148289,
+      "se_ratio_five": 1.264221010182517,
+      "registered_over_estimate_sd": 1.107859856752379,
+      "sigma_seed_excess": 0.07527546281086006,
+      "power_at_true_delta": 0.8799240232329588,
+      "registered_power": 0.985,
+      "power_sd": 0.06287808582782967,
+      "delta_excess": 0.09370972557488377,
+      "pilot_se_ratio": 1.0132546931999866,
+      "replicates_sd_ratio": 1.1772478953709073,
+      "not_expected_to_hold": 0.0
+    },
+    "interaction_alike_units": {
+      "se_ratio_three": 1.0673587176605055,
+      "se_ratio_five": 1.1766297300659996,
+      "registered_over_estimate_sd": 1.1457228571095084,
+      "sigma_seed_excess": 0.07479709991373529,
+      "power_at_true_delta": 0.8281368416353291,
+      "registered_power": 0.97,
+      "power_sd": 0.06827490404450902,
+      "delta_excess": 0.12018691516311097,
+      "pilot_se_ratio": 0.9544547919810833,
+      "replicates_sd_ratio": 1.131191165724149,
+      "not_expected_to_hold": 0.01666666666666672
+    },
+    "units_main_effect": {
+      "se_ratio_three": 1.1501222995949343,
+      "se_ratio_five": 1.2015724994830612,
+      "registered_over_estimate_sd": 1.0291333796597153,
+      "sigma_seed_excess": 0.10496465316263404,
+      "power_at_true_delta": 0.21495906911631998,
+      "registered_power": 0.26,
+      "power_sd": 0.1523735919642049,
+      "delta_excess": 0.04323574097519467,
+      "pilot_se_ratio": 0.9622246692838615,
+      "replicates_sd_ratio": 1.0373345711494513,
+      "not_expected_to_hold": 1.0
+    }
+  },
+  "environment": {
+    "python": "3.12.2",
+    "platform": "win-amd64",
+    "machine": "ARM64",
+    "packages": {
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.10.0",
+      "scikit-image": "0.26.0",
+      "pandas": "3.1.2",
+      "torch": "2.15.0+cpu",
+      "torchvision": "0.29.2+cpu",
+      "pillow": "13.0.0",
+      "opencv-python-headless": "5.1.0.95"
+    },
+    "cv2": "5.1.0",
+    "thread_pools": [
+      {
+        "internal_api": "openblas",
+        "version": "0.3.34.237.2",
+        "architecture": "Haswell",
+        "num_threads": 12
+      }
+    ]
+  }
+}
