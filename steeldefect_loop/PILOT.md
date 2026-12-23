@@ -198,3 +198,61 @@ interval are reported either way.
 ## Results
 
 (Written after the run, below this line; the text above does not change.)
+
+The pilot ran on 23 December 2026 from commit `48ecf06`, which `origin/feat/loop-experiment`
+held before the run, with the lock's libraries on one thread, in 670 s (584 s for the
+schedules). Its summary, `outputs_loop_pilot_neu_summary.json`, records the plan's SHA-256
+(`9ff837b4…`), the digests of the code and of the manifest's files, the same before the first
+fit and before the summary was written, and the environment. The run read the pool's 1,080
+images and the sizes of the test's 208 units (the largest of 13). The pseudo-tests' predictions
+and the labeled sets are kept untracked (`steeldefect_loop/outputs/neu_pilot_predictions.npz`,
+whose SHA-256 the summary records).
+
+| Labels | Macro-F1, TypiClust | Uniform draws | Δ̄ | σ_s | Seeds ahead / behind | Power, 10 seeds | 20 seeds | Unlimited | SE_p | Power at Δ̄ − SE_p | First in |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 6 | 0.789 | 0.789 | 0 | 0 | 0 / 0 | — | — | — |  |  |  |
+| 17 | 0.946 | 0.859 | +0.0870 | 0.082 | 51 / 9 | 0.85 | 0.98 | 1.00 | 0.0116 | 0.94 | 94% |
+| 28 | 0.974 | 0.928 | +0.0465 | 0.050 | 55 / 5 | 0.67 | 0.88 | 1.00 | 0.0077 | 0.74 | 5% |
+| 39 | 0.979 | 0.953 | +0.0262 | 0.028 | 51 / 9 | 0.52 | 0.72 | 0.98 | 0.0051 | 0.54 | 1% |
+| 50 | 0.981 | 0.967 | +0.0146 | 0.019 | 48 / 12 | 0.32 | 0.46 | 0.82 | 0.0037 | 0.28 | 0.1% |
+| 61 | 0.982 | 0.973 | +0.0090 | 0.019 | 42 / 17 | 0.17 | 0.27 | 0.72 |  |  |  |
+| 72 | 0.984 | 0.977 | +0.0069 | 0.015 | 42 / 17 | 0.15 | 0.23 | 0.76 |  |  |  |
+| 83 | 0.985 | 0.981 | +0.0039 | 0.013 | 39 / 17 | 0.08 | 0.11 | 0.26 |  |  |  |
+| 94 | 0.986 | 0.983 | +0.0031 | 0.011 | 37 / 22 | 0.06 | 0.07 | 0.09 |  |  |  |
+
+At 6 labels both strategies hold the same initial set, hence the same head. "Seeds ahead /
+behind" counts the 60 runs (3 folds × 20 seeds) in which TypiClust's head scores above or below
+uniform draws'.
+
+**The recommendation: 17 labels.** Its power for 20 seeds is 0.98; at Δ̄ − SE_p, 0.94; it comes
+first in 94% of the replicates; as the seeds grow without limit, 1.00. The true difference that
+20 seeds would detect there with a power of 0.8 is 0.060. Its power at Δ̄ − SE_p reaches 0.5: if
+H6 runs at 17 labels, its protocol will say that its test is expected to hold. At the other
+candidates, the power at Δ̄ − SE_p is 0.74 at 28 labels and 0.54 at 39, which reach 0.5, and
+0.28 at 50, the design document's budget, which does not: at 50 labels the protocol would say
+that H6's test is not expected to hold.
+
+At 17 labels, Δ is 0.112, 0.090 and 0.059 in the three folds, and σ_s 0.108, 0.060 and 0.070.
+Each fold's interval from the replicates (the registered analysis of the fold) is [0.061;
+0.164], [0.061; 0.141] and [0.026; 0.098]; at 50 labels, [−0.002; 0.027], [0.003; 0.033] and
+[0.001; 0.039]. Over the 12 folds and candidate budgets, those intervals' half-widths are 0.99 to
+1.15 times the approximation's at the fold's own size. The replicates' correlation between
+budgets is 0.55 (17 and 28 labels), 0.37 (17 and 39), 0.25 (17 and 50), 0.63 (28 and 39), 0.43
+(28 and 50) and 0.70 (39 and 50).
+
+Descriptive, without a role in the rule:
+
+- TypiClust's labels share a group with another label more often than uniform draws' (28%
+  against 17% at 17 labels, 40% against 31% at 50) and cover fewer units (14.0 against 15.2 at
+  17 labels, 34.6 against 38.8 at 50), as typicality favours the dense regions that overlapping
+  crops form. The class balance is close: a total-variation distance from equal shares of 0.16
+  against 0.17 at 17 labels, 0.14 against 0.12 at 50.
+- For the gate's plan: from 6 to 17 labels, the heads of two successive cycles disagree on 14%
+  of the pseudo-test images (medians: 14.4% for TypiClust, 13.7% for uniform draws), with a
+  median gain of 11.5 points of accuracy for TypiClust and 4.3 for uniform draws; from 28 labels
+  on, on at most 6.5%.
+
+Read within the plan's limits: in this pool, TypiClust's lead over uniform draws is largest at
+the loop's first cycle and shrinks as labels accumulate, and at the design document's 50 labels
+the pilot does not expect H6's test to hold. These numbers come from the pool: H6's test images
+have not been read. H6's budget is the owner's decision.

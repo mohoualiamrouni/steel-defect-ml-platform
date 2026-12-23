@@ -483,9 +483,12 @@ versions, the same checksums for the same seed (a decision row records the gate 
 by its path in the checkout and its SHA-256). The gate's configuration there
 (`steeldefect_loop/gate_ci.yaml`) is for the CI only: planned for 122 of the 188 images, with a
 per-class margin of 0.25 (0.05 in the shipped configuration), so that a class of 17 images can
-pass. The loop has not run on NEU-DET's embeddings yet: that experiment, TypiClust against
-uniform draws, will be pre-registered in a later pull request, before it runs. The cutting
-regret and the monitoring are not built yet.
+pass. The loop's machinery has not run on NEU-DET yet. Its experiment, TypiClust against
+uniform draws (H6), began with a pilot on the pool alone, planned and pushed before it ran
+(`steeldefect_loop/PILOT.md`): with the loop's schedule and head, TypiClust's lead in macro-F1
+is +0.087 at 17 labels, +0.047 at 28 and +0.015 at 50, and the pilot recommends 17 labels. H6
+itself, on the test, will be pre-registered in a later pull request, before it runs. The
+cutting regret and the monitoring are not built yet.
 
 ## Status
 
