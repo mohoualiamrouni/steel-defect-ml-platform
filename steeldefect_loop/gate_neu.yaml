@@ -1,0 +1,31 @@
+# The A/B gate of the loop's experiment on NEU-DET (H6, steeldefect_loop/PROTOCOL_H6.md),
+# declared with its protocol before the run. Its decisions are reported and decide nothing: H6
+# compares the challengers each strategy trains, which the gate's choices do not change (the
+# picks and the heads never read the champion). The slice is the simulator's 188 scored images,
+# one per near-duplicate group, each on a coil of its own. Only ab_testing is set: the other
+# sections keep their defaults.
+ab_testing:
+  alpha: 0.05
+  bootstrap_n: 0                       # the diagnostic bootstrap, which the gate does not read
+  sequential: null
+  promotion:
+    min_gain: 0.0
+    # A class on which both heads are right on every image passes from 16 images at 0.25
+    # (paired.noninferiority_floor), fewer than any class of the slice holds (17 to 54). With
+    # the shipped configuration's 0.05, such a class passes only from 87 images: on this slice
+    # a promotion would need the challenger to win 2 to 4 images of every class and lose none.
+    noninferiority_margin: 0.25
+    class_margins: {}
+    expected_classes: [0, 1, 2, 3, 4, 5]
+    class_prior: "slice"
+    false_alarm_margin: 0.005
+    class_false_alarm_margins: {}
+    # Planned on the pilot's first cycle (PILOT.md, Results, descriptive): between the heads
+    # of 6 and 17 labels, a median 14% of images change correctness, and TypiClust's head gains
+    # 11.5 points of accuracy. A gain of 0.10 at a discordance of 0.15 needs 91 images
+    # (paired.planning_n), of the 188; the later cycles' gains, 0 to 4 points in the pilot,
+    # would need several hundred.
+    min_detectable_gain: 0.10
+    planning_discordance: 0.15
+    power: 0.80
+    require_no_class_regression: true
