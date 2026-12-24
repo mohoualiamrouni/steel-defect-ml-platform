@@ -367,8 +367,12 @@ def test_machine_state_helpers():
 
 
 def test_check_versions():
-    locked = latency.check_versions()
-    assert set(locked) == set(latency.SERVED)
+    # The lock's versions, not the installed ones: the CI job `test` installs the newest.
+    with open(os.path.join(ROOT, "requirements-lock.txt"), encoding="utf-8") as fh:
+        pins = {line.split("==")[0].strip().lower(): line.split("==")[1].strip()
+                for line in fh if "==" in line and not line.startswith("#")}
+    locked = {name: pins[name] for name in latency.SERVED}
+    assert latency.check_versions(locked) == locked
     with pytest.raises(latency.Stop, match="not the lock"):
         latency.check_versions({**locked, "onnxruntime": "1.31.0"})
     assert latency.check_versions({**locked, "numpy": locked["numpy"] + "+local"})
