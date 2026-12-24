@@ -145,6 +145,81 @@ jobs:
             steeldefect_platform/tests/test_storage_spark.py \
             steeldefect_loop/tests/test_loop_spark.py
 
+  # The serving container (Dockerfile): packaged with the CI's stand-in model (DINOv2's
+  # architecture with random weights: no weights are downloaded), built, its packages compared
+  # with the lock, run read-only without capabilities on two CPUs with the model mounted
+  # read-only, and checked from outside (steeldefect_serving.smoke: the reference images'
+  # probabilities, the refusals, two intra-op threads under --cpus 2). The image is never
+  # pushed anywhere.
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-lock.txt
+
+      - name: Install the packaging tools (the lock's versions)
+        run: |
+          python -m pip install --upgrade pip
+          CPU_INDEX=https://download.pytorch.org/whl/cpu
+          pip install torch torchvision --no-deps --index-url "$CPU_INDEX" -c requirements-lock.txt
+          pip install timm onnx onnxscript onnxruntime scikit-learn scipy numpy pillow \
+            -c requirements-lock.txt
+
+      - name: Package the stand-in model
+        env:
+          OMP_NUM_THREADS: "2"
+        run: python -m steeldefect_serving package-ci --output "$RUNNER_TEMP/model"
+
+      - name: Build the image
+        run: |
+          docker build --pull -t steeldefect-serving:ci .
+          docker image inspect steeldefect-serving:ci --format 'image size: {{.Size}} bytes'
+
+      - name: Compare the image's packages with the lock
+        run: |
+          docker run --rm --entrypoint python steeldefect-serving:ci -m pip freeze \
+            > "$RUNNER_TEMP/freeze.txt"
+          cat "$RUNNER_TEMP/freeze.txt"
+          python -m steeldefect_serving check-freeze --freeze "$RUNNER_TEMP/freeze.txt" \
+            --lock requirements-lock.txt
+          docker run --rm --entrypoint python steeldefect-serving:ci -m pip check
+
+      - name: Run the container (read-only, no capabilities, two CPUs)
+        run: |
+          chmod -R a+rX "$RUNNER_TEMP/model"
+          docker run -d --name serving --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges --cpus 2 \
+            -v "$RUNNER_TEMP/model:/model:ro" -p 127.0.0.1:8000:8000 steeldefect-serving:ci
+          uid=$(docker exec serving python -c "import os; print(os.getuid())")
+          echo "the service runs as uid $uid"
+          test "$uid" != "0"
+
+      - name: Check the service from outside
+        run: |
+          python -m steeldefect_serving smoke --url http://127.0.0.1:8000 \
+            --model "$RUNNER_TEMP/model" --threads 2 --timeout 180
+
+      - name: The container reports itself healthy
+        run: |
+          for attempt in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' serving)
+            if [ "$status" = healthy ]; then break; fi
+            sleep 2
+          done
+          echo "health: $status"
+          test "$status" = healthy
+
+      - name: Container logs
+        if: always()
+        run: docker logs serving || true
+
   # The notebooks are published with their outputs. Running them every week, and on
   # demand, shows when a change in the code or a new release of a dependency breaks one.
   # Their saved outputs are left as they are.

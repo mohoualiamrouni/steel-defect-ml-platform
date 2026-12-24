@@ -22,7 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 #: Modules whose distribution goes by another name.
 DISTRIBUTION = {"PIL": "pillow", "cv2": "opencv-python-headless", "sklearn": "scikit-learn",
                 "skimage": "scikit-image", "yaml": "pyyaml", "imblearn": "imbalanced-learn",
-                "umap": "umap-learn", "delta": "delta-spark"}
+                "umap": "umap-learn", "delta": "delta-spark",
+                "python_multipart": "python-multipart"}
 #: Imported, and left out of requirements.txt on purpose.
 NOT_REQUIRED = {
     "pyspark": "part of the Databricks Runtime; the CI job `spark` installs its own",

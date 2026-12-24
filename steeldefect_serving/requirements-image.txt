@@ -1,0 +1,9 @@
+# The packages of the serving container: the runtime only (no torch, no onnx). The Dockerfile
+# installs them with requirements-lock.txt as constraints, and the CI job `docker` checks that
+# the image's `pip freeze` holds only the lock's versions.
+onnxruntime
+numpy
+pillow
+fastapi
+uvicorn
+python-multipart
