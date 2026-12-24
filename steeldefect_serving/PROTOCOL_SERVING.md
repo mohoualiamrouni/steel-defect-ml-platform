@@ -148,3 +148,43 @@ backbone derives from the DINOv2 weights; its head is trained on NEU-DET's label
 redistributed) and the rebuilt run.
 
 ## Notes after the run
+
+- **Parity** (`run_serving_neu.py` at 361d9bd, 24 December 2026; summary
+  `outputs_serving_neu_summary.json`): every criterion passed.
+  - Criterion 1: largest difference 1.47e-6 (mean 1.2e-7, largest cosine distance 1.2e-7); the
+    runtime's preprocessing equals `Dinov2Backbone.preprocess` on 1,080 of 1,080 images.
+  - 2a: 1.0e-15. 2b: 6.5e-6, the class agrees on 1,080 of 1,080 images.
+  - 3: 1.47e-6; the served class equals the class the cache's row gives on 1,080 of 1,080
+    images, none of them a near tie.
+  - PyTorch's embeddings computed in this run equal the cache's rows bit for bit.
+- **The rebuild** reproduced H6's run: training images, decisions and versions cycle by cycle,
+  champion version 2. The 45 files compared had H6's digests. H6's version 2 equals the rebuilt
+  head exactly, and H6's database did not change. The head names its 17 training images as the
+  manifest does. Packaged model: `43687779fa0869dc`.
+- **The champion**, from H6's saved predictions: test macro-F1 0.9724, rank 13 of 20, no tie.
+  The challengers the gate kept out scored higher: 0.9888 (version 3), 0.9806 (version 4),
+  0.9862 (version 5).
+- **Changes after the parity run**, before the published latency runs, neither in the
+  protocol's text nor in the parity code:
+  - 758f9f3: `test_check_versions` compared the installed versions with the lock, which fails
+    in the CI job `test` (it installs the newest releases); it now passes the lock's versions to
+    the runner, which is unchanged.
+  - b171ed9: the first headline run read, as the server's peak working set, that of the virtual
+    environment's launcher (5 MB): on Windows, a venv's python.exe starts the base interpreter
+    as its child. The runner now reads the child's, and the whole headline run was made again.
+    The published file is the second run's; the first stays out of the repository.
+- **Latency, the two headline runs.** Their medians agreed within 3.6% in every cell but two:
+  the decoding of the 2-megapixel JPEG (21.2 ms, then 22.5 ms: +6.3%), and one request per core
+  with one intra-op thread each, over HTTP: 184.5 ms and 165.7 ms (1 and 4 clients) in the first
+  run, 331.3 ms and 384.6 ms in the second. Over the second run, the machine's load, read for
+  a second before the first cell and after the last, rose from 17% to 33%, and the 1-client
+  cell's median moved within the cell (by quarter: 263, 313, 394, 351 ms). The service's default
+  configuration was stable: 41.4 and 41.0 ms per image, 64.7 and 65.0 ms over HTTP. The
+  one-thread-per-request configuration is the one that changed between the runs, while the
+  measured load rose; the files do not isolate the cause.
+- The CPU clock recorded before each cell (Win32_Processor's CurrentClockSpeed) jumps between
+  1,190 and 3,417 MHz from one reading to the next: it says little about the clock during a
+  cell.
+- In the emulated x64 environment, the first runs of the batch-of-32 cell were slower (median of
+  the first quarter 4.5 s, then 1.5 to 1.7 s): the emulator translates code the first time it
+  runs it, and three warm-up runs did not cover it. The medians are reported as they are.

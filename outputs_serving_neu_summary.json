@@ -1,0 +1,329 @@
+{
+  "source_version": "neu-det-v1",
+  "dataset": "NEU-DET (public)",
+  "protocol": {
+    "file": "steeldefect_serving/PROTOCOL_SERVING.md",
+    "sha256": "874922c9ff4ff387426f42f6541f3c3dc4f67ebe7d761cf89c0da5525d12fc4e"
+  },
+  "code": {
+    "commit": "361d9bdacc16679a61ce1c37959325a0e2609cd2",
+    "branch": "feat/serving",
+    "protocol_blob": "d3e54cb50617edf561a502ee4573832b08022d97",
+    "files": {
+      "run_serving_neu.py": "b3df952a414db1921845c31dc5670d8f0108b9559a8068b953ac3ad630ec4dbb",
+      "steeldefect_serving/__init__.py": "03b855af824931ac8dd8a70247c7a40048b4922494382b2a899280b83753c4c3",
+      "steeldefect_serving/images.py": "66a326036cb5430b4f704b8006403afe71f9cb744e6d93eb0e6c69327037c416",
+      "steeldefect_serving/runtime.py": "0fca203b113437c73205a2cf5971dc32267e9b2ebd3c4e4f18c101da8a359cb6",
+      "steeldefect_serving/export.py": "9838ffa561622626e58ef6db027edb540998075ebc3e9a62e9c1f7e03427d262",
+      "steeldefect_serving/licenses/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "run_loop_h6_neu.py": "ef0b424dac0a8c266bc41c897084a048c8f934a87b5c9fe693d194373a840b52",
+      "steeldefect_loop/h6.py": "2626696048f20323d1d798246e15a54ee4003f55f1776a2d552a5159d2617df2",
+      "steeldefect_loop/gate_neu.yaml": "e693c32feba29e1acbdfe9a8f6c3c494f0adfb95d579a2ae9a489ee3f2c71e99",
+      "steeldefect_loop/loop.py": "9c1911a4fe7efba48667c9e79f781018866a3456156d230ee903d98fd15961bd",
+      "steeldefect_loop/selection.py": "c253365eef4e77270e4816613a624e49aaa1dee89abf6d27a197d7e37a56e23a",
+      "steeldefect_loop/training.py": "13cffd1e69977b781bedc4f12338785f01b99cc8f0a0974a2bfb1760c39b1035",
+      "steeldefect_loop/scoring.py": "3b408ea266e90db99291f4679ebb5412d10b9eed467cec37c82e8cbf5bc5ead0",
+      "steeldefect_loop/slices.py": "5ddda5bbba41518baefd417ae60f662ba48238e10194c83f1a77d93177f604e2",
+      "steeldefect_loop/champion.py": "98c6ceea87725d6b0380cbece0970bc00f019f99a96f0f3f727d595f321caf25",
+      "steeldefect_loop/oracle.py": "9dd9fe23e26bd86831dc886efdfa43c09ea53c0becbbdd2e4391293048733fc4",
+      "steeldefect_loop/world.py": "a36346ead84a7c715f8f759eb01300451aecc06c52cf983d23bbf4735778d26f",
+      "steeldefect_perception/head.py": "88c1bfe8176e38ff5b962792d4df2c196616c8db42f65ebcfbd486c7a39e4d86",
+      "steeldefect_perception/protocol.py": "953f341cebf6c5046eeb6573e81bc1554dbbdcda0194a5f596535143e86a4f59",
+      "steeldefect_perception/backbones.py": "2bdd013983b6a2c453370f965d31c4f7f3832aec72fa83d0fe28d34caa69fe94",
+      "steeldefect_platform/storage.py": "aea8cc487e1a128eb098831781064eee540f4842fb677a87661a72d240cbc31d",
+      "steeldefect_platform/contract.py": "c87df0bc69402ad13d732245da24b3ad45c4d93f40384a5432e707a174b5751b",
+      "steeldefect_platform/mlflow_registry.py": "a691b50031b23a79a545476ee874c70f6051e9f06cc9569a805d4737fd76db5b",
+      "steeldefect_platform/obt_schema.py": "3f4d2bd3d2170d2f0d8af4aca3165932749b6fcc1dc9fe414655b361ad297b21",
+      "steeldefect_platform/jobs.py": "f202cb56c2e2fdd9d4b5507dba76b77efaeb9c2804c3b56352d1c5a276bd2230",
+      "steeldefect_active_learning/databricks/02_ab_decision.py": "7db687e78988f0f85a1410776b0be1217b4bbcb7201fba2eb1bc2eea67010211",
+      "steeldefect_active_learning/ab_testing/paired.py": "2bd0f69a096c63e7ed320d6143869dbfc24b6513f6927a06784ab021c4703c5e",
+      "steeldefect_active_learning/ab_testing/promotion.py": "fcacc86ae84bda6bf943fd44b77e209091a201ea885cb3996bdedd1eb36c857a",
+      "steeldefect_active_learning/ab_testing/metrics.py": "82ecfbdb8ac93dd8059b9c6e27f2c503d6a3ced7d762ab83e90d19745efd3564",
+      "steeldefect_active_learning/config.py": "e831978bc860bebec551ed5770f4db7a0c4310bda2f5227b14a2a0b2002a0684",
+      "steeldefect_simulator/manifest.py": "720cdf732f0007d0db73b541371ca556ef740928125a83e5c61a775e3514c049",
+      "run_neu_p1p2.py": "296be0c828100598847f8185a24f269a49db48e4ae9ecbf1b8dc94df56b6afbf",
+      "run_perception_neu_groups.py": "551edfabf23ecae29271dc6945401fd5aac91caf09c0020c6a25d5b9ac1b9bba",
+      "outputs_loop_h6_neu_summary.json": "1a47c5190c31447f25995a16c2fe66fbbb3519c78cf8bcd2af57e706249650fc",
+      "requirements-lock.txt": "2bd3217b7aa9837a996d16e0d988a27bf1e7f334f99de00a590c5b1fee1cc2a2"
+    }
+  },
+  "cache": {
+    "file": "steeldefect_perception/outputs/neu_dinov2_vits14.npy",
+    "array_sha256": "414dae7b791a491a800373a31c3c09a4dabc14cfcb30c44ff40ef2474b78460c",
+    "origin": "read from a cache"
+  },
+  "images": {
+    "count": 1800,
+    "sha256": "c63a3607cde9ad6015917328ffe42bfe4439f82ac596e430424a659224eba6cf"
+  },
+  "manifest_source_version": "neu-det-v1+sim-coil-v1",
+  "rebuild": {
+    "training_images": true,
+    "decisions": true,
+    "versions": true,
+    "champion": true,
+    "decisions_by_cycle": [
+      null,
+      "promote_B",
+      "keep_A",
+      "keep_A",
+      "keep_A"
+    ],
+    "champion_version": 2,
+    "h6_code": {
+      "files_compared": 45,
+      "gate_sha256": "e693c32feba29e1acbdfe9a8f6c3c494f0adfb95d579a2ae9a489ee3f2c71e99"
+    },
+    "h6_registry": {
+      "present": true,
+      "identical": true,
+      "database_sha256": "39dffcddc1a8b7cc874ea84bbcd07e8c2bf265d0ad4594416cce913f3523e3f2",
+      "database_unchanged": true
+    }
+  },
+  "class_names": {
+    "class_names": [
+      "crazing",
+      "inclusion",
+      "patches",
+      "pitted_surface",
+      "rolled-in_scale",
+      "scratches"
+    ],
+    "training_images_named_as_the_manifest": 17
+  },
+  "head": {
+    "version": 2,
+    "mlflow_run_id": "62fdef8e028243b5b4c67170df41a2fb",
+    "n_labeled": 17,
+    "temperature": 0.860014837352872,
+    "classes_seen": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "package": {
+    "model_id": "43687779fa0869dc",
+    "files": {
+      "backbone": {
+        "file": "backbone.onnx",
+        "sha256": "7a3c6f991774d68e063dca77eea4317548ec4c92a458aee3d099c7ad5872d8cc",
+        "bytes": 86588301,
+        "opset": 18,
+        "ir_version": 10
+      },
+      "head": {
+        "file": "head.onnx",
+        "sha256": "6097ea73cd894bd8c0a655aa0c4a3db2c3ec69f53e5e340ee3fddd4efa8c92a9",
+        "bytes": 25756,
+        "opset": 18,
+        "ir_version": 10
+      }
+    },
+    "references": {
+      "images": [
+        "references/grey_200x200.bmp",
+        "references/rgb_320x180.png",
+        "references/rgb_256x256.jpg",
+        "references/rgba_150x220.png"
+      ],
+      "max_abs_embedding": 3.3155083656311035e-07,
+      "max_abs_probability": 7.522300172202456e-07,
+      "classes_compared": 4,
+      "same_classes": true,
+      "tolerances": {
+        "embedding": 0.0001,
+        "probability": 0.001,
+        "margin": 0.001
+      },
+      "passed": true
+    },
+    "session": {
+      "intra_op_threads": 12,
+      "inter_op_threads": 1,
+      "allow_spinning": false,
+      "execution_mode": "sequential",
+      "graph_optimization": "all"
+    },
+    "folder": "steeldefect_serving/outputs/neu/model",
+    "tracked": false
+  },
+  "parity": {
+    "criterion_1": {
+      "max_abs": 1.469627022743225e-06,
+      "mean_abs": 1.2336298027548764e-07,
+      "max_cosine_distance": 1.1920928955078125e-07,
+      "preprocess_identical": 1080,
+      "images": 1080,
+      "passed": true
+    },
+    "criterion_2a": {
+      "max_abs": 9.992007221626409e-16,
+      "passed": true
+    },
+    "criterion_2b": {
+      "max_abs": 6.544380290685048e-06,
+      "classes_agree": 1080,
+      "images": 1080,
+      "disagreement_margins": [],
+      "passed": true
+    },
+    "criterion_3": {
+      "max_abs": 1.469627022743225e-06,
+      "classes_agree": 1080,
+      "undecided_rows": 0,
+      "images": 1080,
+      "passed": true
+    },
+    "provenance": {
+      "torch_now_vs_cache_max_abs": 0.0,
+      "torch_now_equals_cache": true
+    },
+    "passed": true
+  },
+  "champion": {
+    "available": true,
+    "macro_f1": 0.9724147398211832,
+    "rank": 13,
+    "of": 20,
+    "ties": 0,
+    "last_champions_macro_f1": [
+      0.9724147398211832,
+      0.9917095403684417,
+      0.9751980676328502,
+      0.9779478767997084,
+      0.9805961519236329,
+      0.9723853605880546,
+      0.9861856466724621,
+      0.9916649301133703,
+      0.9889495914163846,
+      0.9750772946859904,
+      0.8299009324009323,
+      0.9667577413479052,
+      0.9612868718680426,
+      0.9643107470524851,
+      0.9917095403684417,
+      0.9917095403684417,
+      0.9861856466724621,
+      0.9422899025119191,
+      0.9670018194364705,
+      0.9861336821229868
+    ],
+    "challengers_kept_out": {
+      "v3": 0.9888402642709395,
+      "v4": 0.9805761778026801,
+      "v5": 0.9861746545111085
+    },
+    "read": "H6's saved predictions; no test image was read"
+  },
+  "modules": {
+    "flatness_clustering/__init__.py": "1103fe9279522a32f3aab5e3eaa67e3b1bb61c927321769ff6f393b1007dde10",
+    "flatness_clustering/data/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "flatness_clustering/data/generate_flatness_data.py": "76d79749b19cb801001181d18cc5bfeadcfee706cc92b54a9e82b17e825c0b6d",
+    "run_loop_h6_neu.py": "ef0b424dac0a8c266bc41c897084a048c8f934a87b5c9fe693d194373a840b52",
+    "run_neu_p1p2.py": "296be0c828100598847f8185a24f269a49db48e4ae9ecbf1b8dc94df56b6afbf",
+    "run_perception_neu_groups.py": "551edfabf23ecae29271dc6945401fd5aac91caf09c0020c6a25d5b9ac1b9bba",
+    "run_serving_neu.py": "b3df952a414db1921845c31dc5670d8f0108b9559a8068b953ac3ad630ec4dbb",
+    "steeldefect_active_learning/__init__.py": "e8008d6336d577f2db80e26b75aed6b9aa205a56f1a1c538c312a5d40014f692",
+    "steeldefect_active_learning/ab_testing/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "steeldefect_active_learning/ab_testing/bayesian.py": "24ce01fc254bb43da53c36fbefc99be36405fbdf5d117366d48261a27fb31767",
+    "steeldefect_active_learning/ab_testing/metrics.py": "82ecfbdb8ac93dd8059b9c6e27f2c503d6a3ced7d762ab83e90d19745efd3564",
+    "steeldefect_active_learning/ab_testing/paired.py": "2bd0f69a096c63e7ed320d6143869dbfc24b6513f6927a06784ab021c4703c5e",
+    "steeldefect_active_learning/ab_testing/promotion.py": "fcacc86ae84bda6bf943fd44b77e209091a201ea885cb3996bdedd1eb36c857a",
+    "steeldefect_active_learning/ab_testing/serialization.py": "0e0424f40498a48f0efc1512349e89603ab03d721037b4bfd0ce96d6c0734f95",
+    "steeldefect_active_learning/config.py": "e831978bc860bebec551ed5770f4db7a0c4310bda2f5227b14a2a0b2002a0684",
+    "steeldefect_loop/__init__.py": "4239bc48dae389995bd25e404459db4b02e69586f1bd4e521a030724826d45d7",
+    "steeldefect_loop/champion.py": "98c6ceea87725d6b0380cbece0970bc00f019f99a96f0f3f727d595f321caf25",
+    "steeldefect_loop/h6.py": "2626696048f20323d1d798246e15a54ee4003f55f1776a2d552a5159d2617df2",
+    "steeldefect_loop/loop.py": "9c1911a4fe7efba48667c9e79f781018866a3456156d230ee903d98fd15961bd",
+    "steeldefect_loop/oracle.py": "9dd9fe23e26bd86831dc886efdfa43c09ea53c0becbbdd2e4391293048733fc4",
+    "steeldefect_loop/scoring.py": "3b408ea266e90db99291f4679ebb5412d10b9eed467cec37c82e8cbf5bc5ead0",
+    "steeldefect_loop/selection.py": "c253365eef4e77270e4816613a624e49aaa1dee89abf6d27a197d7e37a56e23a",
+    "steeldefect_loop/slices.py": "5ddda5bbba41518baefd417ae60f662ba48238e10194c83f1a77d93177f604e2",
+    "steeldefect_loop/training.py": "13cffd1e69977b781bedc4f12338785f01b99cc8f0a0974a2bfb1760c39b1035",
+    "steeldefect_loop/world.py": "a36346ead84a7c715f8f759eb01300451aecc06c52cf983d23bbf4735778d26f",
+    "steeldefect_perception/__init__.py": "ac8abeaf177e9a9b97f452e8cae54de0a533ec042345f2969b4db9162bdf38a0",
+    "steeldefect_perception/backbones.py": "2bdd013983b6a2c453370f965d31c4f7f3832aec72fa83d0fe28d34caa69fe94",
+    "steeldefect_perception/groups.py": "bea068ab51accaa20cc53c1f0ee25951ad27ca7f22af54da3a9656bb2f14b16c",
+    "steeldefect_perception/head.py": "88c1bfe8176e38ff5b962792d4df2c196616c8db42f65ebcfbd486c7a39e4d86",
+    "steeldefect_perception/protocol.py": "953f341cebf6c5046eeb6573e81bc1554dbbdcda0194a5f596535143e86a4f59",
+    "steeldefect_platform/__init__.py": "b11657649bf872580eacf1ccda7bac6236057ac9b587fd61fb54ce8d8fe76447",
+    "steeldefect_platform/contract.py": "c87df0bc69402ad13d732245da24b3ad45c4d93f40384a5432e707a174b5751b",
+    "steeldefect_platform/drift.py": "69467095e3eb762552e33bd6dcd7f666854d45fe83b877222d2e692d087e9895",
+    "steeldefect_platform/io_utils.py": "fe90a70623d734a3eadadb424458d52e7edee1713a5ab4153a1d2ccaff1c1f50",
+    "steeldefect_platform/jobs.py": "f202cb56c2e2fdd9d4b5507dba76b77efaeb9c2804c3b56352d1c5a276bd2230",
+    "steeldefect_platform/logging_utils.py": "a241168f87b18698de0f67c976c4fdcfe0179b58d22aea9393a3aaa89c1e0cb6",
+    "steeldefect_platform/mlflow_registry.py": "a691b50031b23a79a545476ee874c70f6051e9f06cc9569a805d4737fd76db5b",
+    "steeldefect_platform/obt_schema.py": "3f4d2bd3d2170d2f0d8af4aca3165932749b6fcc1dc9fe414655b361ad297b21",
+    "steeldefect_platform/storage.py": "aea8cc487e1a128eb098831781064eee540f4842fb677a87661a72d240cbc31d",
+    "steeldefect_serving/__init__.py": "03b855af824931ac8dd8a70247c7a40048b4922494382b2a899280b83753c4c3",
+    "steeldefect_serving/export.py": "9838ffa561622626e58ef6db027edb540998075ebc3e9a62e9c1f7e03427d262",
+    "steeldefect_serving/images.py": "66a326036cb5430b4f704b8006403afe71f9cb744e6d93eb0e6c69327037c416",
+    "steeldefect_serving/runtime.py": "0fca203b113437c73205a2cf5971dc32267e9b2ebd3c4e4f18c101da8a359cb6",
+    "steeldefect_simulator/__init__.py": "004aa7d48611378d4a33a0272344a426b69ada257c4ba73a6080dbcb764e5eb5",
+    "steeldefect_simulator/coils.py": "3b7eceffda9e1fc7e8cb5bd4cf919c068ad8a0c6c9052f1b2c0344836dc7af94",
+    "steeldefect_simulator/manifest.py": "720cdf732f0007d0db73b541371ca556ef740928125a83e5c61a775e3514c049",
+    "steeldefect_simulator/split.py": "778918bb513463de22dc34035f6551c423b1f2ca646c0b302bca90a188689c6b"
+  },
+  "environment": {
+    "python": "3.12.2",
+    "platform": "win-amd64",
+    "machine": "ARM64",
+    "packages": {
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.10.0",
+      "scikit-image": "0.26.0",
+      "pandas": "3.1.2",
+      "torch": "2.15.0+cpu",
+      "torchvision": "0.29.2+cpu",
+      "pillow": "13.0.0",
+      "opencv-python-headless": "5.1.0.95"
+    },
+    "cv2": "5.1.0",
+    "thread_pools": [
+      {
+        "internal_api": "openblas",
+        "version": "0.3.31.dev",
+        "architecture": "Haswell",
+        "num_threads": 1
+      },
+      {
+        "internal_api": "openblas",
+        "version": "0.3.34.237.2",
+        "architecture": "Haswell",
+        "num_threads": 12
+      },
+      {
+        "internal_api": "openmp",
+        "num_threads": 1
+      },
+      {
+        "internal_api": "openmp",
+        "num_threads": 1
+      },
+      {
+        "internal_api": "openmp",
+        "num_threads": 12
+      }
+    ]
+  },
+  "environment_locked": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "pandas": "3.1.2",
+    "threadpoolctl": "3.8.0",
+    "mlflow": "3.18.1",
+    "torch": "2.15.0+cpu",
+    "timm": "1.0.32",
+    "pillow": "13.0.0",
+    "onnx": "1.24.0",
+    "onnxruntime": "1.32.0",
+    "onnxscript": "0.7.2"
+  }
+}
