@@ -30,6 +30,11 @@ ruptures>=1.1.7              # PELT change-point detection
 # --- MLOps registry (Databricks Runtime ships its own; pinned for local runs/CI) ---
 mlflow>=2.9.0
 
+# --- Serving (steeldefect_serving): ONNX export and runtime ---
+onnx>=1.24.0                  # the head's graph (onnx.helper) and the export's checks
+onnxscript>=0.7.2             # torch's dynamo exporter, which the backbone's export uses
+onnxruntime>=1.32.0           # the served model's runtime (the container holds no torch)
+
 # --- Plotting / config / progress ---
 matplotlib>=3.7.0
 seaborn>=0.12.0
