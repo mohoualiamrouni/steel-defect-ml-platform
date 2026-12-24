@@ -4,7 +4,6 @@ import csv
 import hashlib
 import json
 import os
-import shutil
 
 import numpy as np
 import pytest
@@ -12,7 +11,7 @@ import pytest
 import run_serving_latency as latency
 import run_serving_neu as runner
 from steeldefect_serving import ci_model, export, images
-from steeldefect_serving.tests.helpers import encode, grey, textures_encoded
+from steeldefect_serving.tests.helpers import copy_model, encode, grey, textures_encoded
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -409,8 +408,7 @@ def test_inference_and_cold_start_cells(ci_folder, ci_model_loaded):
 
 
 def test_http_cell(ci_folder, tmp_path):
-    folder = tmp_path / "model"
-    shutil.copytree(ci_folder, folder)
+    folder = copy_model(ci_folder, tmp_path / "model")
     payloads = [encode(grey(seed=k), "L", "JPEG") for k in range(3)]
     found = latency.http_cell(str(folder), threads=1, concurrency=2, clients=2,
                               payloads=payloads, requests=6, warmup=1)

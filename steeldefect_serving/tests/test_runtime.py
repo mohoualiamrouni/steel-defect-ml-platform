@@ -1,6 +1,5 @@
 """The runtime: its session configuration, the model's id, and every refusal of a model folder."""
 import json
-import shutil
 
 import numpy as np
 import pytest
@@ -9,7 +8,7 @@ from steeldefect_serving import images
 from steeldefect_serving.runtime import (EMBEDDING_TOLERANCE, MAX_BATCH, ModelRefused,
                                          ServedModel, SessionConfig, available_cores, model_id,
                                          sha256_bytes, top_two_margin)
-from steeldefect_serving.tests.helpers import encode, grey
+from steeldefect_serving.tests.helpers import copy_model, encode, grey
 
 CONFIG = SessionConfig(intra_op_threads=2)
 
@@ -101,10 +100,8 @@ def test_predictions_name_the_classes(ci_model_loaded):
     assert list(record["probabilities"]) == ci_model_loaded.class_names
 
 
-def _copy(ci_folder, tmp_path):
-    folder = tmp_path / "model"
-    shutil.copytree(ci_folder, folder)
-    return folder
+def _copy(ci_folder, tmp_path, real=()):
+    return copy_model(ci_folder, tmp_path / "model", real)
 
 
 def _manifest(folder):
@@ -117,7 +114,7 @@ def _write_manifest(folder, manifest):
 
 def test_a_changed_byte_of_either_graph_is_refused(ci_folder, tmp_path):
     for name in ("backbone.onnx", "head.onnx"):
-        folder = _copy(ci_folder, tmp_path / name)
+        folder = _copy(ci_folder, tmp_path / name, real=(name,))
         data = bytearray((folder / name).read_bytes())
         data[len(data) // 2] ^= 1
         (folder / name).write_bytes(bytes(data))
@@ -198,6 +195,19 @@ def test_reference_values_that_are_not_reproduced_are_refused(ci_folder, tmp_pat
         ServedModel.load(folder, CONFIG)
     unchecked = ServedModel.load(folder, CONFIG, check_references=False)
     assert unchecked.reference_check is None
+
+
+def test_copies_link_the_backbone_and_leave_the_original_alone(ci_folder, tmp_path):
+    import os
+
+    linked = _copy(ci_folder, tmp_path / "linked")
+    real = _copy(ci_folder, tmp_path / "real", real=("backbone.onnx",))
+    original = ci_folder / "backbone.onnx"
+    assert os.path.samefile(linked / "backbone.onnx", original) or \
+        (linked / "backbone.onnx").read_bytes() == original.read_bytes()
+    assert not os.path.samefile(real / "backbone.onnx", original)
+    assert not os.path.samefile(linked / "model.json", ci_folder / "model.json")
+    ServedModel.load(ci_folder, CONFIG)                  # still intact
 
 
 def test_a_changed_reference_image_is_refused(ci_folder, tmp_path):

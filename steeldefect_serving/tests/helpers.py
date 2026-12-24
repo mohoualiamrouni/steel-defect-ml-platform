@@ -34,3 +34,25 @@ def textures_encoded(seed=7, per_class=2):
         picture.save(buffer, format="PNG")
         out.append((buffer.getvalue(), int(label)))
     return out
+
+
+def copy_model(source, target, real=()):
+    """A copy of the model folder ``source`` at ``target`` in which ``backbone.onnx`` (87 MB) is a
+    hard link to the original, unless ``real`` names it: a test that writes into a file must
+    have a real copy of it. Copying it every time filled pytest's temporary folders with 1.6 GB
+    per session."""
+    import os
+    import shutil
+    from pathlib import Path
+
+    def copy(src, dst):
+        if Path(src).name == "backbone.onnx" and "backbone.onnx" not in real:
+            try:
+                os.link(src, dst)
+                return dst
+            except OSError:                    # another volume, or no hard links
+                pass
+        return shutil.copy2(src, dst)
+
+    shutil.copytree(source, target, copy_function=copy)
+    return Path(target)

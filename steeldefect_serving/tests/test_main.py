@@ -1,12 +1,11 @@
 """The command line."""
 import csv
 import json
-import shutil
 
 import pytest
 
 from steeldefect_serving.__main__ import main
-from steeldefect_serving.tests.helpers import encode, grey
+from steeldefect_serving.tests.helpers import copy_model, encode, grey
 
 
 def test_predict_command(tmp_path, ci_folder, capsys):
@@ -34,7 +33,7 @@ def test_the_model_folder_comes_from_the_environment(tmp_path, ci_folder, monkey
 
 def test_a_refused_model_stops_the_command(tmp_path, ci_folder):
     folder = tmp_path / "model"
-    shutil.copytree(ci_folder, folder)
+    copy_model(ci_folder, folder)
     (folder / "head.onnx").write_bytes(b"tampered")
     (tmp_path / "images").mkdir()
     with pytest.raises(SystemExit, match="refused"):

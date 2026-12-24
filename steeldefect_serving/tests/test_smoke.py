@@ -1,7 +1,6 @@
 """The container's checks against a real uvicorn server on this machine, and the comparison of a
 ``pip freeze`` with the lock."""
 import json
-import shutil
 import socket
 import threading
 import time
@@ -10,6 +9,7 @@ import pytest
 
 from steeldefect_serving import smoke
 from steeldefect_serving.app import create_app
+from steeldefect_serving.tests.helpers import copy_model
 
 
 def _free_port() -> int:
@@ -48,8 +48,7 @@ def test_check_service_passes_on_the_right_model(server, ci_folder):
 def test_check_service_fails_on_another_model_or_thread_count(server, ci_folder, tmp_path):
     with pytest.raises(smoke.SmokeFailed, match="intra-op threads"):
         smoke.check_service(server, ci_folder, threads=3, timeout=30)
-    other = tmp_path / "other"
-    shutil.copytree(ci_folder, other)
+    other = copy_model(ci_folder, tmp_path / "other")
     manifest = json.loads((other / "model.json").read_text(encoding="utf-8"))
     (other / "model.json").write_text(json.dumps({**manifest, "model_id": "f" * 16}),
                                       encoding="utf-8")
@@ -58,8 +57,7 @@ def test_check_service_fails_on_another_model_or_thread_count(server, ci_folder,
 
 
 def test_check_service_compares_the_posted_probabilities(server, ci_folder, tmp_path):
-    other = tmp_path / "shifted"
-    shutil.copytree(ci_folder, other)
+    other = copy_model(ci_folder, tmp_path / "shifted")
     path = other / "references" / "references.json"
     stored = json.loads(path.read_bytes())
     first = stored["images"][0]["probabilities"]
