@@ -416,3 +416,5 @@ def test_http_cell(ci_folder, tmp_path):
                               payloads=payloads, requests=6, warmup=1)
     assert found["requests"] == 6 and len(found["raw_ms"]) == 6
     assert found["images_per_second"] > 0 and found["summary"]["n"] == 6
+    # The process that serves holds the 87 MB backbone: a venv's launcher on Windows holds 5 MB.
+    assert found["server_peak_memory_bytes"] > 150_000_000

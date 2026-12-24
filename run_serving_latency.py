@@ -190,6 +190,23 @@ def peak_memory_bytes(pid=None) -> int:
     return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * scale)
 
 
+def serving_process(pid: int) -> dict:
+    """The process that runs a server started as ``pid``. On Windows, a virtual environment's
+    python.exe is a launcher that starts the base interpreter as its child, which does the work;
+    elsewhere, or without a child, ``pid`` itself."""
+    if sys.platform != "win32":
+        return {"pid": int(pid), "launcher": False}
+    command = (f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={int(pid)}' | "
+               f"Select-Object -ExpandProperty ProcessId")
+    found = subprocess.run(["powershell", "-NoProfile", "-Command", command], capture_output=True,
+                           text=True, timeout=60).stdout.split()
+    children = [int(x) for x in found if x.isdigit()]
+    if len(children) > 1:
+        raise Stop(f"process {pid} has {len(children)} children: which one serves is unclear")
+    return ({"pid": children[0], "launcher": True} if children
+            else {"pid": int(pid), "launcher": False})
+
+
 def versions() -> dict:
     def version(name):
         try:
@@ -448,10 +465,12 @@ def http_cell(model_dir: str, threads: int, concurrency: int, clients: int, payl
         failures += more
         if failures or len(times) != requests:
             raise Stop(f"HTTP cell: {len(times)} of {requests} answers, {failures[:3]}")
+        serving = serving_process(server.pid)
         return {"threads": threads, "concurrency": concurrency, "clients": clients,
                 "warmup_requests": warmup, "requests": requests,
                 "images_per_second": round(requests / wall, 3), "summary": summary(times),
-                "server_peak_memory_bytes": peak_memory_bytes(server.pid), "raw_ms": times}
+                "server_peak_memory_bytes": peak_memory_bytes(serving["pid"]),
+                "server_started_by_a_launcher": serving["launcher"], "raw_ms": times}
     finally:
         server.terminate()
         try:
