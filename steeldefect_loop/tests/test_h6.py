@@ -359,6 +359,9 @@ def test_the_read_refuses_a_head_without_the_schedule_s_labels(tmp_path, monkeyp
     import run_loop_h6_neu as runner
     from steeldefect_loop import loop
 
+    # MLflow kept off the repository even if the patch below did not take
+    for name in ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI"):
+        monkeypatch.setenv(name, f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}")
     runs = {s: {0: _run([1, 2, 3, 4, 5], [False] * 4, 1, s, 0)} for s in h6.STRATEGIES}
     for s in h6.STRATEGIES:
         (tmp_path / f"{s}-s00" / "registry").mkdir(parents=True)
