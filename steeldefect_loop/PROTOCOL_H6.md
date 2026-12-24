@@ -218,3 +218,54 @@ of H6 rests on them but the prompt of its pilot.
 ## Notes after the run
 
 (Added after the run, below this line; the text above does not change.)
+
+Added on 23 December 2026, after the run of commit `ae5a758`, which `origin/feat/h6-protocol`
+held before the run. Nothing above was edited: the summary records the SHA-256 of the text
+above this heading (`42dca30e…`), and a test compares it.
+
+- **The run.** One run, from commit `ae5a758` with no tracked file changed, with the lock's
+  numpy, scipy, scikit-learn, pandas, threadpoolctl and mlflow, on one thread: the 40 runs in
+  1,329 s, then the test's read (200 heads), the predictions saved (SHA-256 `ddd0500e…`) after
+  the runs' records (`aab1cc73…`), and the analysis; 1,376 s in all. No run failed, and the
+  digests did not change. At 6 labels the two strategies' heads predicted alike.
+- **The primary: H6 holds.** At 17 labels TypiClust's heads reach a mean test macro-F1 of
+  0.9679 and uniform draws' 0.8729: Δ̄ = +0.0950, with a 95% interval by group from +0.0664 to
+  +0.1319 (a one-sided p-value of 0.0005, the smallest 2,000 replicates allow). All 20 seeds
+  favour TypiClust, by +0.020 to +0.266. Under the generators 2027 to 2036 the lower bound lies
+  between +0.0635 and +0.0672.
+- **The other budgets**, tested since H6 holds: +0.0445 (+0.0258 to +0.0679) at 28 labels,
+  +0.0246 (+0.0106 to +0.0412) at 39, +0.0165 (+0.0052 to +0.0312) at 50, with Holm's adjusted
+  p-values all at 0.0015: each holds. At 50 labels, the design document's budget, the pilot had
+  not expected the test to hold there (a power of 0.28, at Δ̄ minus its own SE, for a lower
+  bound above 0); it held, after Holm's adjustment.
+- **The learning curves**, at 6, 17, 28, 39 and 50 labels: TypiClust 0.8142, 0.9679, 0.9789,
+  0.9849 and 0.9869; uniform draws 0.8142, 0.8729, 0.9344, 0.9604 and 0.9704. At 17 labels the
+  SD over the seeds is 0.013 for TypiClust and 0.063 for uniform draws. Uniform draws' 0.9704 at
+  50 labels is H5-G's level (0.9699 with 50 images drawn at random).
+- **One image per group**: +0.0894 (+0.0607 to +0.1228) on the 208 images. **By image**: +0.0950
+  (+0.0682 to +0.1291), a little narrower than by group.
+- **Calibration** at 17 labels, means over the 20 seeds: an ECE of 0.0352 and a Brier score of
+  0.0524 for TypiClust's heads, 0.0863 and 0.1905 for uniform draws'.
+- **The gate.** At the first cycle it promoted TypiClust's challenger in 14 runs of 20 and
+  uniform draws' in 5; then 5 and 11, 3 and 5, 2 and 2. The runs' last champions hold 6 to 50
+  labels; their mean test macro-F1 is 0.9700 for TypiClust and 0.9382 for uniform draws, below
+  the last challengers' (0.9869 and 0.9704): on 188 images and these criteria, the gate keeps a
+  champion longer than the test would. It decided nothing in H6.
+- **The labels acquired.** At 17 labels TypiClust's are nearer equal shares (a total-variation
+  distance of 0.105 against 0.166) and more often share a group with another label (21% against
+  12%), as in the pilot.
+- **Beside the pilot** (descriptive): the pilot's differences on the pool were +0.0870,
+  +0.0465, +0.0262 and +0.0146 at 17, 28, 39 and 50 labels; the test's lie +0.0081, -0.0020,
+  -0.0017 and +0.0019 from them (differences of the unrounded values).
+- **Looks at the stored predictions.** Before the results were committed, an independent review
+  recomputed every reported number from the stored predictions and the runs' records with code
+  of its own, and found them equal (the 109 values of the summary's results). Beyond the
+  reported numbers it looked at, and these looks decide nothing: each run's last champion
+  against its last challenger on the test (below it in 16 runs of 20 for TypiClust and 15 for
+  uniform draws, equal in 2 and 2, above in 2 and 3), which worded the gate's sentence of the
+  README; the smallest bootstrap replicate per budget (+0.0503, +0.0107, +0.0038 and -0.0001
+  at 17, 28, 39 and 50 labels); and the stored probabilities' sums and ties (none at the top).
+- **A test changed after the run.** One test of `steeldefect_loop/tests/test_h6.py` now points
+  MLflow at a store in its temporary folder: before the run, a first version of it had let
+  MLflow open its default store in the working folder. No code that ran changed: `h6.py`,
+  `run_loop_h6_neu.py` and `gate_neu.yaml` equal the summary's digests, which a test checks.

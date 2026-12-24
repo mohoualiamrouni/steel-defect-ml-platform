@@ -230,8 +230,11 @@ were in at least one of H5's labeled sets. After the run nothing was scored agai
 stored predictions were read in no protocol: by the resampling of H5 by group given with H5
 above (the 72 once more), and by the reviews of the results, which recomputed the reported
 numbers and looked at the predictions in other ways (the notes at the end of
-`PROTOCOL_GROUPS.md` list them, with what the looks at the primary bound gave). No result per
-image is published.
+`PROTOCOL_GROUPS.md` list them, with what the looks at the primary bound gave). H6 scored all
+360 once more, with the 200 registered heads of its 40 loop runs
+(`steeldefect_loop/PROTOCOL_H6.md`), and a review of its results recomputed the reported numbers
+from the stored predictions (its other looks are listed at the end of that protocol); its pilot
+read none of them. No result per image is published.
 
 The P1 and P2 numbers come from runs of `run_neu_p1p2.py` from the images, with NumPy,
 SciPy, scikit-learn and torch on one thread (the morphology features are still extracted by
@@ -483,12 +486,32 @@ versions, the same checksums for the same seed (a decision row records the gate 
 by its path in the checkout and its SHA-256). The gate's configuration there
 (`steeldefect_loop/gate_ci.yaml`) is for the CI only: planned for 122 of the 188 images, with a
 per-class margin of 0.25 (0.05 in the shipped configuration), so that a class of 17 images can
-pass. The loop's machinery has not run on NEU-DET yet. Its experiment, TypiClust against
-uniform draws (H6), began with a pilot on the pool alone, planned and pushed before it ran
-(`steeldefect_loop/PILOT.md`): with the loop's schedule and head, TypiClust's lead in macro-F1
-is +0.087 at 17 labels, +0.047 at 28 and +0.015 at 50, and the pilot recommends 17 labels. H6
-itself, on the test, will be pre-registered in a later pull request, before it runs. The
-cutting regret and the monitoring are not built yet.
+pass.
+
+The loop's experiment, TypiClust against uniform draws (H6), ran on NEU-DET's DINOv2 embeddings
+after a pilot on the pool alone (`steeldefect_loop/PILOT.md`, which recommended 17 labels) and
+a protocol pushed before the run (`steeldefect_loop/PROTOCOL_H6.md`; `run_loop_h6_neu.py`,
+summary in `outputs_loop_h6_neu_summary.json`). Each of its 40 runs, 2 strategies × 20 seeds,
+went through the loop's machinery in a store and a registry of its own: the oracle, the training
+node, the gate (`steeldefect_loop/gate_neu.yaml`) and the promotions. The test was read once,
+afterwards, by the runs' 200 registered heads.
+
+- **H6 holds.** At 17 labels (one image per class, then one cycle of 11 picks), TypiClust's
+  heads reach a mean test macro-F1 of 0.9679 and uniform draws' 0.8729: a gain of +0.0950, with
+  a 95% interval from +0.0664 to +0.1319 when the seeds and the test's 208 units (near-duplicate
+  groups and lone images) are resampled together. All 20 seeds favour TypiClust.
+- The gain shrinks as labels accumulate: +0.0445 at 28 labels, +0.0246 at 39 and +0.0165 at 50,
+  each holding after Holm's adjustment (tested because H6 holds). At 50 labels uniform draws
+  reach 0.9704, H5-G's level.
+- The gate decided nothing in H6. It promoted TypiClust's first challenger in 14 runs of 20 and
+  uniform draws' in 5, and the runs' last champions score below their last challengers on
+  average (0.9700 against 0.9869 for TypiClust): on 188 images and with these criteria, the gate
+  keeps a champion longer than the test would.
+- Before the run, synthetic predictions put the criterion's false-positive rate at 1.9% to 2.8%
+  (nominal 2.5%), a little above it when each seed's own effect dominates the seeds' spread, as
+  the protocol states.
+
+The cutting regret and the monitoring are not built yet.
 
 ## Status
 
