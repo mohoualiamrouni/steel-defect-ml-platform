@@ -1,0 +1,9 @@
+# The image's build context: the serving package (without its tests and outputs) and the lock,
+# nothing else. Models, data and outputs never enter it.
+*
+!requirements-lock.txt
+!steeldefect_serving/
+steeldefect_serving/tests/
+steeldefect_serving/outputs/
+**/__pycache__/
+**/*.pyc
