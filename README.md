@@ -511,7 +511,7 @@ afterwards, by the runs' 200 registered heads.
   (nominal 2.5%), a little above it when each seed's own effect dominates the seeds' spread, as
   the protocol states.
 
-The cutting regret and the monitoring are not built yet.
+The cutting regret is not built yet. The monitoring has its own section below.
 
 ## Serving
 
@@ -597,6 +597,70 @@ registry.
 The model has no out-of-distribution detection: a non-steel image still gets a class. It was
 validated on NEU-DET only, and it is not meant for inspection at line rate.
 
+## Monitoring
+
+`steeldefect_monitoring` watches the perception in its embedding space. It has two parts: a drift
+test between a reference window of coils and a current one, and a study of novelty scores for a
+defect class the head never saw. The protocol was committed and pushed with its code and tests
+before any of its drift statistics or novelty scores was computed on NEU-DET's images
+(`steeldefect_monitoring/PROTOCOL_MONITORING.md`). A design review before it had computed some
+on the pool's and the A/B slice's embeddings, and the protocol lists what it found. The runner
+is `run_monitoring_neu.py`, and the summary is in `outputs_monitoring_neu_summary.json`. The
+test's 360 images were not used: the runs read the pool's 1,080 images and the A/B slice's 360.
+
+**The drift test** compares the two windows' DINOv2 embeddings, as the served ONNX model computes
+them. Its statistic is the unbiased MMD², aggregated over six kernel bandwidths, and its p-value
+comes from 500 permutations. On a line, images arrive in whole coils, each with its own mixture
+of defects, so a test that permutes single images counts that coil-to-coil variation as drift.
+`DriftMonitor` permutes whole coils, and refuses to run without them unless told to permute
+images. The false alarms of three tests on windows of whole coils, 20 reference coils against
+10 current ones drawn from the simulator's layouts (500 windows a layout, no change applied):
+
+| Test | Class mixing 0.1 | 1 | 10 |
+|---|---|---|---|
+| Images permuted | 1.000 | 1.000 | 1.000 |
+| One image per near-duplicate unit, images permuted | 0.914 | 0.642 | 0.186 |
+| Whole coils permuted (`DriftMonitor`) | 0.036 | 0.044 | 0.064 |
+
+The nominal level is 0.05, and each coil-permuted rate lies in its band fixed beforehand (0.025
+to 0.075). On cohorts of units drawn at random, which are exchangeable, the test permuting images
+alarmed on 49 of 1,000 null streams. Both level checks passed.
+
+Power, the share of streams that alarm when every current image is changed:
+
+| Change | Whole coils permuted, layout 1 | Exchangeable cohorts (200 and 100 units) |
+|---|---|---|
+| Contrast 0.8 / 0.7 / 0.6 / 0.5 | 0.095 / 0.22 / 0.645 / 0.985 | 0.23 / 0.665 / 1.0 / 1.0 |
+| Gaussian blur 0.5 / 1 / 1.5 px | 0.28 / 0.815 / 0.99 | 0.85 / 1.0 / 1.0 |
+| Gaussian noise 2 / 4 / 6 grey levels | 0.05 / 0.155 / 0.44 | 0.11 / 0.79 / 1.0 |
+
+The calibrated test on whole coils alarmed at most as often as the test on exchangeable cohorts,
+in each of the 15 cells measured (five amplitudes of each change; the table shows ten of them).
+The two designs differ in more than the permutation: a pair of windows holds 30 coils of about
+737 images on average, near-duplicates included, while an exchangeable pair holds 300 images of
+distinct units. The test on whole coils exchanges only 30 coils. On exchangeable cohorts, a
+shift of the class mixture was also measured, for four classes (patches, crazing,
+rolled-in_scale, inclusion). Part of the current cohort was drawn from units of the class, on
+top of the class's usual share among the others. A tenth of the cohort drawn this way was
+detected in 0.095 to 0.125 of streams, a fifth in 0.34 to 0.46, three tenths in 0.765 to 0.90,
+and two fifths or more in at least 0.995. On whole coils such a shift was not measured.
+
+**Novelty (H7) is not shown.** Six folds each held one defect class out of the head's training.
+On the A/B slice, the distance to the nearest training embedding (kNN with k = 1, the k the pilot
+chose on the pool) was compared with the maximum softmax probability (MSP) as a score of novelty.
+The mean gain in AUROC of kNN over MSP is -0.0241, with a 95% interval by unit from -0.0569 to
++0.0108: neither score is shown to be better. The design document's criterion for novelty, a
+lower bound above 0, is not met. Per fold, with 95% intervals not adjusted for six comparisons,
+the gain lies below 0 for crazing, inclusion and patches (patches' upper bound is -0.0052). It
+lies above 0 for scratches (+0.1033, from +0.0609 to +0.1640), where MSP scores its lowest AUROC
+(0.8876). The pilot had expected a small gain (+0.0073 at the k it chose, optimistic by
+construction). Larger k did worse (-0.1158 at k = 50). An independent review recomputed H7 with
+code of its own and found the same numbers. The protocol's notes give the exploratory scores,
+among them the Mahalanobis distance and heads of 17 or 50 labels.
+
+The monitor is not wired into the loop, the API or the platform's drift job yet. The served
+model still has no novelty detection.
+
 ## Status
 
 The repository implements MLOps patterns used in production systems (idempotent MERGE
@@ -645,6 +709,12 @@ Known limitations, not fixed yet:
 - The P1 command line does not run `ddu`, the ensembles, `cal` or `similar`: they need
   labeled images or several models, which it does not have. The configuration refuses
   them when it loads, with the function to call.
+- The platform's drift job (`job_drift_monitor`, `steeldefect_platform.drift.mmd_drift`)
+  permutes single images. On windows of whole coils, the monitoring protocol's test that
+  permutes images alarmed on every window (the first row of the Monitoring section's first
+  table). Its design review, on windows of coils cut at a number of images (layouts 1 and 10),
+  found 97.0% to 99.6% with the median bandwidth alone, as `mmd_drift` uses it.
+  `steeldefect_monitoring.DriftMonitor`, which permutes coils, is not wired into the job yet.
 
 The P1 command-line run of the pipeline active learner is one labeling cycle per run: it
 keeps its state between runs, and its stage weights move only after the stages were
@@ -662,6 +732,7 @@ steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G pr
 steeldefect_simulator/   near-duplicate search, frozen split and coil layouts on NEU-DET
 steeldefect_loop/        the loop: oracle, TypiClust, training node, gate, champion moves
 steeldefect_serving/     ONNX export, ONNX Runtime API and batch mode, container's checks
+steeldefect_monitoring/  drift test permuting whole coils, novelty scores, their protocol
 Dockerfile             the serving container (runtime only, model mounted read-only)
 databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
 DEPLOY_RUNBOOK.md      deploy and operate
