@@ -218,3 +218,108 @@ exploratory analyses). Untracked: the embeddings of the corrupted images
 (`steeldefect_monitoring/outputs/`).
 
 ## Notes after the run
+
+(Added after the run, below this line; the text above does not change.)
+
+Added on 25 December 2026, after the run of commit `b238244`, which `origin/feat/monitoring`
+held before the run. Nothing above was edited: the summary records the SHA-256 of the text
+above this heading (`b74ac1cc…`), and a test compares it.
+
+- **The runs.** Two, of the same commit, with no tracked file changed and the lock's libraries.
+  The first embedded the 1,440 images under the 16 conditions (73 to 91 s each, saved as they
+  were done), then stopped in D4: NumPy could not allocate 4.7 MiB, the machine's memory being
+  exhausted by other programs (the second run, whose memory was logged, used at most about
+  450 MB of the 16 GB). Besides its 16 embedding times, it had printed the names of its phases
+  (D1 to D4) and no statistic; it wrote no summary and did not reach H7. The second reused the
+  saved embeddings (their records matched) and completed in 1,890 s, the embeddings' loading
+  and D1 to H7. The served model reproduced the DINOv2 cache within 1.5e-6 (the bound: 1e-4),
+  and no digest changed during the run.
+- **D1 passes.** Images permuted: 49 alarms in 1,000 streams (0.049; band 0.0322 to 0.0678).
+  Coils permuted, pooled over D3's three layouts: 72 in 1,500 (0.048; band 0.0355 to 0.0645).
+- **D2, power on exchangeable cohorts** (200 streams a cell):
+  - contrast 0.9, 0.8, 0.7, 0.6 and 0.5: 0.085, 0.23, 0.665, 1.0 and 1.0;
+  - blur 0.5 px: 0.85, and 1.0 from 1 px on (the design review, with the median bandwidth alone
+    and other cohorts, had found 0.125 at 0.5 px);
+  - noise 1, 2, 3, 4 and 6 grey levels: 0.07, 0.11, 0.38, 0.79 and 1.0;
+  - class prior, lambda 0.1, 0.2, 0.3, 0.4 and 0.5: patches 0.11, 0.34, 0.765, 0.995 and 1.0;
+    crazing 0.095, 0.46, 0.875, 1.0 and 1.0; rolled-in_scale 0.11, 0.395, 0.885, 1.0 and 1.0;
+    inclusion 0.125, 0.425, 0.9, 1.0 and 1.0;
+  - a quarter of the current cohort corrupted at each kind's strongest amplitude (exploratory):
+    contrast 0.5, 0.135; blur 3 px, 1.0; noise 6, 0.085.
+- **D3: the readings fixed beforehand hold.** At layouts 0.1, 1 and 10 (windows of 478 to 492
+  reference images and 241 to 243 current ones, on average), the image-by-image monitor alarmed
+  on 1.0, 1.0 and 1.0 of the 500 streams, the monitor on one image per near-duplicate unit on
+  0.914, 0.642 and 0.186, and the coil-permuted monitor on 0.036, 0.044 and 0.064, each in its
+  band (0.0249 to 0.0751). On windows of whole coils, a test that permutes images alarmed on
+  every window, and keeping one image per unit did not restore its level; permuting whole coils
+  did.
+- **D4, power when whole coils arrive** (coils permuted, layout 1, 200 streams a cell):
+  contrast 0.9, 0.8, 0.7, 0.6 and 0.5: 0.05, 0.095, 0.22, 0.645 and 0.985; blur 0.5, 1, 1.5, 2
+  and 3 px: 0.28, 0.815, 0.99, 1.0 and 1.0; noise 1, 2, 3, 4 and 6 grey levels: 0.045, 0.05,
+  0.10, 0.155 and 0.44. Contrast 0.9 and noise of 1 or 2 grey levels stay at the test's level.
+  D4's rate is at most D2's in each of the 15 cells, for example contrast 0.7, 0.22 against
+  0.665; noise 4, 0.155 against 0.79; blur 0.5 px, 0.28 against 0.85. The cohorts differ: D2's
+  are 300 images of distinct units, permuted image by image; D4's windows hold 30 coils of about
+  737 images on average (near-duplicates included), permuted coil by coil.
+- **H7 is not shown.** The mean over the six folds of AUROC(kNN, k = 1) - AUROC(MSP) is
+  -0.0241, with a 95% interval by unit from -0.0569 to +0.0108 (2,000 resamples, none drawn
+  again): neither a gain of kNN (the lower bound is below 0) nor an advantage of MSP (the upper
+  bound is above 0) is shown. The design document's criterion for novelty, a lower bound above
+  0, is not met. Per fold, the AUROC of kNN and of MSP, the gain and its 95% interval (the
+  intervals are not adjusted for six comparisons):
+
+  | Held out | kNN | MSP | Gain | 95% interval |
+  |---|---|---|---|---|
+  | crazing | 0.8996 | 0.9908 | -0.0912 | -0.1476 to -0.0379 |
+  | inclusion | 0.9001 | 0.9804 | -0.0804 | -0.1373 to -0.0279 |
+  | patches | 0.9434 | 0.9809 | -0.0375 | -0.0719 to -0.0052 |
+  | pitted_surface | 0.9540 | 0.9649 | -0.0109 | -0.0426 to +0.0211 |
+  | rolled-in_scale | 0.9451 | 0.9728 | -0.0278 | -0.0661 to +0.0035 |
+  | scratches | 0.9909 | 0.8876 | +0.1033 | +0.0609 to +0.1640 |
+
+  One fold of six has a positive gain: scratches, where MSP scores its lowest AUROC. At k = 50
+  the mean gain is -0.1158. Weighted by unit, the AUROCs average 0.9635 for kNN and 0.9615 for
+  MSP, a difference of the other sign (no interval computed). The share of known images flagged
+  when 95% of novel ones are averages 0.151 for kNN (0.037 to 0.237 per fold) and 0.111 for MSP
+  (0.017 to 0.360). Every score has one tie: two A/B images, `patches_101.jpg` and
+  `patches_105.jpg` (one unit), are the same file byte for byte.
+- **Beside the pilot** (descriptive). The pilot selected k = 1: on the pool, kNN's mean AUROC
+  0.9558 against MSP's 0.9485, a gain of +0.0073 at the selected k, optimistic by construction;
+  +0.0018 at k = 2, and negative from k = 5 on (-0.0970 at k = 50). Its gains per fold at k = 1,
+  -0.0878 (crazing), -0.0406 (inclusion), -0.0205 (patches), +0.0242 (pitted_surface), -0.0250
+  (rolled-in_scale) and +0.1937 (scratches), have the A/B slice's signs in five folds of six,
+  and its positive mean rested on scratches. On the A/B slice, kNN's AUROC is lower than the
+  pilot's in five folds (mean 0.9388 against 0.9558) and MSP's mean is higher (0.9629 against
+  0.9485; scratches 0.8876 against 0.7930). The pilot's heads saw 80% of the training units and
+  its known images were pool images; how much of the difference the near-duplicates below the
+  threshold explain, the protocol's caveat, was not measured.
+- **Exploratory.** MSP at the fold's cross-validated temperature: mean AUROC 0.9596
+  (temperatures 0.553, 0.050, 0.558, 0.435, 0.559 and 0.061; in the inclusion and scratches
+  folds the out-of-fold predictions made no error, the likelihood kept rising as the
+  temperature fell, and the fit stopped near its lower bound of 0.05, where the likelihood no
+  longer changes in floating point). kNN's mean gain over MSP at k = 1, 2, 5, 10, 20 and 50:
+  -0.0241, -0.0382, -0.0540, -0.0705, -0.0892 and -0.1158. kNN on one image per training unit:
+  mean AUROC 0.9120. The Mahalanobis distance: 0.9149 (0.9955 on scratches). Heads and
+  references of 17 labeled images: kNN 0.808, MSP 0.779; of 50: kNN 0.845, MSP 0.891 (means over
+  six folds and ten draws; no interval).
+- **Looks beyond the protocol.** Before the results were committed, an independent review
+  recomputed H7 with code of its own (the training rows, the kNN distances, MSP's log-odds, the
+  AUROCs, the bootstrap and its quantiles; the heads fitted as the run fits them): every
+  per-fold AUROC, gain and interval, the estimate and its interval, and every quantity of the
+  pilot came out equal (the unit-weighted AUROCs within 7.8e-16, from the order of a sum). It
+  also drew the bootstrap with the seeds 1, 2 and 3 (lower bounds from -0.0584 to -0.0569, upper
+  bounds from +0.0096 to +0.0121: the reading does not depend on the seed) and, with splits of
+  its own, saw the pilot choose k = 1 again. A second review checked every number of these
+  notes, of the README and of the pull request against the summary: no value was wrong, and
+  several wordings were corrected (the first run's output, the size of D4's windows, the
+  temperatures above, the description of the class prior). To explain the ties, the A/B slice's
+  embeddings were searched for duplicates (one pair, the two files above); the sizes of D4's
+  windows were computed from the seeds and the layouts, without images. These looks decide
+  nothing.
+- **Tests changed after the run.** `test_the_recorded_check_is_the_protocols` compared the
+  probabilities of `outputs_monitoring_check.json` with exact equality; SciPy's binomial
+  distribution differs in the last digits between the CI's Linux build and the Windows one the
+  check ran on, and the test failed in the CI of the commit that ran. It now compares them to
+  1e-12. A test added after the run checks that the runner and the monitoring modules equal the
+  summary's digests, and that the summary's counts, the verdicts of D1 and D3 and H7's reading
+  follow from its p-values and AUROCs. No code that ran changed.
