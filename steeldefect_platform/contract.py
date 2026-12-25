@@ -38,6 +38,8 @@ COILS_TABLE = "steeldefect.coils"
 IMAGES_TABLE = "steeldefect.images"
 LABELS_TABLE = "steeldefect.labels"
 DRIFT_TABLE = "steeldefect.drift_checks"
+DRIFT_COILS_TABLE = "steeldefect.drift_check_coils"
+DRIFT_ROWS_TABLE = "steeldefect.drift_check_rows"
 SLICES_TABLE = "steeldefect.ab_eval_slices"
 MANIFEST_TABLE = "steeldefect.model_training_images"
 DECISIONS_TABLE = "steeldefect.ab_decisions"
@@ -63,6 +65,8 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     OBT_TABLE: ("segmentation_id",),
     LABELS_TABLE: ("image_id", "al_cycle"),
     DRIFT_TABLE: ("run_id", "cohort"),
+    DRIFT_COILS_TABLE: ("run_id", "cohort", "role", "coil_id"),
+    DRIFT_ROWS_TABLE: ("run_id", "cohort", "segmentation_id"),
     SLICES_TABLE: ("eval_dataset_id", "image_id"),
     MANIFEST_TABLE: ("model_name", "model_version", "image_id"),
     DECISION_IMAGES_TABLE: ("decision_id", "image_id"),
@@ -85,6 +89,8 @@ REFERENCES: Tuple[Tuple[str, str, str, str], ...] = (
     (SIM_IMAGES_TABLE, "image_id", IMAGES_TABLE, "image_id"),
     (SIM_IMAGES_TABLE, "coil_id", COILS_TABLE, "coil_id"),
     (SIM_FLATNESS_TABLE, "coil_id", COILS_TABLE, "coil_id"),
+    (DRIFT_COILS_TABLE, "coil_id", COILS_TABLE, "coil_id"),
+    (DRIFT_ROWS_TABLE, "segmentation_id", OBT_TABLE, "segmentation_id"),
 )
 
 #: Columns that differ between two runs with the same seed: left out of the checksums.
@@ -109,9 +115,9 @@ VOLATILE: Dict[str, Tuple[str, ...]] = {
 
 #: The tables :func:`checksums` digests by default.
 CHECKSUM_TABLES: Tuple[str, ...] = (
-    COILS_TABLE, IMAGES_TABLE, OBT_TABLE, LABELS_TABLE, DRIFT_TABLE, SLICES_TABLE,
-    MANIFEST_TABLE, DECISIONS_TABLE, DECISION_IMAGES_TABLE, CHAMPION_MOVES_TABLE,
-    *TRUTH_TABLES,
+    COILS_TABLE, IMAGES_TABLE, OBT_TABLE, LABELS_TABLE, DRIFT_TABLE, DRIFT_COILS_TABLE,
+    DRIFT_ROWS_TABLE, SLICES_TABLE, MANIFEST_TABLE, DECISIONS_TABLE, DECISION_IMAGES_TABLE,
+    CHAMPION_MOVES_TABLE, *TRUTH_TABLES,
 )
 
 #: The only modules that read steeldefect.labels: the contract itself, the CI fixture, which

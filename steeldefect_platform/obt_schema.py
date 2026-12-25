@@ -249,13 +249,34 @@ COMPANION_DDL: Dict[str, str] = {
         " image_id STRING, al_cycle INT, label INT, label_name STRING, labeler STRING,"
         " labeled_ts TIMESTAMP, source_version STRING, run_id STRING) USING DELTA"
     ),
-    # One row per drift check: a cohort against its reference, in one embedding space.
+    # One row per drift check: a cohort against its reference, in one embedding space. The
+    # first thirteen columns are the row of steeldefect_monitoring.drift.DriftMonitor; the
+    # drift-check job (steeldefect_monitoring/databricks/01_drift_check.py) adds the last
+    # five: the coils drawn in each cohort (the units the test permutes), the number of
+    # permutations, the SHA-256 of what was compared, and its details as strict JSON.
     "steeldefect.drift_checks": (
         "CREATE TABLE IF NOT EXISTS steeldefect.drift_checks ("
         " run_id STRING, cohort STRING, reference_cohort STRING,"
         " embedding_model_uri STRING, statistic STRING, value DOUBLE, p_value DOUBLE,"
         " alpha DOUBLE, drift BOOLEAN, n_reference INT, n_current INT,"
-        " source_version STRING, checked_ts TIMESTAMP) USING DELTA"
+        " source_version STRING, checked_ts TIMESTAMP, n_reference_coils INT,"
+        " n_current_coils INT, permutations INT, cohorts_sha256 STRING,"
+        " job_json STRING) USING DELTA"
+    ),
+    # The coils of each campaign a drift check looked at, one row per check and coil:
+    # role 'reference' or 'current', the coil's rows in the campaign with the check's
+    # embedding model, whether the coil was complete (every row of the coil in the campaign,
+    # with a vector of that model) and how many of its rows were drawn (0: not drawn).
+    "steeldefect.drift_check_coils": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.drift_check_coils ("
+        " run_id STRING, cohort STRING, role STRING, coil_id STRING, n_rows INT,"
+        " complete BOOLEAN, n_drawn INT) USING DELTA"
+    ),
+    # The rows a drift check compared, one row per check and segmentation.
+    "steeldefect.drift_check_rows": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.drift_check_rows ("
+        " run_id STRING, cohort STRING, role STRING, coil_id STRING,"
+        " segmentation_id STRING) USING DELTA"
     ),
     # The coil simulator's truth (steeldefect_simulator): what each simulated coil is made
     # of, each image's true severity, and each coil's flatness profile. Like the labels,
