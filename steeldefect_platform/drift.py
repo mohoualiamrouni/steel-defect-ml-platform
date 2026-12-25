@@ -1,20 +1,20 @@
-"""Drift monitoring over OBT cohorts.
-
-Two complementary monitors, both already cited in the report bibliography:
+"""Two drift detectors on synthetic streams, as the industrialization demo uses them.
 
 * **ADWIN** (Bifet & Gavaldà 2007) — an adaptive sliding window over a stream
   of scalar statistics (e.g. the per-batch mean inspection confidence) that flags a
   change when two sub-windows differ beyond a Hoeffding bound.
 * **MMD** (Gretton et al.; "Failing Loudly", Rabanser 2019) — a kernel
-  two-sample test on the CNN embedding cohorts (reference campaign vs current)
-  that detects distributional dataset shift.
+  two-sample test between two embedding cohorts, which permutes single images.
 
-A firing monitor sets a flag that the Jobs DAG turns into a retraining trigger
-for ``steeldefect_segmenter`` (which then re-enters the A/B promotion gate) and a
-re-clustering trigger for ``steeldefect_defect_clusterer``.
+Permuting single images is right only when the images are exchangeable, as the demo's
+independent draws are. The OBT's campaigns are windows of whole coils, each coil with its
+own mixture of defects: on such windows a test that permutes images alarmed on every window
+of ``steeldefect_monitoring/PROTOCOL_MONITORING.md``'s D3 runs. The platform's drift check
+(``jobs.job_drift_monitor``, ``steeldefect_monitoring/databricks/01_drift_check.py``)
+therefore runs ``steeldefect_monitoring.drift.DriftMonitor``, which permutes whole coils.
+Nothing turns an alarm into a retraining trigger.
 
-Pure numpy; no Spark import.  ``cohort_features`` is the only Spark-touching
-helper and imports lazily.
+Pure numpy; no Spark import.
 """
 
 from __future__ import annotations
@@ -100,8 +100,10 @@ def mmd_drift(ref: np.ndarray, cur: np.ndarray,
               ) -> Tuple[float, float]:
     """Kernel MMD² statistic + permutation p-value between two embedding sets.
 
-    Returns ``(mmd2, p_value)``.  A small p-value indicates the current cohort's
-    embedding distribution has drifted from the reference.
+    Returns ``(mmd2, p_value)``. The permutations move single images: the p-value is valid
+    only if the rows of the two sets are exchangeable (independent draws, as in the demo).
+    For windows of coils, use ``steeldefect_monitoring.drift.DriftMonitor`` (the platform's
+    drift check does).
     """
     ref = np.asarray(ref, dtype=float)
     cur = np.asarray(cur, dtype=float)
@@ -129,24 +131,3 @@ def mmd_drift(ref: np.ndarray, cur: np.ndarray,
             count += 1
     p = (count + 1) / (n_permutations + 1)
     return float(obs), float(p)
-
-
-def cohort_features(spark, obt_table: str, campaign_id: str,
-                    limit: int = 5000) -> np.ndarray:
-    """Pull a CNN-embedding cohort for one campaign from the OBT (lazy Spark).
-
-    Filters with the DataFrame API (bound column + literal) rather than an
-    f-string ``WHERE`` clause, so a ``campaign_id`` arriving from job params
-    cannot be used for SQL injection.
-    """
-    from pyspark.sql import functions as F
-
-    df = (
-        spark.table(obt_table)
-        .where((F.col("campaign_id") == campaign_id) & F.col("cnn_vector").isNotNull())
-        .select("cnn_vector")
-        .limit(limit)
-    )
-    rows = df.toPandas()["cnn_vector"].tolist()
-    from .io_utils import stack_cnn_vectors
-    return stack_cnn_vectors(rows)
