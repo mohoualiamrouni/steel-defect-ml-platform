@@ -14,7 +14,8 @@ DAG (see report appendix ``app:mlops``)::
       ├─ defect_regroup_train (per release) ─ register(steeldefect_defect_clusterer)
       │     └─ [@champion set by hand] ─ online_regroup (hourly)
       └─ severity_score (per-coil µbatch) ─ upsert severity ─ cutting_plan
-    drift_monitor (hourly) ─(ADWIN/MMD alarm)─ triggers segmenter_train + regroup_train
+    drift_monitor (on demand, once per campaign pair) ─ a row of steeldefect.drift_checks;
+      an alarm triggers nothing: a person reads it
     flatness_features ─ flatness_train ─ [@champion set by hand] ─ flatness_assign (hourly)
 
 No Spark import at module load.
@@ -144,14 +145,20 @@ def job_cutting(since: str = "2026-01-01") -> None:
     m.main(_spark(), since=since)
 
 
-def job_drift_monitor(reference_campaign: str, current_campaign: str,
-                      obt_table: str = "steeldefect.obt_segmentations") -> Dict:
-    from .drift import cohort_features, mmd_drift
-    spark = _spark()
-    ref = cohort_features(spark, obt_table, reference_campaign)
-    cur = cohort_features(spark, obt_table, current_campaign)
-    mmd2, p = mmd_drift(ref, cur)
-    return {"mmd2": mmd2, "p_value": p, "drift": bool(p < 0.05)}
+def job_drift_monitor(reference_campaign: str, current_campaign: str, run_id: str,
+                      embedding_model_uri: Optional[str] = None, alpha=0.05,
+                      permutations=1999, max_coils=200, max_rows_per_coil=5,
+                      dry_run=False) -> Dict:
+    """Check ``current_campaign`` against ``reference_campaign`` with the calibrated test, which
+    permutes whole coils, and record the check in ``steeldefect.drift_checks``: one check per
+    campaign pair (steeldefect_monitoring/databricks/01_drift_check.py says what an alarm
+    means). Returns the check's row, or with ``dry_run`` what it would compare."""
+    m = _load_script("steeldefect_monitoring/databricks/01_drift_check.py")
+    return m.main(_spark(), reference_campaign=reference_campaign,
+                  current_campaign=current_campaign, run_id=run_id,
+                  embedding_model_uri=embedding_model_uri, alpha=alpha,
+                  permutations=permutations, max_coils=max_coils,
+                  max_rows_per_coil=max_rows_per_coil, dry_run=dry_run)
 
 
 def job_optimize_obt(table: str = "steeldefect.obt_segmentations") -> None:

@@ -15,7 +15,9 @@ Modules
 * :mod:`obt_schema`      — the OBT Delta schema (single source of truth) + DDL.
 * :mod:`io_utils`        — array<->blob and crop/mask decoding helpers.
 * :mod:`mlflow_registry` — load / register / promote helpers over MLflow.
-* :mod:`drift`           — ADWIN + MMD drift monitors over OBT cohorts.
+* :mod:`drift`           — ADWIN and an image-permutation MMD on synthetic streams (the
+  demo); the OBT's drift check (``jobs.job_drift_monitor``) runs
+  ``steeldefect_monitoring.drift.DriftMonitor``, which permutes whole coils.
 * :mod:`ingestion`       — inspection landing → OBT (batch + streaming) + upsert.
 * :mod:`jobs`            — Databricks Jobs DAG + task entrypoints.
 

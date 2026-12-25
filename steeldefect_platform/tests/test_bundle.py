@@ -32,9 +32,11 @@ def _dispatched():
 
 
 def _filled(argument: str) -> str:
-    """A task argument with its job parameters and bundle variables filled in: Databricks
-    splices their text into the argument."""
+    """A task argument with its job parameters, dynamic values and bundle variables filled
+    in: Databricks splices their text into the argument."""
     argument = re.sub(r"\{\{job\.parameters\.\w+\}\}", "7", argument)
+    argument = argument.replace("{{job.run_id}}", "1234567890")
+    assert "{{" not in argument, argument
     return re.sub(r"\$\{var\.\w+\}", "x", argument)
 
 
@@ -46,7 +48,37 @@ def test_every_dispatched_task_names_its_task_and_passes_parameters_it_accepts()
         assert name == task["task_key"], job_name
         inspect.signature(run_task.TASKS[name]).bind(**kwargs)
         names.add(name)
-    assert "ab_decision" in names
+    assert {"ab_decision", "drift_monitor"} <= names
+
+
+def test_the_drift_check_runs_on_demand_once_at_a_time_and_the_daily_job_has_no_drift_task():
+    # The daily job's drift_monitor task ran nb_drift.py, which split the OBT's first 600
+    # vectors in halves and permuted single images, whatever the campaigns: it is gone.
+    jobs = _bundle()["resources"]["jobs"]
+    daily = jobs["steeldefect_obt_daily"]
+    assert [t["task_key"] for t in daily["tasks"]] == [
+        "ingest", "severity_score", "cutting_plan", "optimize_obt"]
+    assert not (ROOT / "nb_drift.py").exists()
+    job = jobs["steeldefect_drift_check"]
+    assert "schedule" not in job and job["max_concurrent_runs"] == 1
+    assert job["email_notifications"]["on_failure"] == ["${var.alert_email}"]
+    assert {p["name"]: p["default"] for p in job["parameters"]} == {
+        "reference_campaign": "", "current_campaign": "", "embedding_model_uri": "",
+        "dry_run": "false"}
+    [env] = job["environments"]
+    assert env["spec"] == {"client": "2"}
+    [task] = job["tasks"]
+    assert task["task_key"] == "drift_monitor" and task["environment_key"] == env["environment_key"]
+    # Each value is its own argument; the run id is the job run's, which a person running
+    # the job cannot set.
+    expected = ["drift_monitor"]
+    for name in [p["name"] for p in job["parameters"]]:
+        expected += ["--param", f"{name}={{{{job.parameters.{name}}}}}"]
+    expected += ["--param", "run_id={{job.run_id}}"]
+    assert task["spark_python_task"]["parameters"] == expected
+    name, kwargs = run_task.parse([_filled(a) for a in expected])
+    assert kwargs == {"reference_campaign": "7", "current_campaign": "7",
+                      "embedding_model_uri": "7", "dry_run": "7", "run_id": "1234567890"}
 
 
 def test_the_ab_decision_job_runs_the_gate_one_run_at_a_time():
@@ -138,6 +170,7 @@ def test_the_regroup_jobs_train_on_release_and_serve_the_champion_hourly():
     ("flatness_assign", "flatness_clustering/databricks/03_online_assignment.py"),
     ("defect_regroup_train", "defect_clustering/databricks/02_regroup_train.py"),
     ("online_regroup", "defect_clustering/databricks/03_online_regroup.py"),
+    ("drift_monitor", "steeldefect_monitoring/databricks/01_drift_check.py"),
 ])
 def test_the_entrypoints_take_their_scripts_parameters(task, script):
     # The entrypoints spell their scripts' parameters out, so that the bundle's arguments
@@ -160,7 +193,8 @@ NOT_IN_SERVERLESS_V2 = {"torch", "torchvision", "tqdm", "scikit-image", "umap-le
                         "xgboost", "opencv-python-headless", "h5py", "optuna",
                         "imbalanced-learn", "boruta", "shap", "ruptures"}
 FIRST_PARTY = ("steeldefect_ssl", "steeldefect_platform", "steeldefect_active_learning",
-               "defect_clustering", "datamining", "flatness_clustering")
+               "defect_clustering", "datamining", "flatness_clustering",
+               "steeldefect_monitoring")
 
 
 def _script_of(task_name: str) -> Path:

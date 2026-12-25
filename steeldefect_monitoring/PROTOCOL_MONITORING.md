@@ -323,3 +323,11 @@ above this heading (`b74ac1cc…`), and a test compares it.
   1e-12. A test added after the run checks that the runner and the monitoring modules equal the
   summary's digests, and that the summary's counts, the verdicts of D1 and D3 and H7's reading
   follow from its p-values and AUROCs. No code that ran changed.
+- **Later changes (PR 59, 25 December 2026), after these results.** The platform's drift job
+  now runs `DriftMonitor` (`steeldefect_monitoring/databricks/01_drift_check.py`), and the
+  table `steeldefect.drift_checks` gained five columns after the monitor's thirteen. One
+  assertion of `tests/test_drift.py` compared the table's columns with the monitor's row; it
+  now checks that the table starts with the row and ends with the five. The docstring of
+  `drift.py` still says that `steeldefect_platform.drift.mmd_drift` is left for the OBT's CNN
+  cohorts: that is no longer so, but `drift.py` is frozen with these results (its digest is
+  in the summary) and keeps its text. No code that ran changed.

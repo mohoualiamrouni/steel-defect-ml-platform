@@ -3,17 +3,17 @@
 #
 # Infrastructure-as-code for the OBT pipeline described in the report
 # (chapter "Réalisation", appendix "Plateforme de données"). The bundle declares
-# ten jobs whose task keys reuse the node names of
+# eleven jobs whose task keys reuse the node names of
 # steeldefect_platform/jobs.py::JOBS_DAG (plus seed_obt and register_versions).
 # The daily OBT job (02:00), the weekly AL job (Monday 03:00) and the hourly
 # flatness and regroup assignments are scheduled; the seed, registry demo, A/B
-# decision, regroup, SSL and flatness training jobs run on demand. Dependencies
-# across jobs are therefore not enforced, and openset_score runs after
+# decision, drift check, regroup, SSL and flatness training jobs run on demand.
+# Dependencies across jobs are therefore not enforced, and openset_score runs after
 # embedding_refresh rather than after ingest.
 #
-# The tasks of the AL, A/B decision, regroup, SSL and flatness jobs invoke the
-# uniform dispatcher steeldefect_platform/run_task.py, which calls the real job_*
-# entrypoints. The seed, registry demo and daily OBT tasks (7 of 17) run
+# The tasks of the AL, A/B decision, drift check, regroup, SSL and flatness jobs invoke
+# the uniform dispatcher steeldefect_platform/run_task.py, which calls the real job_*
+# entrypoints. The seed, registry demo and daily OBT tasks (6 of 17) run
 # simplified, self-contained stand-in notebooks (seed_notebook.py, nb_*.py)
 # because, on the serverless workspace used, reading workspace .py files failed
 # with 409 BlobCustomerSpecifiedEncryptionMismatch. For example, nb_severity.py
@@ -79,12 +79,6 @@ variables:
   run_id:
     description: Re-grouping run identifier (per release)
     default: "regroup-2026-06"
-  ref_campaign:
-    description: Reference cohort for drift (MMD)
-    default: "campaign-2026-Q1"
-  cur_campaign:
-    description: Current cohort for drift (MMD)
-    default: "campaign-2026-Q2"
   segmenter_model:
     description: Unity Catalog name (catalog.schema.model) of the model the A/B decision promotes
     default: "main.steeldefect.steeldefect_segmenter"
@@ -196,6 +190,54 @@ resources:
               - "--param"
               - "registry_uri=databricks-uc"
 
+    # --- On demand: the drift check of one campaign against a reference ---------
+    # Checks current_campaign against reference_campaign with the calibrated test, which
+    # permutes whole coils (steeldefect_monitoring/databricks/01_drift_check.py says what
+    # an alarm means), and records it in steeldefect.drift_checks. One check per campaign
+    # pair, in either order, and each coil once as current: check a campaign once it is
+    # complete; dry_run=true reports what the check would compare and records nothing.
+    # An alarm does not fail the task and triggers nothing. Each parameter is its own
+    # --param argument; run_id is the job run's id. The dev and prod deployments share
+    # the tables: run the checks from one target only.
+    #   databricks bundle run steeldefect_drift_check -t dev --params \
+    #     reference_campaign=campaign-2026-Q1,current_campaign=campaign-2026-Q2
+    steeldefect_drift_check:
+      name: "[${bundle.target}] steeldefect-drift-check"
+      email_notifications:
+        on_failure: ["${var.alert_email}"]
+      timeout_seconds: 3600
+      max_concurrent_runs: 1                 # the one-check rule reads, then writes
+      parameters:                            # empty defaults: the job stops on them first
+        - name: reference_campaign
+          default: ""
+        - name: current_campaign
+          default: ""
+        - name: embedding_model_uri          # empty: the one model the campaigns declare
+          default: ""
+        - name: dry_run
+          default: "false"
+      environments:                          # serverless: numpy and pandas are in the base
+        - environment_key: steeldefect_env
+          spec:
+            client: "2"
+      tasks:
+        - task_key: drift_monitor
+          environment_key: steeldefect_env
+          spark_python_task:
+            python_file: steeldefect_platform/run_task.py
+            parameters:
+              - "drift_monitor"
+              - "--param"
+              - "reference_campaign={{job.parameters.reference_campaign}}"
+              - "--param"
+              - "current_campaign={{job.parameters.current_campaign}}"
+              - "--param"
+              - "embedding_model_uri={{job.parameters.embedding_model_uri}}"
+              - "--param"
+              - "dry_run={{job.parameters.dry_run}}"
+              - "--param"
+              - "run_id={{job.run_id}}"
+
     # --- Daily OBT pipeline: ingest -> severity -> cutting, + maintenance -----
     steeldefect_obt_daily:
       name: "[${bundle.target}] steeldefect-obt-daily"
@@ -224,11 +266,6 @@ resources:
             - task_key: severity_score     # (steeldefect.cutting_plans) are written by
           notebook_task:                   # datamining/databricks/02_cutting_plan.py
             notebook_path: ./nb_cutting.py
-        - task_key: drift_monitor
-          depends_on:
-            - task_key: ingest
-          notebook_task:
-            notebook_path: ./nb_drift.py
         - task_key: optimize_obt          # periodic OPTIMIZE ... ZORDER BY
           depends_on:
             - task_key: ingest

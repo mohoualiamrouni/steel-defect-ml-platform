@@ -115,7 +115,11 @@ def test_the_monitor_returns_a_drift_checks_row_and_permutes_coils_by_default():
     current, cur_coils = rng.normal(0.8, 1, size=(30, 6)), np.repeat(np.arange(8, 14), 5)
     row = monitor.check(current, "cycle-1", rng, current_groups=cur_coils, run_id="r1",
                         source_version="synthetic-cal-v1")
-    assert [name for name, _ in table_columns(DRIFT_TABLE)] == list(row)
+    # The table's first columns are the monitor's row; the drift-check job adds the rest.
+    columns = [name for name, _ in table_columns(DRIFT_TABLE)]
+    assert columns[:len(row)] == list(row)
+    assert columns[len(row):] == ["n_reference_coils", "n_current_coils", "permutations",
+                                  "cohorts_sha256", "job_json"]
     assert row["statistic"] == drift.STATISTIC + ";permuted=coils"
     assert row["drift"] is True and row["n_reference"] == 40 and row["n_current"] == 30
     assert row["checked_ts"].tzinfo is not None and row["alpha"] == 0.05
