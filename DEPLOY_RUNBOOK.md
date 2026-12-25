@@ -13,7 +13,7 @@ Goal: deploy `databricks.yml` on a real workspace and capture **three screenshot
 
 ## What you'll end up with
 1. **Jobs run-graph** — the `steeldefect_obt_daily` DAG (`ingest → severity_score →
-   cutting_plan`, plus `drift_monitor` and `optimize_obt`) showing green tasks.
+   cutting_plan`, plus `optimize_obt`) showing green tasks.
 2. **MLflow** — the registered model versions and their `champion` / `challenger`
    aliases (the bundle logs no A/B comparison).
 3. **Delta history** — `DESCRIBE HISTORY steeldefect.obt_segmentations` showing the
@@ -90,15 +90,14 @@ the regressor has signal), and `local` defects get their severity via a real
 databricks bundle deploy -t dev
 ```
 `dev` mode auto-pauses schedules and prefixes everything with your username, so
-nothing runs unattended. Open **Workflows** in the UI — the ten jobs appear.
+nothing runs unattended. Open **Workflows** in the UI — the eleven jobs appear.
 
 ## 6. Run the daily pipeline → screenshot #1
 ```bash
 databricks bundle run steeldefect_obt_daily -t dev
 ```
 Open the run in **Workflows → steeldefect-obt-daily → the run** and screenshot the
-**task graph** (ingest → severity_score → cutting_plan, + drift_monitor,
-optimize_obt). → **figure 1**.
+**task graph** (ingest → severity_score → cutting_plan, + optimize_obt). → **figure 1**.
 
 ## 7. MLflow → screenshot #2
 Run `databricks bundle run steeldefect_registry_demo -t dev`. Its `nb_ab.py` registers
@@ -235,16 +234,32 @@ production results.
 
 ---
 
+## Run a drift check (on demand)
+```bash
+databricks bundle run steeldefect_drift_check -t dev --params \
+  reference_campaign=campaign-2026-Q1,current_campaign=campaign-2026-Q2,dry_run=true
+```
+The job checks one campaign of the OBT against a reference with the calibrated test of
+`steeldefect_monitoring` (whole coils permuted), and records the check in
+`steeldefect.drift_checks`. Run it with `dry_run=true` first: it reports the coils and rows it
+would compare and records nothing. Then run it once, without `dry_run`, when the campaign
+is complete: the job refuses a second check of the same pair, in either order. Run the checks
+from one target only, since the dev and prod deployments share the tables. The seeded demo
+OBT cannot be checked: every seeded coil falls in one campaign, and no row names its
+embedding model, so the job refuses it.
+
+---
+
 ## Caveats (keep it honest)
 - **Data is synthetic.** The screenshots prove the platform *runs and is
   deployable*, not any production metric. Say so wherever the screenshots are shown.
 - **The seed, registry demo and daily OBT jobs run stand-in notebooks.** On the
   serverless workspace used, reading workspace `.py` files failed with
-  `409 BlobCustomerSpecifiedEncryptionMismatch`, so the 7 tasks of these jobs run
+  `409 BlobCustomerSpecifiedEncryptionMismatch`, so the 6 tasks of these jobs run
   simplified, self-contained notebooks (`seed_notebook.py`, `nb_*.py`): for example a
   least-squares severity model with a fixed band instead of XGBoost + CQR, an append
   of a fixed synthetic batch instead of a `MERGE` at ingest, and a registry step with
-  no A/B test. The AL, A/B decision, regroup, SSL and flatness jobs call the tested
+  no A/B test. The AL, A/B decision, drift check, regroup, SSL and flatness jobs call the tested
   package through `steeldefect_platform/run_task.py`, which also imports workspace `.py`
   files, so they are exposed to the same error on that workspace.
 - **`segmenter_train`** is intentionally not in the bundle (external GPU training) —
@@ -267,7 +282,7 @@ appends a fixed synthetic batch, so re-running it duplicates rows.
 |---|---|---|
 | OBT freshness | rows landed within 1 h of the edge push | `DESCRIBE HISTORY steeldefect.obt_segmentations` (last `MERGE`) |
 | Data quality | dead-letter rate < **2 %** per batch (ingestion gate) | `steeldefect.obt_segmentations_deadletter`; the gate raises above 2 % |
-| Drift | MMD `p < 0.05` ⇒ retrain trigger | `drift_monitor` task output; `email_notifications` |
+| Drift | one check per closed campaign; an alarm is `drift = true` (p <= alpha, whole coils permuted) and triggers nothing | `steeldefect.drift_checks` (and the run's output); no notification is sent on an alarm |
 | Job success | scheduled jobs green; ≤ 2 auto-retries | Workflows run history (per-task `max_retries`) |
 | Model serving | `@champion` alias resolves for every served model | MLflow Models page |
 
@@ -280,7 +295,11 @@ tasks auto-retry (`max_retries: 2`). The ingestion **data-quality gate** fails l
 |---|---|---|
 | Job task failed | run logs (the dispatcher logs a full traceback) | rely on auto-retry; if persistent, fix + re-run the single task |
 | DQ gate raised (`data-quality gate failed`) | `steeldefect.obt_segmentations_deadletter` (`_dq_reason`) | fix the upstream landing schema/feed; re-ingest (MERGE is idempotent) |
-| Drift alarm | the `mmd2` / `p_value` verdict | trigger `segmenter_train` (external) → A/B gate; or `defect_regroup_train` |
+| Drift alarm (`drift = true`) | the row's `job_json` (counts, each campaign's lines, grades and dates, the effect sizes), and the coils and rows compared in `steeldefect.drift_check_coils` and `steeldefect.drift_check_rows` for its `run_id` | a person decides; first ask whether the campaigns differ in products, grades or schedule, which the check counts as drift; retraining (`segmenter_train`, external, then the A/B gate) is a decision, never automatic |
+| Drift check refused: `already checked by run …` | the earlier row in `steeldefect.drift_checks` | none: one check per campaign pair, in either order; check the next campaign |
+| Drift check refused: coils that `were current coils, drawn or not, of a recorded check`, or `already compared these coils the other way round` | `steeldefect.drift_check_coils` of the run named | none: a campaign is checked once, whatever its name |
+| Drift check refused: `an earlier attempt of run … recorded other coils or rows` | the failed attempt's rows in `steeldefect.drift_check_coils` (they join no check and count for nothing) | the data changed since that attempt: start a new run instead of repairing it |
+| Drift check refused: too few complete coils, several models, provenance, or a campaign that changed while it was read | the counts in the message (coils excluded: rows outside the campaign, of another model, without a vector) | complete the campaign's embeddings, give `embedding_model_uri`, fix `source_version`, or run again; nothing was recorded |
 | A/B decision raised `@champion of … is v…, but the slice was scored by v…`, or a registry error, before any row | the MLflow Models page | nothing was recorded: fix the registry or the model name, or score a slice with the current champion, and run again |
 | A/B decision kept A, `conclusion = invalid_input` | the `valid_input` reason in the decision row's `verdict_json` | fix the slice or the training manifests and run again: invalid input does not count as a decision |
 | A/B decision failed: `promote_B was not applied` | the decision's two rows in `steeldefect.ab_decisions` (`promotion_status`, `promotion_detail`) | `refused`: `@champion` moved during the run; compare B with the new champion on a new slice. `failed`: a registry error, and `promotion_detail` says what `@champion` reads; once the registry is back, run the same decision again: it finishes the promotion, or records `refused` |

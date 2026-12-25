@@ -19,7 +19,7 @@ profiles.
 | **P3: Datamining and cutting** | severity regression (XGBoost with conformalized quantile regression), then a guillotine cutting-plan optimizer | `datamining/` |
 | **P4: Self-supervised core** | self-supervised contrastive encoder (SimCLR / NT-Xent; an optional SimSiam comparison is off by default), open-set detection, generalized category discovery, continual NCM | `steeldefect_ssl/` |
 | **Flatness clustering** | coil flatness profiles: statistical and ROCKET / MiniRocket features, k-means clustering (GMM, HDBSCAN and others as options); three Databricks jobs extract the features, train and register a model version, and assign new coils with the version the `@champion` alias points at, which only a person moves | `flatness_clustering/` |
-| **Platform** | OBT schema, jobs DAG, MLflow registry, ingestion, drift monitoring | `steeldefect_platform/`, `databricks.yml` |
+| **Platform** | OBT schema, jobs DAG, MLflow registry, ingestion, a drift check of one campaign against a reference | `steeldefect_platform/`, `databricks.yml` |
 
 ## Data honesty
 
@@ -380,8 +380,9 @@ versions it resolved. The job `locked` runs the same suites with the exact versi
 that the installed versions are the lock's and no other. When `test` fails and `locked`
 passes, the cause is a new upstream release; the Monday run shows one even without a push.
 The job `spark` runs the Databricks jobs of the flatness and P2 pipelines, P1's pool build,
-P3's cutting plan, P4's write of novelty candidates, and the data contract's Spark store
-with the A/B decision job on its CI fixture, on a local Spark session with Delta Lake
+P3's cutting plan, P4's write of novelty candidates, the data contract's Spark store
+with the A/B decision job on its CI fixture, and the drift check, on a local Spark session
+with Delta Lake
 (pyspark 3.5.5 and delta-spark 3.2.1, pinned because pyspark 3.5.6 and later break Delta's
 table overwrite).
 A fourth job executes the six notebooks, on Mondays and on demand. GitHub disables
@@ -421,8 +422,8 @@ labels, two training manifests and an evaluation slice of one image per test coi
 runs the A/B decision job on that run twice: on SQLite in the `test` job, and on Delta in
 the `spark` job. The contract holds after both runs.
 
-So far the A/B decision job and the loop (below) go through the store; the other jobs
-still take a SparkSession. The perception is built (`steeldefect_perception`: the frozen DINOv2
+So far the A/B decision job, the drift check and the loop (below) go through the store; the
+other jobs still take a SparkSession. The perception is built (`steeldefect_perception`: the frozen DINOv2
 backbone with its checked weights, the calibrated head, its registered model
 `steeldefect_perception`; the OBT names the head in `classifier_model_version`), and
 compared on NEU-DET above.
@@ -537,6 +538,11 @@ docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-pr
     -v "$PWD/steeldefect_serving/outputs/neu/model:/model:ro" -p 127.0.0.1:8000:8000 \
     steeldefect-serving
 ```
+
+The rebuild cannot be run again on a commit that tracks its summary: it refuses an existing
+summary and needs a clean, pushed tree. Before rerunning the loop, it also checks that every
+module H6's process loaded is unchanged. The drift check's pull request changed five of them in
+`steeldefect_platform`, so on later commits that check stops it as well.
 
 `/predict` takes up to 32 BMP, PNG or JPEG files of 1 MiB each. The body is limited while it
 streams. Decoding refuses more than 2048 x 2048 pixels (read from the header), several frames,
@@ -658,23 +664,50 @@ construction). Larger k did worse (-0.1158 at k = 50). An independent review rec
 code of its own and found the same numbers. The protocol's notes give the exploratory scores,
 among them the Mahalanobis distance and heads of 17 or 50 labels.
 
-The monitor is not wired into the loop, the API or the platform's drift job yet. The served
-model still has no novelty detection.
+**The platform's drift check** runs this test on two campaigns of the OBT
+(`steeldefect_monitoring/databricks/01_drift_check.py`; the `drift_monitor` task, run on demand
+by the bundle's `steeldefect_drift_check` job). It keeps the coils of each campaign that are
+complete: every row of the coil is in the campaign and has a vector of the check's embedding
+model. It counts the coils it excludes. It draws at most 200 coils per campaign and at most 5
+rows per coil, by one rule for both campaigns, and permutes whole coils, 1,999 times. It
+refuses too few coils: the smallest exact p-value must be at most alpha / 20, and the most
+extreme data must alarm with probability 0.99. That takes about six coils on each side. With
+as many coils on each side, a split ties with its complement, so 3 coils against 3 can never
+reach p <= 0.05. The margin covers the monitor's tie tolerance, which is absolute. It also
+refuses a campaign checked before: a pair already checked, in either order, current coils
+(drawn or not) of a recorded check, or the same coils compared the other way round under other
+names. It records the check in `steeldefect.drift_checks`, with the number of coils it drew,
+the SHA-256 of what it compared and its context. Every coil goes to
+`steeldefect.drift_check_coils` and the rows compared to `steeldefect.drift_check_rows`. A test runs its draws and its test on 300 synthetic pairs of
+campaigns of 30 coils, with strong coil effects and no drift, at most 10 coils of 3 rows per
+campaign and 99 permutations. They alarmed on 4.0% of the pairs, and permuting the same rows
+one by one alarmed on 99.7%.
+
+The check's null hypothesis is that the coils of the two campaigns are independent draws from
+one population. On a line, consecutive coils are not independent, which raises the
+false-alarm rate above alpha, and campaigns differ in products, grades and schedules. An alarm
+then says that the two sets of coils differ, not that
+the camera or the model degraded, and the false-alarm rate on a real line is not known.
+Before acting on alarms, check pairs of past campaigns believed unchanged. A check that does
+not alarm did not detect a drift, which is not the same as there being none. An alarm does
+not fail the task and triggers nothing: a person reads the row. Monitoring with repeated
+looks at a controlled error rate needs a design of its own. The monitor is not wired into
+the loop or the API, and the served model still has no novelty detection.
 
 ## Status
 
 The repository implements MLOps patterns used in production systems (idempotent MERGE
 ingestion with dead-letter and data-quality gate, jobs DAG, MLflow alias-based registry,
-drift monitoring, A/B gate, serverless Databricks bundle, CI), validated on synthetic data
-and on CPU. In the Databricks bundle, the seed, registry demo and daily OBT tasks (7 of
+a drift check, A/B gate, serverless Databricks bundle, CI), validated on synthetic data
+and on CPU. In the Databricks bundle, the seed, registry demo and daily OBT tasks (6 of
 17) run simplified stand-in notebooks rather than the tested package (the registry demo
 only registers two model versions and runs no A/B test); the header of `databricks.yml`
 explains why. The A/B decision job runs the tested gate; it has not been deployed, and
 no model of this repository writes the evaluation slice or the training manifests it reads
 (the CI fixture writes synthetic ones, to run the job on the local store and on Delta).
-The flatness, defect-regrouping and active-learning pool-build jobs run the tested package
-too, as does P3's cutting-plan job, which the demo notebook runs (the daily `cutting_plan`
-task is a stand-in that writes a severity summary to a table of its own,
+The drift check, flatness, defect-regrouping and active-learning pool-build jobs run the
+tested package too, as does P3's cutting-plan job, which the demo notebook runs (the daily
+`cutting_plan` task is a stand-in that writes a severity summary to a table of its own,
 `steeldefect.coil_severity_summary`). None of them has been deployed; the CI runs them on
 a local Spark session with Delta Lake, against tables created from their DDL.
 At-scale Spark/Delta runs, real-data and GPU training, Unity Catalog governance and live
@@ -709,12 +742,9 @@ Known limitations, not fixed yet:
 - The P1 command line does not run `ddu`, the ensembles, `cal` or `similar`: they need
   labeled images or several models, which it does not have. The configuration refuses
   them when it loads, with the function to call.
-- The platform's drift job (`job_drift_monitor`, `steeldefect_platform.drift.mmd_drift`)
-  permutes single images. On windows of whole coils, the monitoring protocol's test that
-  permutes images alarmed on every window (the first row of the Monitoring section's first
-  table). Its design review, on windows of coils cut at a number of images (layouts 1 and 10),
-  found 97.0% to 99.6% with the median bandwidth alone, as `mmd_drift` uses it.
-  `steeldefect_monitoring.DriftMonitor`, which permutes coils, is not wired into the job yet.
+- The drift check has not run on the deployed demo: the seeded OBT puts every coil in one
+  campaign and records no embedding model (`cnn_model_uri`), so the job refuses it. No
+  writer of this repository fills a campaign and a model URI together yet.
 
 The P1 command-line run of the pipeline active learner is one labeling cycle per run: it
 keeps its state between runs, and its stage weights move only after the stages were

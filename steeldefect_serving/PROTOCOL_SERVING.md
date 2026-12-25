@@ -188,3 +188,10 @@ redistributed) and the rebuilt run.
 - In the emulated x64 environment, the first runs of the batch-of-32 cell were slower (median of
   the first quarter 4.5 s, then 1.5 to 1.7 s): the emulator translates code the first time it
   runs it, and three warm-up runs did not cover it. The medians are reported as they are.
+- **Rebuilding after PR 59 (25 December 2026).** `run_serving_neu.py` cannot be run again on a
+  commit that tracks its summary: it refuses an existing summary and needs a clean, pushed
+  tree. Before rerunning the loop it also checks that every module H6's process loaded is
+  unchanged. PR 59 changed five of them (`steeldefect_platform`'s `__init__`, `contract`,
+  `drift`, `jobs` and `obt_schema`, for the platform's drift check). The loop's behaviour does
+  not depend on these changes, but the check compares files, not behaviour, so on later
+  commits it stops the rebuild too.
