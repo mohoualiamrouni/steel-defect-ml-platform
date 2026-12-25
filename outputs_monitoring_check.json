@@ -1,0 +1,97 @@
+{
+  "d1": {
+    "streams": 1000,
+    "alarm_probability_per_stream": 0.0499001996007984,
+    "band_alarms": [
+      33,
+      67
+    ],
+    "band_rate": [
+      0.03224732165140968,
+      0.06775267834859033
+    ],
+    "failure_probability": 0.010912989608615531
+  },
+  "bands": {
+    "d1_images": {
+      "streams": 1000,
+      "alarm_probability_per_stream": 0.0499001996007984,
+      "band_alarms": [
+        33,
+        67
+      ],
+      "band_rate": [
+        0.03224732165140968,
+        0.06775267834859033
+      ],
+      "failure_probability": 0.010912989608615531
+    },
+    "d1_coils_pooled": {
+      "streams": 1500,
+      "alarm_probability_per_stream": 0.0499001996007984,
+      "band_alarms": [
+        54,
+        96
+      ],
+      "band_rate": [
+        0.035504998826066336,
+        0.06449500117393367
+      ],
+      "failure_probability": 0.010686303302651634
+    },
+    "d3_one_layout": {
+      "streams": 500,
+      "alarm_probability_per_stream": 0.0499001996007984,
+      "band_alarms": [
+        13,
+        37
+      ],
+      "band_rate": [
+        0.02489392151097637,
+        0.07510607848902363
+      ],
+      "failure_probability": 0.01011854822507341
+    }
+  },
+  "h7_interval": {
+    "replicates": 400,
+    "bootstrap_B": 1000,
+    "units": 188,
+    "shift": 1.0,
+    "effects_shared_by_folds": false,
+    "lower_bound_above_zero": 0.03,
+    "clopper_pearson_95": [
+      0.015595552999894343,
+      0.05181721543058358
+    ],
+    "upper_bound_below_zero": 0.035,
+    "nominal": 0.025,
+    "monte_carlo_se": 0.00852936105461599,
+    "estimate_mean": 0.0009262037037037035,
+    "estimate_sd": 0.03494725984151524
+  },
+  "h7_interval_high_auroc_shared": {
+    "replicates": 400,
+    "bootstrap_B": 1000,
+    "units": 188,
+    "shift": 4.0,
+    "effects_shared_by_folds": true,
+    "lower_bound_above_zero": 0.0225,
+    "clopper_pearson_95": [
+      0.010338850958683777,
+      0.04228103003667281
+    ],
+    "upper_bound_below_zero": 0.045,
+    "nominal": 0.025,
+    "monte_carlo_se": 0.007415144974981945,
+    "estimate_mean": -0.0006854861111111102,
+    "estimate_sd": 0.008205894680900976
+  },
+  "seed": 2710,
+  "code": {
+    "steeldefect_monitoring/check.py": "a9a8f345e2cde7206108098bedad523dd94e2d49bd7b2e3b0c271a07d3cdd841",
+    "steeldefect_monitoring/analysis.py": "85fb52a8e5dfcb19118517cafe1261b6ee8520c7d76d29b506aed4f683df821d",
+    "steeldefect_monitoring/novelty.py": "9f7807639b94238ac219b15b76844186118e3df27e8bba8048feb333dec894e6",
+    "steeldefect_monitoring/protocol.py": "9d9625433c4462efddaa8c9c6a26c1930dcd047bd858a62eb1c82aa22125100d"
+  }
+}
