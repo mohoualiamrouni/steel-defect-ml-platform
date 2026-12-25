@@ -44,7 +44,7 @@ jobs:
       - name: Syntax check (compileall)
         run: |
           python -m compileall -q steeldefect_platform steeldefect_ssl steeldefect_active_learning \
-            defect_clustering datamining flatness_clustering
+            defect_clustering datamining flatness_clustering steeldefect_monitoring
 
       - name: Run test suites
         env:
@@ -91,10 +91,10 @@ jobs:
 
   # The Databricks jobs of the flatness and defect-regrouping pipelines, P1's pool build and
   # P3's cutting plan, run end to end on a local Spark session with Delta Lake, with the
-  # novelty-candidate write of P4 and the data contract's Spark store (its CI fixture and
-  # the A/B decision job on Delta): Spark 3.5.5 and Delta 3.2.1 (the bundle's 15.4 runtime
-  # runs Spark 3.5), Python 3.11 and Java 17. The test job skips these tests (it has no
-  # Spark).
+  # novelty-candidate write of P4, the data contract's Spark store (its CI fixture and the
+  # A/B decision job on Delta) and the drift check: Spark 3.5.5 and Delta 3.2.1 (the
+  # bundle's 15.4 runtime runs Spark 3.5), Python 3.11 and Java 17. The test job skips
+  # these tests (it has no Spark).
   spark:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -143,7 +143,8 @@ jobs:
             steeldefect_active_learning/tests/test_al_pool_build_spark.py \
             datamining/tests/test_cutting_plan_spark.py \
             steeldefect_platform/tests/test_storage_spark.py \
-            steeldefect_loop/tests/test_loop_spark.py
+            steeldefect_loop/tests/test_loop_spark.py \
+            steeldefect_monitoring/tests/test_drift_check_spark.py
 
   # The serving container (Dockerfile): packaged with the CI's stand-in model (DINOv2's
   # architecture with random weights: no weights are downloaded), built, its packages compared
