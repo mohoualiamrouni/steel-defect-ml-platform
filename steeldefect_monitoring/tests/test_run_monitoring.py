@@ -26,11 +26,55 @@ def test_the_protocol_is_hashed_above_its_notes(tmp_path):
     assert len(runner.protocol_sha256()) == 64
 
 
-def test_the_summary_records_the_protocol():
-    if not os.path.exists(runner.SUMMARY):
-        pytest.skip("the NEU-DET run has not been made in this checkout")
+#: The code whose results the tracked summary holds: changing it needs a new run.
+FROZEN = ("run_monitoring_neu.py", "steeldefect_monitoring/drift.py",
+          "steeldefect_monitoring/streams.py", "steeldefect_monitoring/corruptions.py",
+          "steeldefect_monitoring/novelty.py", "steeldefect_monitoring/protocol.py",
+          "steeldefect_monitoring/analysis.py")
+
+
+@pytest.mark.skipif(not os.path.exists(runner.SUMMARY),
+                    reason="the NEU-DET run has not been made in this checkout")
+def test_the_tracked_summary_follows_the_protocol_and_the_frozen_code():
     with open(runner.SUMMARY, encoding="utf-8") as fh:
-        assert json.load(fh)["protocol"]["sha256"] == runner.protocol_sha256()
+        summary = json.load(fh)
+    assert summary["protocol"]["sha256"] == runner.protocol_sha256()
+    assert "void" not in summary
+    for name in FROZEN:
+        with open(os.path.join(ROOT, *name.split("/")), "rb") as fh:
+            digest = hashlib.sha256(fh.read()).hexdigest()
+        assert summary["code"]["files"][name] == digest, f"{name} changed since the run"
+    # Every count follows from the p-values recorded with it, and the readings from the counts.
+    drift = summary["drift"]
+    cells = [drift["d1_level"], *drift["d4_coil_power"].values()]
+    cells += [c for part in drift["d2_power"].values() for c in part.values()]
+    cells += [c for v in drift["d3_coil_nulls"].values() for c in v["monitors"].values()]
+    for cell in cells:
+        p = np.asarray(cell["p_values"])
+        assert len(p) == cell["streams"] and cell["alarms"] == int((p <= P.ALPHA).sum())
+        assert cell["rate"] == cell["alarms"] / cell["streams"]
+    coils = [v["monitors"]["coils_permuted"] for v in drift["d3_coil_nulls"].values()]
+    assert drift["d1_coil_level"]["alarms"] == sum(c["alarms"] for c in coils)
+    for part, band in ((drift["d1_level"], P.D1_BAND), (drift["d1_coil_level"], P.D1_COIL_BAND)):
+        assert part["band"] == list(band)
+        assert part["passed"] == (band[0] <= part["rate"] <= band[1])
+    assert set(drift["d3_coil_nulls"]) == {f"{alpha:g}" for alpha in P.LAYOUTS}
+    for layout in drift["d3_coil_nulls"].values():
+        low, high = layout["band"]
+        assert layout["band"] == list(P.D3_BAND)
+        rate = {name: cell["rate"] for name, cell in layout["monitors"].items()}
+        assert layout["coils_permuted_in_band"] == (low <= rate["coils_permuted"] <= high)
+        assert layout["images_above_band"] == (rate["images"] > high)
+        assert layout["one_image_per_unit_above_band"] == (rate["one_image_per_unit"] > high)
+    h7 = summary["novelty"]["h7"]
+    deltas = [f["measures"]["knn"]["auroc"] - f["measures"]["msp"]["auroc"]
+              for f in h7["per_fold"]]
+    assert [f["delta"] for f in h7["per_fold"]] == pytest.approx(deltas, abs=1e-15)
+    assert h7["estimate"] == pytest.approx(float(np.mean(deltas)), abs=1e-15)
+    assert h7["folds_with_positive_delta"] == sum(d > 0 for d in deltas)
+    assert h7["reading"] == ("holds" if h7["ci_low"] > 0 else
+                             "MSP better" if h7["ci_high"] < 0 else "not shown")
+    assert summary["novelty"]["pilot"]["k"] in P.K_GRID
 
 
 def test_every_listed_file_exists():
@@ -226,8 +270,22 @@ def test_the_recorded_check_is_the_protocols():
         pytest.skip("the check has not been run in this checkout")
     with open(path, encoding="utf-8") as fh:
         recorded = json.load(fh)
-    assert recorded["d1"] == check.d1_failure_probability()
-    assert recorded["bands"] == check.bands()
+    # Probabilities to 1e-12: SciPy's binomial distribution differs in the last digits between
+    # the CI's Linux build and the Windows one the check ran on.
+    def same(saved, now):
+        assert set(saved) == set(now)
+        for key, value in now.items():
+            if isinstance(value, float):
+                assert saved[key] == pytest.approx(value, rel=0, abs=1e-12), key
+            elif isinstance(value, list):
+                assert saved[key] == pytest.approx(value, rel=0, abs=1e-12), key
+            else:
+                assert saved[key] == value, key
+
+    same(recorded["d1"], check.d1_failure_probability())
+    assert set(recorded["bands"]) == set(check.bands())
+    for name, part in check.bands().items():
+        same(recorded["bands"][name], part)
     assert recorded["seed"] == check.CHECK_SEED
     assert recorded["code"] == check.code_digests(), "rerun the check: its code changed"
 
