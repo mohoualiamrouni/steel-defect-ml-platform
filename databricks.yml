@@ -14,7 +14,7 @@
 # The tasks of the AL, A/B decision, drift check, regroup, SSL and flatness jobs invoke
 # the uniform dispatcher steeldefect_platform/run_task.py, which calls the real job_*
 # entrypoints. The seed, registry demo and daily OBT tasks (6 of 17) run
-# simplified, self-contained stand-in notebooks (seed_notebook.py, nb_*.py)
+# simplified, self-contained stand-in notebooks (databricks/notebooks/: seed_notebook.py, nb_*.py)
 # because, on the serverless workspace used, reading workspace .py files failed
 # with 409 BlobCustomerSpecifiedEncryptionMismatch. For example, nb_severity.py
 # fits least squares with a fixed band instead of XGBoost + CQR, nb_ingest.py
@@ -119,7 +119,7 @@ resources:
       tasks:
         - task_key: seed_obt
           notebook_task:                     # serverless can't read .py via spark_python_task
-            notebook_path: ./seed_notebook.py
+            notebook_path: ./databricks/notebooks/seed_notebook.py
 
     # --- One-off: register two model versions + champion/challenger aliases ----
     # A registry demo (stand-in notebook): it runs no A/B test and decides nothing, on a
@@ -133,7 +133,7 @@ resources:
       tasks:
         - task_key: register_versions
           notebook_task:
-            notebook_path: ./nb_ab.py
+            notebook_path: ./databricks/notebooks/nb_ab.py
 
     # --- On demand: the A/B promotion decision (the tested gate) ---------------
     # Decides on challenger model_b_version against champion model_a_version of
@@ -253,24 +253,24 @@ resources:
           max_retries: 2
           min_retry_interval_millis: 60000
           notebook_task:
-            notebook_path: ./nb_ingest.py
+            notebook_path: ./databricks/notebooks/nb_ingest.py
         - task_key: severity_score
           depends_on:
             - task_key: ingest
           max_retries: 2
           min_retry_interval_millis: 60000
           notebook_task:
-            notebook_path: ./nb_severity.py
+            notebook_path: ./databricks/notebooks/nb_severity.py
         - task_key: cutting_plan           # stand-in: a per-coil severity summary to
           depends_on:                      # steeldefect.coil_severity_summary; the plans
             - task_key: severity_score     # (steeldefect.cutting_plans) are written by
           notebook_task:                   # datamining/databricks/02_cutting_plan.py
-            notebook_path: ./nb_cutting.py
+            notebook_path: ./databricks/notebooks/nb_cutting.py
         - task_key: optimize_obt          # periodic OPTIMIZE ... ZORDER BY
           depends_on:
             - task_key: ingest
           notebook_task:
-            notebook_path: ./nb_optimize.py
+            notebook_path: ./databricks/notebooks/nb_optimize.py
 
     # --- Weekly active-learning pool build ------------------------------------
     steeldefect_al_weekly:
@@ -305,7 +305,7 @@ resources:
     # --- Release-triggered defect re-grouping (manual / API trigger) ----------
     # Fits the fusion and the clustering on the OBT and registers a new version
     # with its training rows; it never moves @champion, which a person sets after
-    # reading the run (DEPLOY_RUNBOOK.md).
+    # reading the run (docs/deploy-runbook.md).
     steeldefect_regroup_release:
       name: "[${bundle.target}] steeldefect-regroup-release"
       email_notifications:
@@ -424,7 +424,7 @@ resources:
     # flatness_train registers a new version of ${var.flatness_model} and appends its
     # training assignments. Neither sets @champion: a new clustering renumbers the
     # clusters, so serving it is decided after reading its run, and the alias is set by
-    # hand (DEPLOY_RUNBOOK.md, "Flatness clustering").
+    # hand (docs/deploy-runbook.md, "Flatness clustering").
     steeldefect_flatness_train:
       name: "[${bundle.target}] steeldefect-flatness-train"
       email_notifications:

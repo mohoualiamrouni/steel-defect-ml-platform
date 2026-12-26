@@ -40,7 +40,7 @@ def test_pyflakes_finds_nothing():
                          capture_output=True, text=True,
                          env={**os.environ, "PYFLAKES_BUILTINS": RUNTIME_GLOBALS})
     assert not out.stderr.strip(), out.stderr
-    shared = _top_level_names(ROOT / "nb_common.py")
+    shared = _top_level_names(ROOT / "databricks" / "notebooks" / "nb_common.py")
     runs_common = {f for f in files
                    if "%run ./nb_common" in (ROOT / f).read_text(encoding="utf-8")}
     problems = []

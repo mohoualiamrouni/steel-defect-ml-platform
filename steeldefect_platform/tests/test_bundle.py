@@ -59,6 +59,7 @@ def test_the_drift_check_runs_on_demand_once_at_a_time_and_the_daily_job_has_no_
     assert [t["task_key"] for t in daily["tasks"]] == [
         "ingest", "severity_score", "cutting_plan", "optimize_obt"]
     assert not (ROOT / "nb_drift.py").exists()
+    assert not (ROOT / "databricks" / "notebooks" / "nb_drift.py").exists()
     job = jobs["steeldefect_drift_check"]
     assert "schedule" not in job and job["max_concurrent_runs"] == 1
     assert job["email_notifications"]["on_failure"] == ["${var.alert_email}"]
@@ -105,9 +106,9 @@ def test_the_ab_decision_job_runs_the_gate_one_run_at_a_time():
     assert model == "main.steeldefect.steeldefect_segmenter"
     demo = jobs["steeldefect_registry_demo"]["tasks"]
     assert [(t["task_key"], t["notebook_task"]["notebook_path"]) for t in demo] == [
-        ("register_versions", "./nb_ab.py")]
+        ("register_versions", "./databricks/notebooks/nb_ab.py")]
     [demo_model] = re.findall(r'^MODEL = "([^"]+)"$',
-                              (ROOT / "nb_ab.py").read_text(encoding="utf-8"), flags=re.M)
+                              (ROOT / "databricks" / "notebooks" / "nb_ab.py").read_text(encoding="utf-8"), flags=re.M)
     assert demo_model == "main.steeldefect.steeldefect_segmenter_registry_demo" != model
 
 
