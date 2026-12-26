@@ -22,9 +22,13 @@ tn-report/
 # everything in it is ignored except the public files and folders listed here.
 docs/*
 !docs/deploy-runbook.md
+!docs/inspection-loop.md
 !docs/model-card.md
+!docs/monitoring.md
 !docs/protocols/
 !docs/provenance/
+!docs/results-neu.md
+!docs/serving.md
 !docs/simulator.md
 figures/
 
