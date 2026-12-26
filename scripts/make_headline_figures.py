@@ -1,6 +1,6 @@
 """Generate the headline figures (3 per pipeline) from the regenerated artifacts.
 
-Run from the repo root:  python make_headline_figures.py
+Run from the repo root:  python scripts/make_headline_figures.py
 
 Reads the CSV/JSON artifacts each pipeline writes and produces clean figures
 (English labels) into each pipeline's outputs/plots/. Every verdict shown on a
@@ -25,7 +25,7 @@ import pandas as pd
 
 from defect_clustering.analysis.group_analysis import h2_verdict
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GREEN, RED, BLUE, GREY = "#2e8b57", "#c0392b", "#2c6fbb", "#7f8c8d"
 
 

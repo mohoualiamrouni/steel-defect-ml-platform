@@ -44,7 +44,7 @@ jobs:
       - name: Syntax check (compileall)
         run: |
           python -m compileall -q steeldefect_platform steeldefect_ssl steeldefect_active_learning \
-            defect_clustering datamining flatness_clustering steeldefect_monitoring
+            defect_clustering datamining flatness_clustering steeldefect_monitoring scripts databricks
 
       - name: Run test suites
         env:
