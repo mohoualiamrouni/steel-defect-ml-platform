@@ -223,6 +223,26 @@ whatever H5-G gives, as the loop's design had fixed it before H5 was run (that d
 in this repository), and why the test images do not reopen the choice. Keeping it does not rest
 on a shown gain. P1's curves above still come from splits by image.
 
+**P2 in DINOv2's space (H8)**, pre-registered in `defect_clustering/PROTOCOL_H8.md`, pushed with its
+code and its calibration before any DINOv2 partition was scored against the classes (runner
+`run_clustering_dinov2_neu.py`, summary `outputs_clustering_dinov2_neu_summary.json`). On the 1,440
+non-test images, k-means (k = 6, 20 seeds) is scored with an NMI that counts every near-duplicate
+unit once, and the interval comes from a bootstrap that draws whole units (2,000 resamples); a
+synthetic calibration chose the percentile interval before the run. DINOv2 alone, at 95% of its
+variance, reaches 0.8990; fused with the 48 morphology descriptors, 0.9798: a gain of +0.0807, with
+a 95% interval from -0.0743 to +0.0917. **H8 is inconclusive**: the interval holds 0 and 0.03.
+On all the images, DINOv2 alone splits patches and puts inclusion with scratches at every seed,
+and the fusion separates them at 19 of 20 seeds; in the resamples, each with one seed, it did so in
+41.5% of them, and the resampled gains have a median of +0.003. The basic interval, which also
+passed the calibration, would have excluded 0 (+0.0698 to +0.2358), as would the bias-corrected
+one, which failed it: these are reported as exploratory, and the pre-registered reading stands.
+Without the unit weights (H2's statistic and bootstrap), DINOv2 alone already reaches 0.9517 and
+the fusion adds nothing (-0.0011, interval -0.0168 to +0.0218). None of the secondary comparisons
+shows a difference after Holm's correction, among them DINOv2 against EfficientNet-B0, both at 95%
+of their variance (+0.0320, interval -0.0075 to +0.1247). H8 read none of the 360 test images; the
+run first recomputed H2 from its caches (all 1,800 images, as H2 did) and got its published
+numbers.
+
 Reads of the 360 test images of the simulator's split, each with its protocol: H5-G scored all
 of them, once (`PROTOCOL_GROUPS.md`); 72 of them were also among H5's test images, scored by H5
 (`PROTOCOL.md`) and a second time by the audit above (`PROTOCOL_GROUPS.md`, exploratory); 119
