@@ -1,11 +1,12 @@
 # Monitoring: the drift test's power and the platform's drift check
 
-The README gives the drift test, its false alarms on windows of the simulator's coils, H7 and the
+The [README](../README.md#monitoring) gives the drift test, its false alarms on windows of the
+simulator's coils (20 reference coils against 10 current ones, in streams of windows), H7 and the
 limits of an alarm. This file holds the rest.
 
 Power, the share of streams that alarm when every current image is changed:
 
-| Change | Whole coils permuted, layout 1 | Exchangeable cohorts (200 and 100 units) |
+| Change | Whole coils permuted, layout 1 (class mixing 1, the loop's) | Exchangeable cohorts (200 and 100 units) |
 |---|---|---|
 | Contrast 0.8 / 0.7 / 0.6 / 0.5 | 0.095 / 0.22 / 0.645 / 0.985 | 0.23 / 0.665 / 1.0 / 1.0 |
 | Gaussian blur 0.5 / 1 / 1.5 px | 0.28 / 0.815 / 0.99 | 0.85 / 1.0 / 1.0 |

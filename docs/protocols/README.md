@@ -24,9 +24,9 @@ summary `results/neu/outputs_neu_p1p2_summary.json`.
 
 ## Readings
 
-What each run gave, in its protocol's words. The README reports every result with its numbers
-and caveats, as the protocols require; this table gives no number, so that it cannot drift from
-them. Three protocols ask the README to report a secondary analysis that points the other way in
+What each run gave, in the words of its protocol or of the README. The README reports each run's
+reading with its estimate, interval and caveats, and each protocol's notes give all its registered
+results; this table gives no estimate or interval, so that it cannot drift from them. Three protocols ask the README to report a secondary analysis that points the other way in
 the primary's paragraph; the fourth column says how that rule applied.
 
 | Protocol | Question | Reading | A secondary that points the other way | In the README |
@@ -36,7 +36,7 @@ the primary's paragraph; the fourth column says how that rule applied.
 | [The pilot](h6-pilot.md) | the labels budget of H6, on the pool alone | recommended 17 labels | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det), with H6 |
 | [H6](h6-inspection-loop.md) | TypiClust against uniform draws in the inspection loop, at 17 labels | holds; the other budgets hold after Holm's adjustment | none: every interval lies above 0 | [Results](../../README.md#results-on-public-real-data-neu-det) |
 | [The served model](serving.md) | the ONNX model's parity with PyTorch | every criterion passed | no such rule | [Serving](../../README.md#serving) |
-| [H7](h7-monitoring.md) | the distance to the nearest training embedding against the maximum softmax probability as a novelty score; the drift test's level | H7 not shown; both level checks passed | no such rule; the per-fold gains are reported with it | [Monitoring](../../README.md#monitoring) |
+| [H7](h7-monitoring.md) | the distance to the nearest training embedding against the maximum softmax probability as a novelty score; the drift test's level | H7 not shown; both level checks passed | no such rule; the README gives the six folds' gains and the unit-weighted AUROCs, whose difference has the other sign; the notes give every item reported with H7 | [Monitoring](../../README.md#monitoring) |
 | [H8](h8-clustering-dinov2.md) | morphology fused with DINOv2, unit-weighted NMI of k-means | inconclusive: the interval holds 0 and 0.03 | none, by the protocol's rule: no interval excludes 0 on the side opposite the estimate | [Results](../../README.md#results-on-public-real-data-neu-det) |
 | [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
 

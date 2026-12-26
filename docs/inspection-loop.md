@@ -1,27 +1,12 @@
-# The data contract, the stores, the coil simulator and the inspection loop
+# The stores, the coil simulator and the inspection loop
 
-The README gives the contract's five invariants and the loop's experiment, H6. This file holds the
-rest.
+The data contract's five invariants are in the [README](../README.md#data-contract), with the loop's
+experiment, H6. This file holds the rest: the stores and the CI's fixture, the coil simulator, and
+the loop.
 
-The pipelines are being joined into one inspection loop that exchanges rows under a single
-contract (`steeldefect_platform/contract.py`). The contract's entities are coils, images
-placed on their coils, defects (the OBT), labels (appended, never updated) and drift
-checks, beside the tables of the A/B gate. Each table has a key, and every derived row
-names its source (`source_version`) and the run that wrote it (`run_id`). Five
-invariants hold after a run, and `contract.violations(store)` lists any that does not:
+## The stores and the CI's fixture
 
-- **keys**: no key is shared or left partly NULL, and an image points to a coil of the
-  store, a defect to an image and to that image's coil, a label to an image;
-- **one embedding space per read**: a read returns the vectors of one model, all of that
-  model's dimension, and every stored vector belongs to a defect that names that model and
-  dimension;
-- **provenance**: every row fills `source_version`, and outside production none carries
-  the production prefix;
-- **no label leakage**: no image or coil of an evaluation slice is in a training manifest,
-  nor any image of the test or of the A/B subset, and only the modules listed in
-  `LABEL_READERS` name the labels table (a test reads the code);
-- **determinism**: `contract.checksums` digests each table without its volatile columns
-  (write times, random ids), and two runs with the same seed give the same digests.
+
 
 The jobs reach the tables through one storage interface (`steeldefect_platform/storage.py`)
 with two implementations: Spark and Delta on Databricks, SQLite and Parquet on a laptop and
@@ -41,6 +26,9 @@ backbone with its checked weights, the calibrated head, its registered model
 `steeldefect_perception`; the OBT names the head in `classifier_model_version`), and
 compared on NEU-DET in the README.
 
+
+## The coil simulator
+
 The coil simulator is built (`steeldefect_simulator`). It places NEU-DET's images on
 simulated coils, with three degrees of class mixing within a coil (Dirichlet concentration
 α = 0.1, 1, 10). Each image gets a true severity from a declared rule: a base per class times
@@ -54,6 +42,9 @@ get opaque ids and content-addressed URIs, which say nothing of the class. The s
 (true severities, coil composition, flatness) goes to three contract tables that only listed
 modules may read, as the labels. A test builds the manifest again from NEU-DET byte for byte,
 and each layout writes the contract's tables with the checksums it records, in the CI too.
+
+
+## The loop
 
 **The loop** (`steeldefect_loop`) runs these pieces together, cycle after cycle, on one store
 and one MLflow registry. At cycle 0 an annotation oracle labels one pool image of each class,
@@ -91,8 +82,8 @@ and a registry of its own: it refuses a store that holds labels or another run's
 registry that holds its model. It has no resume: a step that fails ends the run, which is run
 again elsewhere. The loop calls its steps directly; it is not a task of the jobs DAG yet.
 
-`python -m steeldefect_loop FOLDER` runs the loop on the manifest's real split, groups and
-coils, with synthetic vectors in place of DINOv2's (`steeldefect_loop/ci_embeddings.py`):
+`python -m steeldefect_loop FOLDER` runs the loop on the manifest's split, near-duplicate
+groups and simulated coils, with synthetic vectors in place of DINOv2's (`steeldefect_loop/ci_embeddings.py`):
 nothing to download. Its OBT rows and champion moves are marked `ci-fixture`, and its heads are
 registered as `steeldefect_perception_ci`, never under the real head's name. The CI runs it on
 SQLite and on Delta: a promotion, a scripted rollback, refusals, and, with the same library
@@ -101,5 +92,3 @@ by its path in the checkout and its SHA-256). The gate's configuration there
 (`steeldefect_loop/gate_ci.yaml`) is for the CI only: planned for 122 of the 188 images, with a
 per-class margin of 0.25 (0.05 in the shipped configuration), so that a class of 17 images can
 pass.
-
-The cutting regret is not built yet.

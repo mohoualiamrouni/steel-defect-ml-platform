@@ -1,7 +1,9 @@
 # NEU-DET runs: details and reproduction
 
-The README gives the results on NEU-DET and the caveats that go with them. This file holds the
-details behind some of them, and how to reproduce the numbers.
+The [README](../README.md#results-on-public-real-data-neu-det) gives the results on NEU-DET and the
+caveats that go with them. This file holds P2's earlier numbers, H5's weight checks, how far the P1
+and P2 numbers reproduce, and how to place NEU-DET's images and build the simulator's manifest
+again.
 
 ## P2: earlier numbers and the fixes that changed them
 
@@ -20,9 +22,9 @@ single region and the fusion reached 0.8776 (+0.0011, one seed).
 
 ## H5: the weights and the reference implementation
 
-The weights are checked against their SHA-256 before they are loaded. The embedding
+DINOv2's weights are checked against their SHA-256 before they are loaded. The embedding
 equals that of the reference implementation (Hugging Face transformers) when both
-resample the position embedding as DINOv2's own code does; the protocol's amendment
+resample the position embedding as DINOv2's own code does; [the protocol's amendment](protocols/h5-perception.md#amendment-before-any-result)
 says why that resampling was fixed before any result.
 
 ## Reproducing the numbers
@@ -33,7 +35,8 @@ one process per core) and the package versions of `requirements-lock.txt`: P1's 
 14 December, P2's from a run on 15 December (`--only p2`), after the Hu round-off fix. The
 summary records, under `environment`, the versions of Python and of the nine packages the
 numbers depend on, with the thread pools, a SHA-256 fingerprint of the 1,800 files and
-the origin of the features. How far the numbers reproduce was measured on that machine:
+the origin of the features. How far the numbers reproduce was measured on the development machine, the laptop the README's
+Quickstart describes:
 
 - After the run of 14 December, a second run from the images gave the same summary,
   features, per-seed values and P2 table, byte for byte. For P2's numbers of 15

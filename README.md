@@ -53,25 +53,29 @@ are not told apart.
 
 ## Results on public real data (NEU-DET)
 
-Each result below is reported in full further down, with its caveats.
+NEU-DET is a public dataset of 1,800 hot-rolled steel strip images in six defect classes. Each
+result below is reported further down, with its caveats; each protocol's notes give all its
+registered results.
 
-| Result | Test data | Means | Gain, 95% interval | Reading | Protocol |
+| Result | Images scored | Mean scores | Gain, 95% interval | Reading | Protocol |
 |---|---|---|---|---|---|
 | P2 (H2): morphology fused with the EfficientNet-B0 embedding; NMI of k-means, 20 seeds | all 1,800 images | 0.8805 against 0.8757 | +0.0048, -0.0167 to +0.0144 | not met: H2 requires a gain of 0.03 and an interval above 0 | none |
-| P1: TypiClust against random sampling at 100 labels; macro-F1, 5 seeds | splits by image | 0.9071 against 0.9396 | no interval | active learning saves no labels at that budget | none |
-| H5: DINOv2 against EfficientNet-B0, a head on 50 labels; macro-F1, 20 labeled sets | 360 test images, split by image | 0.9729 against 0.9424 | +0.0305, +0.0143 to +0.0469 | holds on this split by image; by unit, exploratory: +0.0129 to +0.0494 | [H5](docs/protocols/h5-perception.md) |
-| H5-G: the same, on a split that no near-duplicate group crosses | 360 test images in 208 units | 0.9699 against 0.9534 | +0.0164, -0.0013 to +0.0383 | does not hold: the gain is not shown on 208 groups | [H5-G](docs/protocols/h5g-perception-by-group.md) |
-| H8: morphology fused with DINOv2; unit-weighted NMI of k-means, k = 6, 20 seeds | 1,440 non-test images | 0.9798 against 0.8990 | +0.0807, -0.0743 to +0.0917 | inconclusive: the interval holds 0 and 0.03 | [H8](docs/protocols/h8-clustering-dinov2.md) |
-| H6: TypiClust against uniform draws in the loop, at 17 labels; macro-F1, 20 seeds | 360 test images in 208 units | 0.9679 against 0.8729 | +0.0950, +0.0664 to +0.1319 | holds | [H6](docs/protocols/h6-inspection-loop.md) |
-| H7: kNN distance (k = 1) against the maximum softmax probability as a novelty score; AUROC, six held-out classes | the A/B slice's 360 images | | -0.0241, -0.0569 to +0.0108 | not shown: neither score is shown to be better | [H7](docs/protocols/h7-monitoring.md) |
+| P1: TypiClust against random sampling at 100 labels; macro-F1, 5 seeds | the test sets of five splits by image | 0.9071 against 0.9396 | no interval | active learning saves no labels at that budget | none |
+| H5: DINOv2 against EfficientNet-B0, a head on 50 labels; macro-F1, 20 labeled sets | H5's 360 test images, split by image | 0.9729 against 0.9424 | +0.0305, +0.0143 to +0.0469 | holds on this split by image; by unit, exploratory: +0.0129 to +0.0494 | [H5](docs/protocols/h5-perception.md) |
+| H5-G: the same, on a split that no near-duplicate group crosses | the simulator's 360 test images, in 208 units | 0.9699 against 0.9534 | +0.0164, -0.0013 to +0.0383 | does not hold: the gain is not shown on 208 groups | [H5-G](docs/protocols/h5g-perception-by-group.md) |
+| H8: morphology fused with DINOv2; unit-weighted NMI of k-means, k = 6, 20 seeds | 1,440 non-test images, in 777 units | 0.9798 against 0.8990 | +0.0807, -0.0743 to +0.0917 | inconclusive: the interval holds 0 and 0.03 | [H8](docs/protocols/h8-clustering-dinov2.md) |
+| H6: TypiClust against uniform draws in the loop, at 17 labels; macro-F1, 20 seeds | the simulator's 360 test images, in 208 units | 0.9679 against 0.8729 | +0.0950, +0.0664 to +0.1319 | holds | [H6](docs/protocols/h6-inspection-loop.md) |
+| H7: kNN distance (k = 1) against the maximum softmax probability as a novelty score; AUROC, six held-out classes | the A/B slice's 360 images, in 188 units | 0.9388 against 0.9629 | -0.0241, -0.0569 to +0.0108 | not shown: neither score is shown to be better | [H7](docs/protocols/h7-monitoring.md) |
 
-The readings were fixed before each run, and an interval that holds 0 shows neither a gain nor an
-equality. P1 and P2 had no protocol, and their splits are by image, as H5's: NEU-DET is made mostly
-of overlapping crops (1,091 of the 1,800 images, 61%, in 276 groups), so a split by image puts
-crops of one region on both sides. H5-G's interval by image (+0.0014 to +0.0322) decides nothing.
+The readings of H5 to H8 were fixed in their protocols before each run; P1 and P2 had none. An
+interval that holds 0 shows neither a gain nor an equality. P1's splits are by image, as H5's:
+NEU-DET is made mostly of overlapping crops (1,091 of the 1,800 images, 61%, in 276 groups), so a
+split by image puts crops of one region on both sides. P2 clusters all 1,800 images, and its NMI
+and its bootstrap count images, not near-duplicate units. H5-G's interval by image (+0.0014 to
++0.0322) decides nothing. The runners, summaries and checks of each protocol:
+[docs/protocols/README.md](docs/protocols/README.md).
 
-P1 and P2 were also evaluated on NEU-DET, a public dataset of 1,800 hot-rolled steel
-strip images in six defect classes (`experiments/neu/run_neu_p1p2.py`, summary in
+P1 and P2 were evaluated on NEU-DET (`experiments/neu/run_neu_p1p2.py`, summary in
 `results/neu/outputs_neu_p1p2_summary.json`). Both use a frozen ImageNet EfficientNet-B0 embedding
 (global average pooling, 1,280-d, L2-normalized) as a stand-in for the inspection CNN.
 P2 also uses morphology features of an Otsu mask: 24 region descriptors (shape, Hu
@@ -130,14 +134,16 @@ by image, 1,080 pool / 360 validation / 360 test images, with seed 2026.
     the regularised head is underconfident. In 5 sets the temperature sits at the
     search's lower bound of 0.05, where the likelihood of the out-of-fold predictions was
     still rising.
-  - For EfficientNet-B0 the temperature does not help: ECE from 0.0365 to 0.0374, Brier
-    from 0.0826 to 0.0889.
+  - For EfficientNet-B0 the temperature does not help: ECE from 0.0365 to 0.0374 (basic
+    bootstrap interval 0.0193 to 0.0433), Brier from 0.0826 to 0.0889.
   - Embedding the 1,800 images with DINOv2 took 103 and 175 seconds in two runs on the
     12 threads of the development machine; the budget was 10 minutes. One thread and
     twelve give the same embeddings.
   - A second run, which computed both embeddings again from the images, gave the same
     results, set by set; the summary is that run's. Both ran with the versions of
     `requirements-lock.txt`, timm included.
+  - DINOv2's weights are checked against their SHA-256, and the embedding equals the reference
+    implementation's: [docs/results-neu.md](docs/results-neu.md#h5-the-weights-and-the-reference-implementation).
 
 **NEU-DET is made mostly of overlapping crops**, found when the coil simulator searched for
 near-duplicates (`experiments/neu/run_simulator_neu.py`; rules in `docs/simulator.md`, summary
@@ -240,30 +246,33 @@ code and its calibration before any DINOv2 partition was scored against the clas
 `experiments/neu/run_clustering_dinov2_neu.py`, summary `results/neu/outputs_clustering_dinov2_neu_summary.json`). On the 1,440
 non-test images, k-means (k = 6, 20 seeds) is scored with an NMI that counts every near-duplicate
 unit once, and the interval comes from a bootstrap that draws whole units (2,000 resamples); a
-synthetic calibration chose the percentile interval before the run. DINOv2 alone, at 95% of its
-variance, reaches 0.8990; fused with the 48 morphology descriptors, 0.9798: a gain of +0.0807, with
-a 95% interval from -0.0743 to +0.0917. **H8 is inconclusive**: the interval holds 0 and 0.03.
-With ten other generators for the bootstrap's draws, the lower bound ranged from -0.0753 to -0.0634
-and the upper from +0.0888 to +0.0920, all inconclusive.
-On all the images, DINOv2 alone splits patches and puts inclusion with scratches at every seed,
-and the fusion separates them at 19 of 20 seeds; in the resamples, each with one seed, it did so in
-41.5% of them, and the resampled gains have a median of +0.0026. The basic interval, which also
-passed the calibration, would have excluded 0 (+0.0698 to +0.2358), as would the bias-corrected
-one, which failed it: these are reported as exploratory, and the pre-registered reading stands.
-Without the unit weights (H2's statistic and bootstrap), DINOv2 alone already reaches 0.9517 and
-the fusion shows no gain (-0.0011, interval -0.0168 to +0.0218). None of the secondary comparisons
-shows a difference after Holm's correction, and none points the other way: H2's pair, +0.0808
-(-0.0702 to +0.0910); EfficientNet-B0's matched pair, +0.0079 (-0.0237 to +0.0387); H2's own pair
-with H8's statistic, +0.0109 (-0.0166 to +0.0375); DINOv2 against EfficientNet-B0, both at 95% of
-their variance, +0.0320 (-0.0075 to +0.1247; an adjusted p-value of 0.50, the others 1.0); one image
-per unit, +0.0821 (-0.0722 to +0.0907). From seed to seed, DINOv2 alone gives the same partition
-(an ARI of 0.997 on average, 0.991 at least), and the fusion nearly so (0.976 on average, 0.765 at
-least, at seed 50). H8 read none of the 360 test images; the
-run first recomputed H2 from its caches (all 1,800 images, as H2 did) and got its published
-numbers.
+synthetic calibration chose the percentile interval before the run. H8 read none of the 360 test
+images; the run first recomputed H2 from its caches (all 1,800 images, as H2 did) and got its
+published numbers.
 
-The inspection loop, described under [Data contract](#data-contract), runs the perception, the
-simulator's split and the A/B gate together; its gate scores one image per near-duplicate group of
+- DINOv2 alone, at 95% of its variance, reaches 0.8990; fused with the 48 morphology descriptors,
+  0.9798: a gain of +0.0807, with a 95% interval from -0.0743 to +0.0917. **H8 is inconclusive**:
+  the interval holds 0 and 0.03. With ten other generators for the bootstrap's draws, the lower
+  bound ranged from -0.0753 to -0.0634 and the upper from +0.0888 to +0.0920, all inconclusive.
+- None of the secondary comparisons shows a difference after Holm's correction, and none points
+  the other way: H2's pair, +0.0808 (-0.0702 to +0.0910); EfficientNet-B0's matched pair, +0.0079
+  (-0.0237 to +0.0387); H2's own pair with H8's statistic, +0.0109 (-0.0166 to +0.0375); DINOv2
+  against EfficientNet-B0, both at 95% of their variance, +0.0320 (-0.0075 to +0.1247; an adjusted
+  p-value of 0.50, the others 1.0); one image per unit, +0.0821 (-0.0722 to +0.0907).
+- Without the unit weights (H2's statistic and bootstrap), DINOv2 alone already reaches 0.9517 and
+  the fusion shows no gain (-0.0011, interval -0.0168 to +0.0218).
+- On all the images, DINOv2 alone splits patches and puts inclusion with scratches at every seed,
+  and the fusion separates them at 19 of 20 seeds. From seed to seed, DINOv2 alone gives nearly the
+  same partition (an ARI of 0.9972 on average, 0.9913 at least), and the fusion a less stable one
+  (0.9758 on average, 0.7647 at least, at seed 50).
+- Exploratory, computed after the results: in the resamples, each fitted with one seed, the fusion
+  separated them in 41.5% of them, and the resampled gains have a median of +0.0026. The basic
+  interval, which also passed the calibration, would have excluded 0 (+0.0698 to +0.2358), as would
+  the bias-corrected one, which failed it: these are reported as exploratory, and the
+  pre-registered reading stands.
+
+The inspection loop ([docs/inspection-loop.md](docs/inspection-loop.md#the-loop)) runs the
+perception, the simulator's split and the A/B gate together; its gate scores one image per near-duplicate group of
 the A/B slice, 188 images.
 
 The loop's experiment, TypiClust against uniform draws (H6), ran on NEU-DET's DINOv2 embeddings
@@ -272,7 +281,9 @@ a protocol pushed before the run (`docs/protocols/h6-inspection-loop.md`; `exper
 summary in `results/neu/outputs_loop_h6_neu_summary.json`). Each of its 40 runs, 2 strategies × 20 seeds,
 went through the loop's machinery in a store and a registry of its own: the oracle, the training
 node, the gate (`steeldefect_loop/gate_neu.yaml`) and the promotions. The test was read once,
-afterwards, by the runs' 200 registered heads.
+afterwards, by the runs' 200 registered heads. Two outcomes from these images prompted the pilot,
+and with it the move from the design document's 50 labels to 17: H5-G's 0.9699 and P1's curve
+(`docs/protocols/h6-inspection-loop.md`, The test images).
 
 - **H6 holds.** At 17 labels (one image per class, then one cycle of 11 picks), TypiClust's
   heads reach a mean test macro-F1 of 0.9679 and uniform draws' 0.8729: a gain of +0.0950, with
@@ -283,41 +294,58 @@ afterwards, by the runs' 200 registered heads.
   all at 0.0015: each holds (tested because H6 holds). At 6 labels, where both strategies hold the
   same initial set, their heads predicted alike. The learning curves, at 6, 17, 28, 39 and 50
   labels: TypiClust 0.8142, 0.9679, 0.9789, 0.9849 and 0.9869; uniform draws 0.8142, 0.8729,
-  0.9344, 0.9604 and 0.9704 (at 17 labels the SD over the seeds is 0.013 for TypiClust and 0.063
+  0.9344, 0.9604 and 0.9704 (at 17 labels the SD over the seeds is 0.0134 for TypiClust and 0.0630
   for uniform draws). At 50 labels uniform draws reach 0.9704, H5-G's level.
 - One image per group: +0.0894 (+0.0607 to +0.1228) on the 208 images; by image, +0.0950 (+0.0682
   to +0.1291), a little narrower than by group. Calibration at 17 labels, means over the 20 seeds:
   an ECE of 0.0352 and a Brier score of 0.0524 for TypiClust's heads, 0.0863 and 0.1905 for uniform
-  draws'. TypiClust's 17 labels are nearer equal shares (a total-variation distance of 0.105 against
-  0.166) and more often share a group with another label (21% against 12%).
+  draws'. TypiClust's 17 labels are nearer equal shares (a total-variation distance of 0.1054 against
+  0.1657), more often share a group with another label (21% against 12%), and cover fewer units
+  (14.9 against 15.95).
 - The gate decided nothing in H6. It promoted TypiClust's first challenger in 14 runs of 20 and
   uniform draws' in 5, and the runs' last champions score below their last challengers on
   average (0.9700 against 0.9869 for TypiClust): on 188 images and with these criteria, the gate
   keeps a champion longer than the test would. At the second, third and fourth cycles it promoted
   5, 3 and 2 of TypiClust's challengers and 11, 5 and 2 of uniform draws'; uniform draws' last
-  champions score 0.9382, against 0.9704 for their last challengers.
+  champions score 0.9382, against 0.9704 for their last challengers. The runs' last champions hold
+  6 to 50 labels. The decisions, their conclusions and the criteria that failed, cycle by cycle, are
+  in the summary (`results.gate`).
 - Before the run, synthetic predictions put the criterion's false-positive rate at 1.9% to 2.8%
   (nominal 2.5%), a little above it when each seed's own effect dominates the seeds' spread, as
   the protocol states.
 
-Reads of the 360 test images of the simulator's split, each with its protocol: H5-G scored all
-of them, once (`docs/protocols/h5g-perception-by-group.md`); 72 of them were also among H5's test images, scored by H5
-(`docs/protocols/h5-perception.md`) and a second time by the audit above (`docs/protocols/h5g-perception-by-group.md`, exploratory); 119
-were in at least one of H5's labeled sets. After the run nothing was scored again, but the
-stored predictions were read in no protocol: by the resampling of H5 by group given with H5
-above (the 72 once more), and by the reviews of the results, which recomputed the reported
-numbers and looked at the predictions in other ways (the notes at the end of
-`docs/protocols/h5g-perception-by-group.md` list them, with what the looks at the primary bound gave). H6 scored all
-360 once more, with the 200 registered heads of its 40 loop runs
-(`docs/protocols/h6-inspection-loop.md`), and a review of its results recomputed the reported numbers
-from the stored predictions (its other looks are listed at the end of that protocol); its pilot
-read none of them. P1's curve, by image, held about 30% of them in each of its five test sets (P1
-had no protocol). The serving run scored none of them: from the test predictions H6 saved, it
-computed the served head's test macro-F1 and its rank among the 20 TypiClust runs' last champions
-(`docs/protocols/serving.md`). No result per image is published.
+Reads of the 360 test images of the simulator's split, each with its protocol, in time order:
 
-How far these numbers reproduce, and how to reproduce them from NEU-DET's official archive:
-[docs/results-neu.md](docs/results-neu.md#reproducing-the-numbers).
+- P4's open-set pools on NEU-DET, written in June 2026, put 45 of them in its evaluation pool and 33
+  in its labeled pool; no P4 result on NEU-DET is published (P4 had no protocol).
+- P1's curve, by image, held about 30% of them in each of its five test sets, and the others in its
+  pools of 1,260 images, from which up to 800 were labeled (P1 had no protocol).
+- P2 (H2) clustered all 1,800 images, these 360 included, and scored its partitions against their
+  classes (P2 had no protocol).
+- 72 of them were among H5's test images, scored by H5 (`docs/protocols/h5-perception.md`); 119 were
+  in at least one of H5's labeled sets.
+- H5-G scored all of them, once (`docs/protocols/h5g-perception-by-group.md`), and its audit scored
+  H5's 72 a second time (exploratory). After the run nothing was scored again, but the stored
+  predictions were read in no protocol: by the resampling of H5 by group given with H5 above (the
+  72 once more), and by the reviews of the results, which recomputed the reported numbers and
+  looked at the predictions in other ways (the notes at the end of
+  `docs/protocols/h5g-perception-by-group.md` list them, with what the looks at the primary bound
+  gave).
+- H6 scored all 360 once more, with the 200 registered heads of its 40 loop runs
+  (`docs/protocols/h6-inspection-loop.md`), and a review of its results recomputed the reported
+  numbers from the stored predictions (its other looks are listed at the end of that protocol); its
+  pilot read none of them.
+- The serving run scored none of them: from the test predictions H6 saved, it computed the served
+  head's test macro-F1 and its rank among the 20 TypiClust runs' last champions; during the code
+  review, a reviewer opened those predictions to check their shapes, seed order and versions, and
+  computed no score (`docs/protocols/serving.md`).
+- H8's runner computed H2 again the same way, in its check and in its run, and read nothing else of
+  them (`docs/protocols/h8-clustering-dinov2.md`).
+
+No result per image is published.
+
+How far the P1 and P2 numbers reproduce, and how to place NEU-DET's images and build the
+simulator's manifest again: [docs/results-neu.md](docs/results-neu.md#reproducing-the-numbers).
 
 ## Notebooks
 
@@ -546,7 +574,10 @@ The mean gain in AUROC of kNN over MSP is -0.0241, with a 95% interval by unit f
 lower bound above 0, is not met. Per fold, with 95% intervals not adjusted for six comparisons,
 the gain lies below 0 for crazing, inclusion and patches (patches' upper bound is -0.0052). It
 lies above 0 for scratches (+0.1033, from +0.0609 to +0.1640), where MSP scores its lowest AUROC
-(0.8876). The pilot had expected a small gain (+0.0073 at the k it chose, optimistic by
+(0.8876). For pitted_surface (-0.0109, from -0.0426 to +0.0211) and rolled-in_scale (-0.0278, from
+-0.0661 to +0.0035) the interval holds 0. Weighted by unit, the AUROCs average 0.9635 for kNN and
+0.9615 for MSP, a difference of the other sign (no interval computed). The protocol's notes give
+the share of known images flagged at 95% of novel ones and the scores' one tie. The pilot had expected a small gain (+0.0073 at the k it chose, optimistic by
 construction). Larger k did worse (-0.1158 at k = 50). An independent review recomputed H7 with
 code of its own and found the same numbers. The protocol's notes give the exploratory scores,
 among them the Mahalanobis distance and heads of 17 or 50 labels.
