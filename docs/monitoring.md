@@ -1,8 +1,9 @@
 # Monitoring: the drift test's power and the platform's drift check
 
 The [README](../README.md#monitoring) gives the drift test, its false alarms on windows of the
-simulator's coils (20 reference coils against 10 current ones, in streams of windows), H7 and the
-limits of an alarm. This file holds the rest.
+simulator's coils, H7 and the limits of an alarm. This file holds the rest. A stream is one draw of
+a reference and of a current window of whole coils (20 and 10 coils), or of two cohorts of units
+(200 and 100 units).
 
 Power, the share of streams that alarm when every current image is changed:
 

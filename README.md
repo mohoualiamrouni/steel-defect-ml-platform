@@ -54,8 +54,8 @@ are not told apart.
 ## Results on public real data (NEU-DET)
 
 NEU-DET is a public dataset of 1,800 hot-rolled steel strip images in six defect classes. Each
-result below is reported further down, with its caveats; each protocol's notes give all its
-registered results.
+result below is reported further down, with its caveats; its run's tracked summary holds every
+registered result.
 
 | Result | Images scored | Mean scores | Gain, 95% interval | Reading | Protocol |
 |---|---|---|---|---|---|
@@ -67,8 +67,8 @@ registered results.
 | H6: TypiClust against uniform draws in the loop, at 17 labels; macro-F1, 20 seeds | the simulator's 360 test images, in 208 units | 0.9679 against 0.8729 | +0.0950, +0.0664 to +0.1319 | holds | [H6](docs/protocols/h6-inspection-loop.md) |
 | H7: kNN distance (k = 1) against the maximum softmax probability as a novelty score; AUROC, six held-out classes | the A/B slice's 360 images, in 188 units | 0.9388 against 0.9629 | -0.0241, -0.0569 to +0.0108 | not shown: neither score is shown to be better | [H7](docs/protocols/h7-monitoring.md) |
 
-The readings of H5 to H8 were fixed in their protocols before each run; P1 and P2 had none. An
-interval that holds 0 shows neither a gain nor an equality. P1's splits are by image, as H5's:
+The readings of H5 to H8 were fixed in their protocols before each run; P1 and P2 had no protocol.
+An interval that holds 0 shows neither a gain nor an equality. P1's splits are by image, as H5's:
 NEU-DET is made mostly of overlapping crops (1,091 of the 1,800 images, 61%, in 276 groups), so a
 split by image puts crops of one region on both sides. P2 clusters all 1,800 images, and its NMI
 and its bootstrap count images, not near-duplicate units. H5-G's interval by image (+0.0014 to
@@ -261,12 +261,12 @@ published numbers.
   p-value of 0.50, the others 1.0); one image per unit, +0.0821 (-0.0722 to +0.0907).
 - Without the unit weights (H2's statistic and bootstrap), DINOv2 alone already reaches 0.9517 and
   the fusion shows no gain (-0.0011, interval -0.0168 to +0.0218).
-- On all the images, DINOv2 alone splits patches and puts inclusion with scratches at every seed,
-  and the fusion separates them at 19 of 20 seeds. From seed to seed, DINOv2 alone gives nearly the
+- On the 1,440 images, DINOv2 alone splits patches and puts inclusion with scratches at every seed;
+  the fusion keeps patches whole and separates inclusion from scratches at 19 of 20 seeds. From seed to seed, DINOv2 alone gives nearly the
   same partition (an ARI of 0.9972 on average, 0.9913 at least), and the fusion a less stable one
   (0.9758 on average, 0.7647 at least, at seed 50).
-- Exploratory, computed after the results: in the resamples, each fitted with one seed, the fusion
-  separated them in 41.5% of them, and the resampled gains have a median of +0.0026. The basic
+- Exploratory: in the resamples, each fitted with one seed, the fusion reached an NMI of 0.97 or more
+  in 41.5% of them and DINOv2 alone in 20.8%, and the resampled gains have a median of +0.0026. The basic
   interval, which also passed the calibration, would have excluded 0 (+0.0698 to +0.2358), as would
   the bias-corrected one, which failed it: these are reported as exploratory, and the
   pre-registered reading stands.
@@ -281,7 +281,7 @@ a protocol pushed before the run (`docs/protocols/h6-inspection-loop.md`; `exper
 summary in `results/neu/outputs_loop_h6_neu_summary.json`). Each of its 40 runs, 2 strategies × 20 seeds,
 went through the loop's machinery in a store and a registry of its own: the oracle, the training
 node, the gate (`steeldefect_loop/gate_neu.yaml`) and the promotions. The test was read once,
-afterwards, by the runs' 200 registered heads. Two outcomes from these images prompted the pilot,
+afterwards, by the runs' 200 registered heads. Two outcomes from the test's images prompted the pilot,
 and with it the move from the design document's 50 labels to 17: H5-G's 0.9699 and P1's curve
 (`docs/protocols/h6-inspection-loop.md`, The test images).
 
@@ -316,12 +316,14 @@ and with it the move from the design document's 50 labels to 17: H5-G's 0.9699 a
 
 Reads of the 360 test images of the simulator's split, each with its protocol, in time order:
 
-- P4's open-set pools on NEU-DET, written in June 2026, put 45 of them in its evaluation pool and 33
-  in its labeled pool; no P4 result on NEU-DET is published (P4 had no protocol).
+- P4 ran on NEU-DET on 22 June 2026, in no protocol: it scored 97 of them against their classes,
+  fitted on the labels of 33 others, and trained its encoder on 162 more without their labels. Its
+  results on NEU-DET are not in this repository.
 - P1's curve, by image, held about 30% of them in each of its five test sets, and the others in its
-  pools of 1,260 images, from which up to 800 were labeled (P1 had no protocol).
-- P2 (H2) clustered all 1,800 images, these 360 included, and scored its partitions against their
-  classes (P2 had no protocol).
+  pools of 1,260 images, from which up to 800 were labeled. P2 (H2) clustered all 1,800 images, these
+  360 included, and scored its partitions against their classes. Neither had a protocol. Both were
+  first run on 22 June 2026 and run again at each correction; the numbers above come from runs of
+  14 December (P1) and 15 December (P2).
 - 72 of them were among H5's test images, scored by H5 (`docs/protocols/h5-perception.md`); 119 were
   in at least one of H5's labeled sets.
 - H5-G scored all of them, once (`docs/protocols/h5g-perception-by-group.md`), and its audit scored
@@ -340,7 +342,8 @@ Reads of the 360 test images of the simulator's split, each with its protocol, i
   review, a reviewer opened those predictions to check their shapes, seed order and versions, and
   computed no score (`docs/protocols/serving.md`).
 - H8's runner computed H2 again the same way, in its check and in its run, and read nothing else of
-  them (`docs/protocols/h8-clustering-dinov2.md`).
+  them (`docs/protocols/h8-clustering-dinov2.md`). The check modes of H5-G's and H8's runners compute
+  H5's and H2's published numbers again from the caches, whenever they are run, and give nothing new.
 
 No result per image is published.
 
@@ -572,12 +575,13 @@ chose on the pool) was compared with the maximum softmax probability (MSP) as a 
 The mean gain in AUROC of kNN over MSP is -0.0241, with a 95% interval by unit from -0.0569 to
 +0.0108: neither score is shown to be better. The design document's criterion for novelty, a
 lower bound above 0, is not met. Per fold, with 95% intervals not adjusted for six comparisons,
-the gain lies below 0 for crazing, inclusion and patches (patches' upper bound is -0.0052). It
-lies above 0 for scratches (+0.1033, from +0.0609 to +0.1640), where MSP scores its lowest AUROC
-(0.8876). For pitted_surface (-0.0109, from -0.0426 to +0.0211) and rolled-in_scale (-0.0278, from
--0.0661 to +0.0035) the interval holds 0. Weighted by unit, the AUROCs average 0.9635 for kNN and
-0.9615 for MSP, a difference of the other sign (no interval computed). The protocol's notes give
-the share of known images flagged at 95% of novel ones and the scores' one tie. The pilot had expected a small gain (+0.0073 at the k it chose, optimistic by
+the gain lies below 0 for crazing (-0.0912, from -0.1476 to -0.0379), inclusion (-0.0804, from
+-0.1373 to -0.0279) and patches (-0.0375, from -0.0719 to -0.0052). It lies above 0 for scratches
+(+0.1033, from +0.0609 to +0.1640), where MSP scores its lowest AUROC (0.8876). For pitted_surface
+(-0.0109, from -0.0426 to +0.0211) and rolled-in_scale (-0.0278, from -0.0661 to +0.0035) the
+interval holds 0. Weighted by unit, the AUROCs average 0.9635 for kNN and 0.9615 for MSP, a
+difference of the other sign (no interval computed). The protocol's notes give the share of known
+images flagged at 95% of novel ones and the scores' one tie. The pilot had expected a small gain (+0.0073 at the k it chose, optimistic by
 construction). Larger k did worse (-0.1158 at k = 50). An independent review recomputed H7 with
 code of its own and found the same numbers. The protocol's notes give the exploratory scores,
 among them the Mahalanobis distance and heads of 17 or 50 labels.
@@ -672,7 +676,7 @@ experiments/neu/       the runners of the NEU-DET runs: P1 and P2, H5 to H8, the
 results/neu/           their summaries, tracked; checks/: the calibration records
 docs/                  deploy runbook, model card, the simulator's rules, and the details of
                        the NEU-DET runs, the loop, serving and monitoring
-docs/protocols/        the pre-registered protocols, and where their files are
+docs/protocols/        the pre-registered protocols, their files and their readings
 docs/provenance/       moves.json: the move of the NEU-DET files out of the root
 databricks/notebooks/  the bundle's stand-in notebooks
 scripts/               the headline figures

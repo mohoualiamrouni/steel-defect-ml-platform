@@ -88,8 +88,9 @@ numbers, not the served path's. Nothing here is a line-rate claim.
 
 ## Limitations
 
-- **No out-of-distribution detection.** Any image gets one of the six classes. The monitoring
-  pull request, with GC10-DET, is the place for a score.
+- **No out-of-distribution detection.** Any image gets one of the six classes. The monitoring study
+  compared two novelty scores on NEU-DET's held-out classes and did not show either to be better
+  (H7, [protocols/h7-monitoring.md](protocols/h7-monitoring.md)); the service returns none.
 - **Few labels, one dataset.** The head saw 17 labels. NEU-DET is mostly overlapping crops (61%
   of its images fall into near-duplicate groups). H6's test is group-disjoint from the pool.
 - **Preprocessing as in training.** Images go through Pillow's `convert("RGB")`: an alpha channel
