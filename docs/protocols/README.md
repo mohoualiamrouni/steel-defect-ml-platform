@@ -22,6 +22,24 @@ protocols' own text cites the old paths: this table gives where each file is now
 P1 and P2 on NEU-DET have no protocol: their runner is `experiments/neu/run_neu_p1p2.py`, their
 summary `results/neu/outputs_neu_p1p2_summary.json`.
 
+## Readings
+
+What each run gave, in its protocol's words. The README reports every result with its numbers
+and caveats, as the protocols require; this table gives no number, so that it cannot drift from
+them. Three protocols ask the README to report a secondary analysis that points the other way in
+the primary's paragraph; the fourth column says how that rule applied.
+
+| Protocol | Question | Reading | A secondary that points the other way | In the README |
+|---|---|---|---|---|
+| [H5](h5-perception.md) | a head on 50 labels: frozen DINOv2 against frozen EfficientNet-B0, on a split by image | holds on this split by image | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
+| [H5-G](h5g-perception-by-group.md) | the same, on a split that no near-duplicate group crosses | does not hold: the gain is not shown on 208 groups | not defined by the protocol; the interval by image, which would pass where the primary does not, is in the primary's bullet | [Results](../../README.md#results-on-public-real-data-neu-det) |
+| [The pilot](h6-pilot.md) | the labels budget of H6, on the pool alone | recommended 17 labels | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det), with H6 |
+| [H6](h6-inspection-loop.md) | TypiClust against uniform draws in the inspection loop, at 17 labels | holds; the other budgets hold after Holm's adjustment | none: every interval lies above 0 | [Results](../../README.md#results-on-public-real-data-neu-det) |
+| [The served model](serving.md) | the ONNX model's parity with PyTorch | every criterion passed | no such rule | [Serving](../../README.md#serving) |
+| [H7](h7-monitoring.md) | the distance to the nearest training embedding against the maximum softmax probability as a novelty score; the drift test's level | H7 not shown; both level checks passed | no such rule; the per-fold gains are reported with it | [Monitoring](../../README.md#monitoring) |
+| [H8](h8-clustering-dinov2.md) | morphology fused with DINOv2, unit-weighted NMI of k-means | inconclusive: the interval holds 0 and 0.03 | none, by the protocol's rule: no interval excludes 0 on the side opposite the estimate | [Results](../../README.md#results-on-public-real-data-neu-det) |
+| [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
+
 ## How the move is checked
 
 `docs/provenance/moves.json` lists every moved file: its old and new path, its kind and its
