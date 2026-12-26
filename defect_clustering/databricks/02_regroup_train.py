@@ -33,7 +33,7 @@ Steps:
 
 The job never moves the registry alias that ``03_online_regroup.py`` serves (``@champion``):
 a new clustering renumbers the clusters, so serving it is a decision taken after reading its
-run, by setting the alias by hand (DEPLOY_RUNBOOK.md).
+run, by setting the alias by hand (docs/deploy-runbook.md).
 
 Entry point: ``main(spark, run_id, ...)``, called by ``steeldefect_platform/run_task.py`` as
 the ``defect_regroup_train`` task of the bundle.

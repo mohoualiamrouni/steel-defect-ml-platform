@@ -79,7 +79,7 @@ def load_served_model(model_name: str, alias: str):
         raise RuntimeError(
             f"@{alias} of {model_name} is not set: no version is served. Train with "
             f"02_regroup_train.py, read the run, then set the alias on the version to serve "
-            f"(DEPLOY_RUNBOOK.md).")
+            f"(docs/deploy-runbook.md).")
     return version, mlflow.sklearn.load_model(f"models:/{model_name}/{version}")
 
 

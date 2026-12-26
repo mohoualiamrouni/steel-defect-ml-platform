@@ -1,10 +1,27 @@
 """The H2 ablation figure draws the computed verdict and survives partial artifacts."""
 
+import subprocess
+import sys
+from pathlib import Path
+
 import matplotlib.axes
 import pandas as pd
 import pytest
 
 import make_headline_figures as figures
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "make_headline_figures.py"
+
+
+def test_the_script_imports_when_run_by_its_path(tmp_path):
+    # `python scripts/make_headline_figures.py` puts scripts/, not the repository, first on the
+    # path: the script must find its packages itself. Run from elsewhere, in isolated mode,
+    # without running main().
+    code = (f"import runpy, sys; sys.path.insert(0, {str(SCRIPT.parent)!r}); "
+            f"runpy.run_path({str(SCRIPT)!r}, run_name='not_main')")
+    out = subprocess.run([sys.executable, "-I", "-c", code], cwd=tmp_path, capture_output=True,
+                         text=True)
+    assert out.returncode == 0, out.stderr[-2000:]
 
 ROWS = ("cnn_only", "seg_only", "concat_naive", "fusion_block_pca", "weighted_08_02")
 

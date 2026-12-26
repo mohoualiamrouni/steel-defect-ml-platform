@@ -18,7 +18,7 @@ MLFLOW_RECORDERS = {"set_tag", "set_tags", "log_param", "log_params"}
 #: Files allowed to write a registry alias, and why.
 ALIAS_WRITERS = {
     "steeldefect_platform/mlflow_registry.py": "promote() and promote_if_champion()",
-    "nb_ab.py": "the registry demo, on a model of its own",
+    "databricks/notebooks/nb_ab.py": "the registry demo, on a model of its own",
     "steeldefect_platform/seed_obt.py": "the seeder's A/B demo, on a model of its own",
     "steeldefect_platform/demo_industrialization.py": "a round trip on a local registry",
     "flatness_clustering/notebooks/03_databricks_demo.ipynb":
@@ -130,4 +130,4 @@ def test_a_notebook_cell_is_read_as_code():
     'print(f"decision {verdict[\'decision\']}")',
 ])
 def test_reading_a_verdict_is_not_a_decision(code):
-    assert violations("make_headline_figures.py", code) == []
+    assert violations("scripts/make_headline_figures.py", code) == []

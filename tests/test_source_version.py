@@ -47,7 +47,7 @@ def test_every_generator_writes_the_platform_value():
 
 
 def test_no_tracked_script_writes_another_synthetic_tag():
-    # The Databricks seeders of the OBT (nb_common.py, seed_notebook.py, the demo
+    # The Databricks seeders of the OBT (databricks/notebooks/: nb_common.py, seed_notebook.py; the demo
     # notebooks) write the tag as a literal of their own.
     try:
         files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "*.py"], capture_output=True,
@@ -59,7 +59,7 @@ def test_no_tracked_script_writes_another_synthetic_tag():
         for tag in re.findall(r"synthetic-cal-v\d+", (ROOT / name).read_text(encoding="utf-8")):
             found.setdefault(tag, set()).add(name)
     assert set(found) == {SOURCE_SYNTHETIC}, found
-    assert {"nb_common.py", "seed_notebook.py",
+    assert {"databricks/notebooks/nb_common.py", "databricks/notebooks/seed_notebook.py",
             "steeldefect_platform/notebooks/00_demo_selfcontained.py"} <= found[SOURCE_SYNTHETIC]
 
 

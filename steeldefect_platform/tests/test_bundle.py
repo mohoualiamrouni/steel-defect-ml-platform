@@ -40,6 +40,33 @@ def _filled(argument: str) -> str:
     return re.sub(r"\$\{var\.\w+\}", "x", argument)
 
 
+def test_every_notebook_the_bundle_runs_is_a_tracked_databricks_notebook():
+    # Six notebook paths are written by hand in databricks.yml; a typo would only show at
+    # `databricks bundle validate`. Each %run in them must find its notebook beside it.
+    tracked = set(subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True,
+                                 text=True, check=True).stdout.split())
+    paths = [task["notebook_task"]["notebook_path"]
+             for job in _bundle()["resources"]["jobs"].values() for task in job["tasks"]
+             if "notebook_task" in task]
+    assert len(paths) == 6
+    for path in paths:
+        notebook = (ROOT / path).resolve()
+        assert notebook.is_file() and notebook.relative_to(ROOT).as_posix() in tracked, path
+        text = notebook.read_text(encoding="utf-8")
+        assert text.startswith("# Databricks notebook source"), path
+        for target in re.findall(r"^# MAGIC %run (\S+)$", text, flags=re.M):
+            assert (notebook.parent / (target + ".py")).resolve().is_file(), (path, target)
+
+
+def test_the_notebook_folder_never_shadows_the_databricks_sdk():
+    # databricks/ holds notebooks, not a package. With an __init__.py (or a databricks.py at
+    # the root) it would shadow the databricks-sdk distribution wherever the repository comes
+    # before site-packages on the path: under pytest, and on the cluster, where run_task.py and
+    # the job scripts put the bundle root first.
+    assert not (ROOT / "databricks" / "__init__.py").exists()
+    assert not (ROOT / "databricks.py").exists()
+
+
 def test_every_dispatched_task_names_its_task_and_passes_parameters_it_accepts():
     names = set()
     for job_name, task in _dispatched():
@@ -59,6 +86,7 @@ def test_the_drift_check_runs_on_demand_once_at_a_time_and_the_daily_job_has_no_
     assert [t["task_key"] for t in daily["tasks"]] == [
         "ingest", "severity_score", "cutting_plan", "optimize_obt"]
     assert not (ROOT / "nb_drift.py").exists()
+    assert not (ROOT / "databricks" / "notebooks" / "nb_drift.py").exists()
     job = jobs["steeldefect_drift_check"]
     assert "schedule" not in job and job["max_concurrent_runs"] == 1
     assert job["email_notifications"]["on_failure"] == ["${var.alert_email}"]
@@ -105,9 +133,9 @@ def test_the_ab_decision_job_runs_the_gate_one_run_at_a_time():
     assert model == "main.steeldefect.steeldefect_segmenter"
     demo = jobs["steeldefect_registry_demo"]["tasks"]
     assert [(t["task_key"], t["notebook_task"]["notebook_path"]) for t in demo] == [
-        ("register_versions", "./nb_ab.py")]
+        ("register_versions", "./databricks/notebooks/nb_ab.py")]
     [demo_model] = re.findall(r'^MODEL = "([^"]+)"$',
-                              (ROOT / "nb_ab.py").read_text(encoding="utf-8"), flags=re.M)
+                              (ROOT / "databricks" / "notebooks" / "nb_ab.py").read_text(encoding="utf-8"), flags=re.M)
     assert demo_model == "main.steeldefect.steeldefect_segmenter_registry_demo" != model
 
 

@@ -21,7 +21,7 @@ BACKEND_CHOOSERS = {
     ("defect_clustering/pipeline/train_pipeline.py", "main"),
     ("defect_clustering/scripts/make_umap_plots.py", "main"),
     ("flatness_clustering/pipeline/train_pipeline.py", "main"),
-    ("make_headline_figures.py", "main"),
+    ("scripts/make_headline_figures.py", "main"),
     ("steeldefect_active_learning/pipeline/main_pipeline.py", "main"),
     ("steeldefect_ssl/eval/render_plots.py", "main"),
     ("steeldefect_ssl/pipeline/run_pipeline.py", "main"),
@@ -93,7 +93,9 @@ def test_every_listed_command_line_still_chooses_one():
 
 
 def test_importing_the_plotting_modules_leaves_the_backend_alone():
-    code = ("import matplotlib; matplotlib.use('svg'); import importlib; "
+    # The subprocess runs from the root; scripts/ holds make_headline_figures, outside packages.
+    code = ("import sys; sys.path.insert(0, 'scripts'); "
+            "import matplotlib; matplotlib.use('svg'); import importlib; "
             f"[importlib.import_module(m) for m in {PLOTTING_MODULES!r}]; "
             "print(matplotlib.get_backend())")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)

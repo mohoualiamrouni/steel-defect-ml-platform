@@ -66,7 +66,7 @@ is logged raises; a registry that refuses the two versions afterwards keeps the 
 and the seeder prints the refusal.
 
 **Easiest — run the bundle's seed job** (after step 5's deploy). It runs
-`seed_notebook.py`, a self-contained version of this seeder without the MLflow step:
+`databricks/notebooks/seed_notebook.py`, a self-contained version of this seeder without the MLflow step:
 ```bash
 databricks bundle run steeldefect_seed -t dev
 ```
@@ -100,7 +100,7 @@ Open the run in **Workflows → steeldefect-obt-daily → the run** and screensh
 **task graph** (ingest → severity_score → cutting_plan, + optimize_obt). → **figure 1**.
 
 ## 7. MLflow → screenshot #2
-Run `databricks bundle run steeldefect_registry_demo -t dev`. Its `nb_ab.py` registers
+Run `databricks bundle run steeldefect_registry_demo -t dev`. Its `databricks/notebooks/nb_ab.py` registers
 two versions of a demo model of its own (`main.steeldefect.steeldefect_segmenter_registry_demo`)
 and sets their `champion` / `challenger` aliases; it logs no accuracy and runs no A/B
 test. Each run points `@champion` at the oldest version, which is why it never writes the
@@ -256,7 +256,7 @@ embedding model, so the job refuses it.
 - **The seed, registry demo and daily OBT jobs run stand-in notebooks.** On the
   serverless workspace used, reading workspace `.py` files failed with
   `409 BlobCustomerSpecifiedEncryptionMismatch`, so the 6 tasks of these jobs run
-  simplified, self-contained notebooks (`seed_notebook.py`, `nb_*.py`): for example a
+  simplified, self-contained notebooks (`databricks/notebooks/seed_notebook.py`, `nb_*.py`): for example a
   least-squares severity model with a fixed band instead of XGBoost + CQR, an append
   of a fixed synthetic batch instead of a `MERGE` at ingest, and a registry step with
   no A/B test. The AL, A/B decision, drift check, regroup, SSL and flatness jobs call the tested
@@ -274,7 +274,7 @@ embedding model, so the job refuses it.
 
 The data-quality gate, dead-letter table, dispatcher traceback and idempotent `MERGE`
 below belong to the tested package (`steeldefect_platform/ingestion.py`,
-`run_task.py`). The bundle's stand-in daily job has none of them: its `nb_ingest.py`
+`run_task.py`). The bundle's stand-in daily job has none of them: its `databricks/notebooks/nb_ingest.py`
 appends a fixed synthetic batch, so re-running it duplicates rows.
 
 ### SLOs & what to monitor

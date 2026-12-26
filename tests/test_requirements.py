@@ -18,6 +18,9 @@ import pytest
 from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
+#: The folders whose modules are imported by name, outside any package (conftest.py puts them
+#: on the import path).
+IMPORT_PATH_DIRS = {"scripts"}
 
 #: Modules whose distribution goes by another name.
 DISTRIBUTION = {"PIL": "pillow", "cv2": "opencv-python-headless", "sklearn": "scikit-learn",
@@ -58,8 +61,13 @@ def _is_test(path):
 def _third_party_imports():
     """``{module: files that import it}``, without the standard library and this repository."""
     files = _tracked_python_files()
-    first_party = ({f.split("/")[0] for f in files if "/" in f}
-                   | {Path(f).stem for f in files if "/" not in f})
+    # This repository's modules: its top-level folders, the modules at its root, and the
+    # command-line modules of the folders conftest.py puts on the import path.
+    # databricks/ holds Databricks notebooks, not a package, and shares its name with the
+    # databricks-sdk distribution: an import of databricks must stay a third-party import.
+    first_party = ({f.split("/")[0] for f in files if "/" in f and not f.startswith("databricks/")}
+                   | {Path(f).stem for f in files if "/" not in f}
+                   | {Path(f).stem for f in files if Path(f).parent.as_posix() in IMPORT_PATH_DIRS})
     found = {}
     for f in files:
         for node in ast.walk(ast.parse((ROOT / f).read_text(encoding="utf-8"))):
