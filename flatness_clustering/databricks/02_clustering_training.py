@@ -26,7 +26,7 @@ Output:
 
 The job never moves the registry alias that ``03_online_assignment.py`` serves
 (``@champion``): a new clustering renumbers the clusters, so serving it is a decision taken
-after reading its run, by setting the alias by hand (DEPLOY_RUNBOOK.md).
+after reading its run, by setting the alias by hand (docs/deploy-runbook.md).
 
 Entry point: ``main(spark, ...)``, called by ``steeldefect_platform/run_task.py`` as the
 ``flatness_train`` task of the bundle.

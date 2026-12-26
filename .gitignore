@@ -18,7 +18,11 @@ _verify_*.py
 # ~10 MB per-file workspace limit) and out of git. The report lives in Overleaf.
 *.pdf
 tn-report/
-docs/
+# docs/ holds private local material (internship, references) beside the public documents:
+# everything in it is ignored except the public files and folders listed here.
+docs/*
+!docs/deploy-runbook.md
+!docs/model-card.md
 figures/
 
 # Heavy data artifacts — NOT needed on the cluster (the seed generates its own

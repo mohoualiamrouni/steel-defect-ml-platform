@@ -100,7 +100,7 @@ def promote(model_name: str, version: int, alias: str = PROD_ALIAS,
     :func:`promote_if_champion`, which first checks that the alias still points at the
     model B was compared with). The registry round trip of
     ``demo_industrialization.demo_registry`` uses it, and a rollback does the same write
-    by hand (DEPLOY_RUNBOOK.md). Uses the alias API (MLflow >= 2.9); falls back to the
+    by hand (docs/deploy-runbook.md). Uses the alias API (MLflow >= 2.9); falls back to the
     deprecated stage transition on older MLflow, logging which path was taken rather than
     failing silently.
     """

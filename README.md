@@ -390,7 +390,7 @@ laptop CPU with Python 3.12 and no GPU; the platform demo above took 2.5 minutes
 - **P1** reads its images from `steeldefect_active_learning/data/sample_images`. The
   generator's own default folder is relative to the current one, hence `--output_dir`.
 
-To deploy on Databricks, see [`DEPLOY_RUNBOOK.md`](DEPLOY_RUNBOOK.md)
+To deploy on Databricks, see [`docs/deploy-runbook.md`](docs/deploy-runbook.md)
 (`databricks bundle validate / deploy / run`). CI (`.github/workflows/ci.yml`) runs on
 every pull request, on every push to main and every Monday. The job `test` runs a syntax
 check and the test suites with the newest release of each dependency, the CPU builds of
@@ -545,7 +545,7 @@ decisions, and the 45 files of H6's code and gate configuration) and that its he
 H6's registered one exactly. The parity
 criteria and the latency protocol were committed and pushed before the runs
 (`steeldefect_serving/PROTOCOL_SERVING.md`); the model card is
-`steeldefect_serving/MODEL_CARD.md`.
+`docs/model-card.md`.
 
 ```bash
 python run_serving_neu.py    # rebuild, package and check from NEU-DET (7 minutes, DINOv2 cache)
@@ -785,7 +785,9 @@ steeldefect_serving/     ONNX export, ONNX Runtime API and batch mode, container
 steeldefect_monitoring/  drift test permuting whole coils, novelty scores, their protocol
 Dockerfile             the serving container (runtime only, model mounted read-only)
 databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
-DEPLOY_RUNBOOK.md      deploy and operate
+docs/                  deploy runbook, model card
+databricks/notebooks/  the bundle's stand-in notebooks
+scripts/               the headline figures
 ```
 
 ## License
