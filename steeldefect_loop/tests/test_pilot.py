@@ -1,7 +1,7 @@
-"""The pilot's code (PILOT.md): folds built like the test, the loop's schedule, the analysis on
-predictions whose answer is known, the pilot's own uncertainty against the registered analysis,
-the power and the rule, and the runner's checks. The schedule runs on synthetic vectors drawn
-for the manifest's pool."""
+"""The pilot's code (docs/protocols/h6-pilot.md): folds built like the test, the loop's schedule,
+the analysis on predictions whose answer is known, the pilot's own uncertainty against the
+registered analysis, the power and the rule, and the runner's checks. The schedule runs on
+synthetic vectors drawn for the manifest's pool."""
 import hashlib
 import json
 from pathlib import Path
@@ -404,7 +404,7 @@ def test_the_runner_wants_the_plan_committed_and_pushed(monkeypatch):
     assert runner.check_committed_and_pushed()["remote_branches"] == [
         "origin/feat/loop-experiment"]
     for key, value, message in (("ls-files", "", "commit the plan"),
-                                ("status", " M steeldefect_loop/PILOT.md\n", "commit the plan"),
+                                ("status", " M docs/protocols/h6-pilot.md\n", "commit the plan"),
                                 ("branch", "", "push the commit")):
         changed = {**answers, key: value}
         monkeypatch.setattr(runner, "_git", lambda *args, a=changed: a[args[0]])
@@ -444,10 +444,9 @@ def test_the_plan_s_digest_leaves_out_its_results(tmp_path):
             runner.plan_sha256(str(plan))
 
 
-SUMMARY = ROOT / "outputs_loop_pilot_neu_summary.json"
+SUMMARY = ROOT / "results" / "neu" / "outputs_loop_pilot_neu_summary.json"
 
 
-@pytest.mark.skipif(not SUMMARY.exists(), reason="the pilot has not run yet")
 def test_the_tracked_summary_follows_the_plan():
     import run_loop_pilot_neu as runner
 

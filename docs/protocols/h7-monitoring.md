@@ -331,3 +331,15 @@ above this heading (`b74ac1cc…`), and a test compares it.
   `drift.py` still says that `steeldefect_platform.drift.mmd_drift` is left for the OBT's CNN
   cohorts: that is no longer so, but `drift.py` is frozen with these results (its digest is
   in the summary) and keeps its text. No code that ran changed.
+- **The files moved (26/12/2026).** This protocol was
+  `steeldefect_monitoring/PROTOCOL_MONITORING.md`. Its runner is now
+  `experiments/neu/run_monitoring_neu.py`, its summary
+  `results/neu/outputs_monitoring_neu_summary.json` and the check's record
+  `results/neu/checks/outputs_monitoring_check.json`. The text above the notes is unchanged, so its
+  SHA-256 is still the summary's; the paths it cites are the old ones (`docs/protocols/README.md`
+  maps them). In the runner only paths changed: `docs/provenance/moves.json` lists each edited line
+  and `tests/test_provenance.py` replays them. `check.py` did not change, since its record holds
+  its digest. It imports the H5-G runner by name, so it now runs as `PYTHONPATH=experiments/neu
+  python -m steeldefect_monitoring.check`. It still writes its record at the root: compare that
+  file with the tracked record, then delete it, since the provenance test reports the old path of a
+  moved file.

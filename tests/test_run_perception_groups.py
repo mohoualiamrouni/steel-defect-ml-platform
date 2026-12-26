@@ -1,6 +1,6 @@
-"""The H5-G runner (run_perception_neu_groups.py): the files it is tied to, the facts its
-protocol states about the tracked manifest, its checks before any fit, and one run from end
-to end on generated images. Nothing here reads NEU-DET or its embeddings."""
+"""The H5-G runner (experiments/neu/run_perception_neu_groups.py): the files it is tied to, the
+facts its protocol states about the tracked manifest, its checks before any fit, and one run from
+end to end on generated images. Nothing here reads NEU-DET or its embeddings."""
 import argparse
 import copy
 import hashlib
@@ -18,6 +18,7 @@ from PIL import Image
 import run_neu_p1p2 as neu
 import run_perception_neu_groups as runner
 from steeldefect_perception import groups, protocol
+from steeldefect_platform import provenance
 from steeldefect_simulator import manifest, split
 from steeldefect_simulator.annotations import ImageBoxes
 
@@ -42,8 +43,9 @@ def _tracked():
 
 
 def test_the_frozen_files_are_the_tracked_ones():
+    # groups.FROZEN names H5's summary where it was when H5-G was registered
     for name, digest in groups.FROZEN.items():
-        assert runner.sha256_file(ROOT / name) == digest, name
+        assert runner.sha256_file(ROOT / provenance.current_path(name)) == digest, name
     assert runner.check_frozen() == groups.FROZEN
     assert runner.sha256_file(runner.PAIRS_BELOW) == runner.PAIRS_BELOW_SHA256
 
@@ -116,7 +118,8 @@ def test_the_audit_counts_the_leaks_already_published():
     h5 = protocol.neu_split(y)
     parts = groups.audit_parts(h5["test"], protocol.labeled_draws(h5["pool"]), pairs,
                                matched["group"])
-    with open(ROOT / "outputs_simulator_neu_summary.json", encoding="utf-8") as fh:
+    simulator = ROOT / "results" / "neu" / "outputs_simulator_neu_summary.json"
+    with open(simulator, encoding="utf-8") as fh:
         published = json.load(fh)["h5_test_overlap"]
     assert (parts == "a").sum(axis=1).tolist() == \
         published["with_a_near_duplicate_among_the_50_labeled"]["per_set"]
@@ -464,17 +467,19 @@ def test_the_tracked_summary_follows_from_its_own_numbers():
     assert summary["code"]["files"]["steeldefect_perception/protocol.py"] == \
         groups.FROZEN["steeldefect_perception/protocol.py"]
     # the code of the registered run is unchanged. These three files are frozen from that run
-    # on: its summary is not written again, so a later change goes to a new module
+    # on: its summary is not written again, so a later change goes to a new module. The
+    # summary, written before the migration, names the files where they were then
     for name in ("steeldefect_perception/groups.py", "steeldefect_perception/protocol.py",
-                 "run_perception_neu_groups.py"):
-        assert summary["code"]["files"][name] == runner.sha256_file(ROOT / name), (
+                 "experiments/neu/run_perception_neu_groups.py"):
+        key, digest = provenance.lookup(summary["code"]["files"], name)
+        assert digest == provenance.expected_digest(key), (
             f"{name} is not the file that ran H5-G: it is frozen, put the change in another "
             f"module")
     audit = summary["audit_of_h5"]
     assert [audit["counts"][p]["cases"] for p in "abc"] == [270, 701, 6229]
     assert summary["labeled_sets"]["images_sharing_a_group_per_set"] == shared_in_sets()
     # the protocol as it was when the run started: what stands above its notes after the run
-    text = (ROOT / "steeldefect_perception" / "PROTOCOL_GROUPS.md").read_bytes()
+    text = (ROOT / "docs" / "protocols" / "h5g-perception-by-group.md").read_bytes()
     registered = text.split(b"\n## Notes after the run\n")[0]
     assert hashlib.sha256(registered).hexdigest() == summary["protocol"]["sha256"]
     assert summary["code"]["tracked_files_unchanged"] is True

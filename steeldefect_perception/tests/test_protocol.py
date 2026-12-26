@@ -1,6 +1,6 @@
-"""The pre-registered analysis of PROTOCOL.md, on synthetic embeddings: the split, the labeled
-sets, the metrics against scikit-learn and SciPy, and the intervals on cases whose answer is
-known."""
+"""The pre-registered analysis of docs/protocols/h5-perception.md, on synthetic embeddings: the
+split, the labeled sets, the metrics against scikit-learn and SciPy, and the intervals on cases
+whose answer is known."""
 import numpy as np
 import pytest
 from scipy.stats import binomtest

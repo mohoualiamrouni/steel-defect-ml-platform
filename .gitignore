@@ -23,6 +23,9 @@ tn-report/
 docs/*
 !docs/deploy-runbook.md
 !docs/model-card.md
+!docs/protocols/
+!docs/provenance/
+!docs/simulator.md
 figures/
 
 # Heavy data artifacts — NOT needed on the cluster (the seed generates its own

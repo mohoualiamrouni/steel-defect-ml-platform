@@ -1,13 +1,13 @@
 """H5 on the public NEU-DET dataset: frozen DINOv2 ViT-S/14 against frozen ImageNet
 EfficientNet-B0, the same head, 50 labels: the protocol pre-registered in
-``steeldefect_perception/PROTOCOL.md`` (committed before any result).
+``docs/protocols/h5-perception.md`` (committed before any result).
 
-    python run_perception_neu.py [--neu-root FOLDER] [--recompute-features]
+    python experiments/neu/run_perception_neu.py [--neu-root FOLDER] [--recompute-features]
 
-Writes ``outputs_perception_neu_summary.json`` (tracked): the primary comparison and its
+Writes ``results/neu/outputs_perception_neu_summary.json`` (tracked): the primary comparison and its
 interval, the McNemar counts, the calibration of each head, the extraction time, the
 images' fingerprint, the weights' digests and the environment. The embeddings are cached
-with their record, as ``run_neu_p1p2.py`` caches its own (the EfficientNet-B0 cache is the
+with their record, as ``experiments/neu/run_neu_p1p2.py`` caches its own (the EfficientNet-B0 cache is the
 same file): ``steeldefect_perception/outputs/neu_dinov2_vits14.npy``.
 
 The embeddings and the analysis run with the numerical libraries on one thread, as the
@@ -24,7 +24,7 @@ from importlib import metadata
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 import run_neu_p1p2 as neu  # noqa: E402
@@ -32,7 +32,7 @@ from steeldefect_perception import protocol  # noqa: E402
 from steeldefect_perception.backbones import DINOV2, Dinov2Backbone  # noqa: E402
 
 OUT = os.path.join(HERE, "steeldefect_perception", "outputs")
-SUMMARY = os.path.join(HERE, "outputs_perception_neu_summary.json")
+SUMMARY = os.path.join(HERE, "results/neu/outputs_perception_neu_summary.json")
 SRC = "neu-det-v1"
 PRIMARY = ("dinov2_vits14", "efficientnet_b0")
 
@@ -106,7 +106,7 @@ def main(argv=None):
     primary = result["primary"]
     summary = {
         "source_version": SRC, "dataset": "NEU-DET (public)", "classes": classes,
-        "protocol": "steeldefect_perception/PROTOCOL.md",
+        "protocol": "docs/protocols/h5-perception.md",
         "hypothesis": "H5: frozen DINOv2 ViT-S/14 beats frozen ImageNet EfficientNet-B0, "
                       "same head, 50 labels",
         "split": {name: len(idx) for name, idx in split.items()},

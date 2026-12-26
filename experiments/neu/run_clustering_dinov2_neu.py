@@ -1,17 +1,17 @@
-"""H8, clustering on DINOv2 on NEU-DET (``defect_clustering/PROTOCOL_H8.md``).
+"""H8, clustering on DINOv2 on NEU-DET (``docs/protocols/h8-clustering-dinov2.md``).
 
-    python run_clustering_dinov2_neu.py            # about two hours, on one thread
-    python run_clustering_dinov2_neu.py --check    # the checks and H2's recomputation only
+    python experiments/neu/run_clustering_dinov2_neu.py            # about two hours, on one thread
+    python experiments/neu/run_clustering_dinov2_neu.py --check    # the checks and H2's recomputation only
 
 1. The checks before anything is computed: the libraries are the lock's; the calibration's
-   record (``outputs_clustering_h8_check.json``) was computed by the code as it is and chose
+   record (``results/neu/checks/outputs_clustering_h8_check.json``) was computed by the code as it is and chose
    the interval :data:`INTERVAL` names; the three caches are the ones the protocol names
    (SHA-256) and were computed from the folder's images; the rows are matched to the manifest
    by file; the units are the protocol's. Then, unless ``--check``: the protocol, the code, the
    calibration and the tests are committed and pushed, no tracked file differs from the commit
    and no file under defect_clustering/ is untracked; no summary of an earlier run exists.
 2. H2 computed again from the EfficientNet and morphology caches on the 1,800 images, as
-   ``run_neu_p1p2.py`` computed it: its five published numbers must come back. These are H2's
+   ``experiments/neu/run_neu_p1p2.py`` computed it: its five published numbers must come back. These are H2's
    numbers recomputed; nothing new is read.
 3. The test's 360 rows are set to NaN in the DINOv2 cache when it is loaded, and dropped from
    every cache after H2's recomputation: every representation, clustering and score of H8 sees
@@ -21,7 +21,7 @@
    bootstrap (2,000 resamples, every representation fitted again with one shared seed per
    resample), the secondary analyses, and the bounds' Monte Carlo spread.
 
-The summary (``outputs_clustering_dinov2_neu_summary.json``) is written whatever H8 gives.
+The summary (``results/neu/outputs_clustering_dinov2_neu_summary.json``) is written whatever H8 gives.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ from importlib import metadata
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 import run_loop_h6_neu as h6run  # noqa: E402
@@ -47,13 +47,13 @@ import run_perception_neu_groups as h5g  # noqa: E402
 from defect_clustering.analysis import h8  # noqa: E402
 from steeldefect_perception import groups  # noqa: E402
 
-PROTOCOL_FILE = "defect_clustering/PROTOCOL_H8.md"
+PROTOCOL_FILE = "docs/protocols/h8-clustering-dinov2.md"
 PROTOCOL = os.path.join(HERE, *PROTOCOL_FILE.split("/"))
 NOTES_MARK = "\n## Notes after the run\n"
-SUMMARY = os.path.join(HERE, "outputs_clustering_dinov2_neu_summary.json")
-CHECK_FILE = "outputs_clustering_h8_check.json"
+SUMMARY = os.path.join(HERE, "results/neu/outputs_clustering_dinov2_neu_summary.json")
+CHECK_FILE = "results/neu/checks/outputs_clustering_h8_check.json"
 CHECK = os.path.join(HERE, CHECK_FILE)
-H2_SUMMARY_FILE = "outputs_neu_p1p2_summary.json"
+H2_SUMMARY_FILE = "results/neu/outputs_neu_p1p2_summary.json"
 H2_SUMMARY = os.path.join(HERE, H2_SUMMARY_FILE)
 #: The caches H8 reads besides DINOv2's (which ``run_loop_h6_neu.load_inputs`` checks against
 #: ``414dae7b…``), with the SHA-256 the protocol fixes.
@@ -64,11 +64,11 @@ CACHE_SHA256 = {
     "morphology_v4": "7d4c41ff4398ab29f71c63a2fa873a9083315dca5eb4066ec3936393fc9cf8c1"}
 #: The code the run executes and the published numbers it reads: their SHA-256 are taken before
 #: the first computation and before the summary is written.
-CODE = ("run_clustering_dinov2_neu.py", "defect_clustering/analysis/h8.py",
+CODE = ("experiments/neu/run_clustering_dinov2_neu.py", "defect_clustering/analysis/h8.py",
         "defect_clustering/analysis/group_analysis.py",
         "defect_clustering/features/feature_fusion.py", "steeldefect_perception/groups.py",
-        "steeldefect_simulator/manifest.py", "run_loop_h6_neu.py", "run_neu_p1p2.py",
-        "run_perception_neu_groups.py", H2_SUMMARY_FILE, "requirements-lock.txt")
+        "steeldefect_simulator/manifest.py", "experiments/neu/run_loop_h6_neu.py", "experiments/neu/run_neu_p1p2.py",
+        "experiments/neu/run_perception_neu_groups.py", H2_SUMMARY_FILE, "requirements-lock.txt")
 #: Committed with the protocol, not run by it: tracked and unchanged too.
 ARTEFACTS = ("defect_clustering/analysis/h8_check.py", CHECK_FILE,
              "defect_clustering/tests/test_h8.py", "defect_clustering/tests/test_run_h8.py")
@@ -108,7 +108,7 @@ SECONDARY_PAIRS = {"s1_h2_pair": ("fusion_95", "dinov2_pca50_h2"),
                    "s3c_backbones": ("dinov2_95", "effnet_95")}
 #: The bootstrap's seed for the primary bounds' Monte Carlo spread, which decides nothing.
 SPREAD_STATES = tuple(range(43, 53))
-#: H2's published numbers (``outputs_neu_p1p2_summary.json``, ``P2_H2``) its recomputation
+#: H2's published numbers (``results/neu/outputs_neu_p1p2_summary.json``, ``P2_H2``) its recomputation
 #: must give.
 H2_KEYS = ("cnn_only_nmi", "fusion_nmi", "delta_nmi", "delta_ci", "fusion_ari")
 HYPOTHESIS = ("H8: in the DINOv2 ViT-S/14 space, fusing the 48 morphology descriptors raises "
@@ -253,7 +253,7 @@ def load_caches(images) -> tuple:
             raise Stop(f"{relative} would be computed again: H8 reads the caches only")
 
         if not os.path.exists(path):
-            raise Stop(f"{relative} is absent: run run_neu_p1p2.py, which computes and caches it")
+            raise Stop(f"{relative} is absent: run experiments/neu/run_neu_p1p2.py, which computes and caches it")
         found = sha256_file(path)
         if found != CACHE_SHA256[name]:
             raise Stop(f"{relative} is not the cache the protocol names (SHA-256 {found[:12]})")
@@ -299,7 +299,7 @@ def published_h2(path=None) -> dict:
 
 
 def reproduce_h2(X_cnn: np.ndarray, X_morph: np.ndarray, y: np.ndarray, published: dict) -> dict:
-    """H2 computed again (``run_ablation``, as ``run_neu_p1p2.py`` ran it, with H2's number of
+    """H2 computed again (``run_ablation``, as ``experiments/neu/run_neu_p1p2.py`` ran it, with H2's number of
     resamples): its five published numbers must come back exactly."""
     from defect_clustering.analysis.group_analysis import h2_verdict, run_ablation
 

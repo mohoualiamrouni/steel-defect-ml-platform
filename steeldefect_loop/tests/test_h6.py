@@ -1,6 +1,7 @@
-"""H6's code (PROTOCOL_H6.md): the design's constants, the readings, the analysis on predictions
-whose answer is known, the runner's checks, a run of the runner's ``run`` on the CI's world
-with its analysis-only path, and the tracked summary against the protocol and the frozen code."""
+"""H6's code (docs/protocols/h6-inspection-loop.md): the design's constants, the readings, the
+analysis on predictions whose answer is known, the runner's checks, a run of the runner's ``run``
+on the CI's world with its analysis-only path, and the tracked summary against the protocol and
+the frozen code."""
 import argparse
 import hashlib
 import json
@@ -13,10 +14,12 @@ import pytest
 from steeldefect_loop import h6, pilot
 from steeldefect_perception import groups as group_tools
 from steeldefect_perception import protocol
+from steeldefect_platform import provenance
 
 ROOT = Path(__file__).resolve().parents[2]
-SUMMARY = ROOT / "outputs_loop_h6_neu_summary.json"
-FROZEN = ("steeldefect_loop/h6.py", "run_loop_h6_neu.py", "steeldefect_loop/gate_neu.yaml")
+SUMMARY = ROOT / "results" / "neu" / "outputs_loop_h6_neu_summary.json"
+FROZEN = ("steeldefect_loop/h6.py", "experiments/neu/run_loop_h6_neu.py",
+          "steeldefect_loop/gate_neu.yaml")
 
 
 def test_the_design_s_constants():
@@ -439,7 +442,7 @@ def test_the_loaded_modules_skip_relative_and_missing_files(monkeypatch):
     monkeypatch.setitem(sys.modules, "h6_missing", types.SimpleNamespace(
         __file__=str(ROOT / "steeldefect_loop" / "no_such_module.py")))
     found = runner.loaded_modules()
-    assert "steeldefect_loop/h6.py" in found and "run_loop_h6_neu.py" in found
+    assert "steeldefect_loop/h6.py" in found and "experiments/neu/run_loop_h6_neu.py" in found
     assert not any(name.endswith(("_ops.py", "no_such_module.py")) for name in found)
     assert found["steeldefect_loop/h6.py"] == hashlib.sha256(
         (ROOT / "steeldefect_loop" / "h6.py").read_bytes()).hexdigest()
@@ -606,14 +609,14 @@ def test_the_protocol_holds_no_placeholder():
     assert "⟦" not in text and "⟧" not in text
 
 
-@pytest.mark.skipif(not SUMMARY.exists(), reason="H6 has not run yet")
 def test_the_tracked_summary_follows_the_protocol_and_the_frozen_code():
     import run_loop_h6_neu as runner
 
     summary = json.loads(SUMMARY.read_text(encoding="utf-8"))
     assert summary["protocol"]["sha256"] == runner.protocol_sha256()
+    # a summary written before the migration names the files where they were then
     for name in FROZEN:
-        digest = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
-        assert summary["code"]["files"][name] == digest, f"{name} changed since the run"
+        key, digest = provenance.lookup(summary["code"]["files"], name)
+        assert digest == provenance.expected_digest(key), f"{name} changed since the run"
     assert summary["results"]["primary"]["reading"] in h6.READINGS
     assert summary["design"]["seeds"] == list(h6.SEEDS)

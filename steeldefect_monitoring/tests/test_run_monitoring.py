@@ -12,6 +12,7 @@ from PIL import Image
 import run_monitoring_neu as runner
 from steeldefect_monitoring import check
 from steeldefect_monitoring import protocol as P
+from steeldefect_platform import provenance
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -27,23 +28,21 @@ def test_the_protocol_is_hashed_above_its_notes(tmp_path):
 
 
 #: The code whose results the tracked summary holds: changing it needs a new run.
-FROZEN = ("run_monitoring_neu.py", "steeldefect_monitoring/drift.py",
+FROZEN = ("experiments/neu/run_monitoring_neu.py", "steeldefect_monitoring/drift.py",
           "steeldefect_monitoring/streams.py", "steeldefect_monitoring/corruptions.py",
           "steeldefect_monitoring/novelty.py", "steeldefect_monitoring/protocol.py",
           "steeldefect_monitoring/analysis.py")
 
 
-@pytest.mark.skipif(not os.path.exists(runner.SUMMARY),
-                    reason="the NEU-DET run has not been made in this checkout")
 def test_the_tracked_summary_follows_the_protocol_and_the_frozen_code():
     with open(runner.SUMMARY, encoding="utf-8") as fh:
         summary = json.load(fh)
     assert summary["protocol"]["sha256"] == runner.protocol_sha256()
     assert "void" not in summary
+    # a summary written before the migration names the files where they were then
     for name in FROZEN:
-        with open(os.path.join(ROOT, *name.split("/")), "rb") as fh:
-            digest = hashlib.sha256(fh.read()).hexdigest()
-        assert summary["code"]["files"][name] == digest, f"{name} changed since the run"
+        key, digest = provenance.lookup(summary["code"]["files"], name)
+        assert digest == provenance.expected_digest(key), f"{name} changed since the run"
     # Every count follows from the p-values recorded with it, and the readings from the counts.
     drift = summary["drift"]
     cells = [drift["d1_level"], *drift["d4_coil_power"].values()]
@@ -265,9 +264,7 @@ def test_the_bootstrap_calibration_check_runs():
 
 
 def test_the_recorded_check_is_the_protocols():
-    path = os.path.join(ROOT, "outputs_monitoring_check.json")
-    if not os.path.exists(path):
-        pytest.skip("the check has not been run in this checkout")
+    path = os.path.join(ROOT, "results", "neu", "checks", "outputs_monitoring_check.json")
     with open(path, encoding="utf-8") as fh:
         recorded = json.load(fh)
     # Probabilities to 1e-12: SciPy's binomial distribution differs in the last digits between

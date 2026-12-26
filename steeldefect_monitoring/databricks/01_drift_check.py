@@ -4,9 +4,9 @@ The platform's ``drift_monitor`` task (``steeldefect_platform.run_task``; the bu
 ``steeldefect_drift_check`` job, run on demand) calls :func:`main`. The test is
 :class:`steeldefect_monitoring.drift.DriftMonitor`: the unbiased MMD^2 between the two
 campaigns' embeddings, aggregated over six bandwidths, with a p-value from permutations of
-whole coils. ``PROTOCOL_MONITORING.md`` measured why whole coils: on windows of coils, a test
-that permutes single images alarmed on every window of its D3 runs, the coil-permuted test held
-its level.
+whole coils. ``docs/protocols/h7-monitoring.md`` measured why whole coils: on windows of coils,
+a test that permutes single images alarmed on every window of its D3 runs, the coil-permuted
+test held its level.
 
 **What is tested.** The null is that the coils of the two campaigns are exchangeable:
 independent draws from one population of coils, each coil complete. An alarm (``p <= alpha``)

@@ -101,3 +101,12 @@ no antialiasing, a scale factor of (16 + 0.1) / 37). With that same interpolatio
 reference, the two embeddings are equal: the largest difference is 0. transformers 4.57.2
 as installed resamples to the size 16 × 16 without the 0.1, which leaves a cosine of at
 least 0.9963 with this embedding. Nothing else in the protocol changes.
+
+## Notes after the run
+
+- **The files moved (26/12/2026).** This protocol was `steeldefect_perception/PROTOCOL.md`. Its
+  runner is now `experiments/neu/run_perception_neu.py` and its summary
+  `results/neu/outputs_perception_neu_summary.json`. The text above is unchanged; the paths it
+  cites are the old ones (`docs/protocols/README.md` maps them). In the runner only paths changed:
+  `docs/provenance/moves.json` lists each edited line and `tests/test_provenance.py` replays them.
+  The protocol had no notes before this one.

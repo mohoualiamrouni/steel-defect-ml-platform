@@ -1,0 +1,1076 @@
+{
+ "description": "The migration of 26/12/2026: the files of the NEU runs left the repository root and the packages. Each entry gives a file's old and new path, its kind and its SHA-256 at the base commit. A runner's edits are the lines the migration changed: the rule of steeldefect_platform/provenance.py (old paths become new paths), its HERE line and the declared lines; tests/test_provenance.py replays them. Records and documents moved with their bytes; a document may gain dated notes below its mark, never above. Records keep the old paths and digests they were written with. stale_references: files that a record hashes and that did not move; they stay as they were, old paths included. edited_in_place: files that no record hashes, changed in the move's commit for the new paths; added: the files that commit added besides moves.json, so that the suite passes at that commit.",
+ "base": "c963e90dbcc6d72cb041f22af16692747404d85f",
+ "files": [
+  {
+   "old": "steeldefect_perception/PROTOCOL.md",
+   "new": "docs/protocols/h5-perception.md",
+   "kind": "document",
+   "sha256_before": "d1ed3ef6a2f2f857a2f73d39d40f51372c809d27731e719431028e28935da316",
+   "bytes_before": 6140,
+   "mark": "\n## Notes after the run\n",
+   "mark_before": false
+  },
+  {
+   "old": "steeldefect_perception/PROTOCOL_GROUPS.md",
+   "new": "docs/protocols/h5g-perception-by-group.md",
+   "kind": "document",
+   "sha256_before": "afcc6274282928f5bb9328f6d625b19d39e773ed92154ba172fe6613d8c0feaf",
+   "bytes_before": 18684,
+   "mark": "\n## Notes after the run\n",
+   "mark_before": true
+  },
+  {
+   "old": "steeldefect_loop/PROTOCOL_H6.md",
+   "new": "docs/protocols/h6-inspection-loop.md",
+   "kind": "document",
+   "sha256_before": "53af543ab01bc26521e433ecb51cc8b71be77fc74e32001abece9ab27a57ec13",
+   "bytes_before": 19353,
+   "mark": "\n## Notes after the run\n",
+   "mark_before": true
+  },
+  {
+   "old": "steeldefect_loop/PILOT.md",
+   "new": "docs/protocols/h6-pilot.md",
+   "kind": "document",
+   "sha256_before": "0b6918c9940dca9c285f4c7ce224357f9c32f42370777b2492134b5ad2c5d35b",
+   "bytes_before": 18349,
+   "mark": "\n## Results\n",
+   "mark_before": true
+  },
+  {
+   "old": "steeldefect_monitoring/PROTOCOL_MONITORING.md",
+   "new": "docs/protocols/h7-monitoring.md",
+   "kind": "document",
+   "sha256_before": "1b4cdcccb1eb3797ae801cd34ebe93528491b2a7160e096025775be8ec0ff6a4",
+   "bytes_before": 24786,
+   "mark": "\n## Notes after the run\n",
+   "mark_before": true
+  },
+  {
+   "old": "defect_clustering/PROTOCOL_H8.md",
+   "new": "docs/protocols/h8-clustering-dinov2.md",
+   "kind": "document",
+   "sha256_before": "bfc98878b93afb554fdb0c6258b47497d6329da6a7a525dcb0335ec32b24203f",
+   "bytes_before": 34906,
+   "mark": "\n## Notes after the run\n",
+   "mark_before": true
+  },
+  {
+   "old": "steeldefect_serving/PROTOCOL_SERVING.md",
+   "new": "docs/protocols/serving.md",
+   "kind": "document",
+   "sha256_before": "b3d88f129ca49b5888369c7d2ff7381f7bc6b8e12a437e8d657ea4912d42ac7b",
+   "bytes_before": 13671,
+   "mark": "\n## Notes after the run\n",
+   "mark_before": true
+  },
+  {
+   "old": "steeldefect_simulator/SIMULATOR.md",
+   "new": "docs/simulator.md",
+   "kind": "document",
+   "sha256_before": "7de86ca06af4c1f356b365872be5537893668fac5fe7e5a4e0d8074e74084575",
+   "bytes_before": 15492,
+   "mark": "\n## Notes after the run\n",
+   "mark_before": false
+  },
+  {
+   "old": "run_clustering_dinov2_neu.py",
+   "new": "experiments/neu/run_clustering_dinov2_neu.py",
+   "kind": "runner",
+   "sha256_before": "6cefbdd8e85c2341516423e40edb86115c80315e6ad0e8acf5f3ff3082f02b89",
+   "sha256_after": "0f9d52663cb1c9ef6927c7618f5f842feb9c4dab14416ea55d7f6dc50c9c7c47",
+   "edits": [
+    {
+     "line": 1,
+     "before": "\"\"\"H8, clustering on DINOv2 on NEU-DET (``defect_clustering/PROTOCOL_H8.md``).",
+     "after": "\"\"\"H8, clustering on DINOv2 on NEU-DET (``docs/protocols/h8-clustering-dinov2.md``)."
+    },
+    {
+     "line": 3,
+     "before": "    python run_clustering_dinov2_neu.py            # about two hours, on one thread",
+     "after": "    python experiments/neu/run_clustering_dinov2_neu.py            # about two hours, on one thread"
+    },
+    {
+     "line": 4,
+     "before": "    python run_clustering_dinov2_neu.py --check    # the checks and H2's recomputation only",
+     "after": "    python experiments/neu/run_clustering_dinov2_neu.py --check    # the checks and H2's recomputation only"
+    },
+    {
+     "line": 7,
+     "before": "   record (``outputs_clustering_h8_check.json``) was computed by the code as it is and chose",
+     "after": "   record (``results/neu/checks/outputs_clustering_h8_check.json``) was computed by the code as it is and chose"
+    },
+    {
+     "line": 14,
+     "before": "   ``run_neu_p1p2.py`` computed it: its five published numbers must come back. These are H2's",
+     "after": "   ``experiments/neu/run_neu_p1p2.py`` computed it: its five published numbers must come back. These are H2's"
+    },
+    {
+     "line": 24,
+     "before": "The summary (``outputs_clustering_dinov2_neu_summary.json``) is written whatever H8 gives.",
+     "after": "The summary (``results/neu/outputs_clustering_dinov2_neu_summary.json``) is written whatever H8 gives."
+    },
+    {
+     "line": 41,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 50,
+     "before": "PROTOCOL_FILE = \"defect_clustering/PROTOCOL_H8.md\"",
+     "after": "PROTOCOL_FILE = \"docs/protocols/h8-clustering-dinov2.md\""
+    },
+    {
+     "line": 53,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_clustering_dinov2_neu_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_clustering_dinov2_neu_summary.json\")"
+    },
+    {
+     "line": 54,
+     "before": "CHECK_FILE = \"outputs_clustering_h8_check.json\"",
+     "after": "CHECK_FILE = \"results/neu/checks/outputs_clustering_h8_check.json\""
+    },
+    {
+     "line": 56,
+     "before": "H2_SUMMARY_FILE = \"outputs_neu_p1p2_summary.json\"",
+     "after": "H2_SUMMARY_FILE = \"results/neu/outputs_neu_p1p2_summary.json\""
+    },
+    {
+     "line": 67,
+     "before": "CODE = (\"run_clustering_dinov2_neu.py\", \"defect_clustering/analysis/h8.py\",",
+     "after": "CODE = (\"experiments/neu/run_clustering_dinov2_neu.py\", \"defect_clustering/analysis/h8.py\","
+    },
+    {
+     "line": 70,
+     "before": "        \"steeldefect_simulator/manifest.py\", \"run_loop_h6_neu.py\", \"run_neu_p1p2.py\",",
+     "after": "        \"steeldefect_simulator/manifest.py\", \"experiments/neu/run_loop_h6_neu.py\", \"experiments/neu/run_neu_p1p2.py\","
+    },
+    {
+     "line": 71,
+     "before": "        \"run_perception_neu_groups.py\", H2_SUMMARY_FILE, \"requirements-lock.txt\")",
+     "after": "        \"experiments/neu/run_perception_neu_groups.py\", H2_SUMMARY_FILE, \"requirements-lock.txt\")"
+    },
+    {
+     "line": 111,
+     "before": "#: H2's published numbers (``outputs_neu_p1p2_summary.json``, ``P2_H2``) its recomputation",
+     "after": "#: H2's published numbers (``results/neu/outputs_neu_p1p2_summary.json``, ``P2_H2``) its recomputation"
+    },
+    {
+     "line": 256,
+     "before": "            raise Stop(f\"{relative} is absent: run run_neu_p1p2.py, which computes and caches it\")",
+     "after": "            raise Stop(f\"{relative} is absent: run experiments/neu/run_neu_p1p2.py, which computes and caches it\")"
+    },
+    {
+     "line": 302,
+     "before": "    \"\"\"H2 computed again (``run_ablation``, as ``run_neu_p1p2.py`` ran it, with H2's number of",
+     "after": "    \"\"\"H2 computed again (``run_ablation``, as ``experiments/neu/run_neu_p1p2.py`` ran it, with H2's number of"
+    }
+   ]
+  },
+  {
+   "old": "run_loop_h6_neu.py",
+   "new": "experiments/neu/run_loop_h6_neu.py",
+   "kind": "runner",
+   "sha256_before": "ef0b424dac0a8c266bc41c897084a048c8f934a87b5c9fe693d194373a840b52",
+   "sha256_after": "0accf9b4793e7aca199ed6259c6c8ff5270a8f991531ae917aa304b361aea1c6",
+   "edits": [
+    {
+     "line": 1,
+     "before": "\"\"\"H6, the inspection loop's experiment on NEU-DET (``steeldefect_loop/PROTOCOL_H6.md``).",
+     "after": "\"\"\"H6, the inspection loop's experiment on NEU-DET (``docs/protocols/h6-inspection-loop.md``)."
+    },
+    {
+     "line": 3,
+     "before": "    python run_loop_h6_neu.py                  # about 45 minutes, on one thread",
+     "after": "    python experiments/neu/run_loop_h6_neu.py                  # about 45 minutes, on one thread"
+    },
+    {
+     "line": 4,
+     "before": "    python run_loop_h6_neu.py --check          # the inputs' checks only",
+     "after": "    python experiments/neu/run_loop_h6_neu.py --check          # the inputs' checks only"
+    },
+    {
+     "line": 5,
+     "before": "    python run_loop_h6_neu.py --analyse-only   # after a stop once the test was read",
+     "after": "    python experiments/neu/run_loop_h6_neu.py --analyse-only   # after a stop once the test was read"
+    },
+    {
+     "line": 37,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 44,
+     "before": "PROTOCOL = os.path.join(HERE, \"steeldefect_loop\", \"PROTOCOL_H6.md\")",
+     "after": "PROTOCOL = os.path.join(HERE, \"docs\", \"protocols\", \"h6-inspection-loop.md\")"
+    },
+    {
+     "line": 45,
+     "before": "PROTOCOL_FILE = \"steeldefect_loop/PROTOCOL_H6.md\"",
+     "after": "PROTOCOL_FILE = \"docs/protocols/h6-inspection-loop.md\""
+    },
+    {
+     "line": 47,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_loop_h6_neu_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_loop_h6_neu_summary.json\")"
+    },
+    {
+     "line": 60,
+     "before": "CODE = (\"steeldefect_loop/h6.py\", \"run_loop_h6_neu.py\", GATE_FILE,",
+     "after": "CODE = (\"steeldefect_loop/h6.py\", \"experiments/neu/run_loop_h6_neu.py\", GATE_FILE,"
+    },
+    {
+     "line": 75,
+     "before": "        \"steeldefect_simulator/manifest.py\", \"run_neu_p1p2.py\", \"run_perception_neu_groups.py\",",
+     "after": "        \"steeldefect_simulator/manifest.py\", \"experiments/neu/run_neu_p1p2.py\", \"experiments/neu/run_perception_neu_groups.py\","
+    },
+    {
+     "line": 79,
+     "before": "             \"steeldefect_loop/tests/test_h6_check.py\", \"outputs_loop_h6_check.json\")",
+     "after": "             \"steeldefect_loop/tests/test_h6_check.py\", \"results/neu/checks/outputs_loop_h6_check.json\")"
+    },
+    {
+     "line": 250,
+     "before": "        raise Stop(f\"{os.path.relpath(CACHE, HERE)} is absent: run run_perception_neu.py\")",
+     "after": "        raise Stop(f\"{os.path.relpath(CACHE, HERE)} is absent: run experiments/neu/run_perception_neu.py\")"
+    }
+   ]
+  },
+  {
+   "old": "run_loop_pilot_neu.py",
+   "new": "experiments/neu/run_loop_pilot_neu.py",
+   "kind": "runner",
+   "sha256_before": "0c4e4fe59305003a682c702efd7c2113a115f68ac7bd183f3dd1337055f70cb9",
+   "sha256_after": "95edbebe18074fc5481d1376223e4b7d20bf39da08730367461a5e811785006a",
+   "edits": [
+    {
+     "line": 1,
+     "before": "\"\"\"The pilot of the loop's experiment, on NEU-DET's pool alone (``steeldefect_loop/PILOT.md``).",
+     "after": "\"\"\"The pilot of the loop's experiment, on NEU-DET's pool alone (``docs/protocols/h6-pilot.md``)."
+    },
+    {
+     "line": 3,
+     "before": "    python run_loop_pilot_neu.py             # about five minutes, on one thread",
+     "after": "    python experiments/neu/run_loop_pilot_neu.py             # about five minutes, on one thread"
+    },
+    {
+     "line": 4,
+     "before": "    python run_loop_pilot_neu.py --check     # the inputs' checks only",
+     "after": "    python experiments/neu/run_loop_pilot_neu.py --check     # the inputs' checks only"
+    },
+    {
+     "line": 12,
+     "before": "the summary is written. It writes ``outputs_loop_pilot_neu_summary.json`` and, untracked, the",
+     "after": "the summary is written. It writes ``results/neu/outputs_loop_pilot_neu_summary.json`` and, untracked, the"
+    },
+    {
+     "line": 28,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 35,
+     "before": "PLAN = os.path.join(HERE, \"steeldefect_loop\", \"PILOT.md\")",
+     "after": "PLAN = os.path.join(HERE, \"docs\", \"protocols\", \"h6-pilot.md\")"
+    },
+    {
+     "line": 36,
+     "before": "PLAN_FILE = \"steeldefect_loop/PILOT.md\"",
+     "after": "PLAN_FILE = \"docs/protocols/h6-pilot.md\""
+    },
+    {
+     "line": 38,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_loop_pilot_neu_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_loop_pilot_neu_summary.json\")"
+    },
+    {
+     "line": 43,
+     "before": "CODE = (\"steeldefect_loop/pilot.py\", \"steeldefect_loop/selection.py\", \"run_loop_pilot_neu.py\",",
+     "after": "CODE = (\"steeldefect_loop/pilot.py\", \"steeldefect_loop/selection.py\", \"experiments/neu/run_loop_pilot_neu.py\","
+    },
+    {
+     "line": 46,
+     "before": "        \"run_neu_p1p2.py\", \"run_perception_neu_groups.py\", \"requirements-lock.txt\")",
+     "after": "        \"experiments/neu/run_neu_p1p2.py\", \"experiments/neu/run_perception_neu_groups.py\", \"requirements-lock.txt\")"
+    },
+    {
+     "line": 166,
+     "before": "        raise Stop(f\"{os.path.relpath(CACHE, HERE)} is absent: run run_perception_neu.py\")",
+     "after": "        raise Stop(f\"{os.path.relpath(CACHE, HERE)} is absent: run experiments/neu/run_perception_neu.py\")"
+    }
+   ]
+  },
+  {
+   "old": "run_monitoring_neu.py",
+   "new": "experiments/neu/run_monitoring_neu.py",
+   "kind": "runner",
+   "sha256_before": "7774b130eaff433ea8617765b1a22a79c19532cf4966578adb0c6900bc2fd453",
+   "sha256_after": "d8ea8e0c9f0ddb0f4f735648431ebb9193752b638859aa97f4d721b48a0c5a72",
+   "edits": [
+    {
+     "line": 1,
+     "before": "\"\"\"Monitoring on NEU-DET (``steeldefect_monitoring/PROTOCOL_MONITORING.md``).",
+     "after": "\"\"\"Monitoring on NEU-DET (``docs/protocols/h7-monitoring.md``)."
+    },
+    {
+     "line": 3,
+     "before": "    python run_monitoring_neu.py            # about an hour",
+     "after": "    python experiments/neu/run_monitoring_neu.py            # about an hour"
+    },
+    {
+     "line": 4,
+     "before": "    python run_monitoring_neu.py --check    # the inputs' checks only",
+     "after": "    python experiments/neu/run_monitoring_neu.py --check    # the inputs' checks only"
+    },
+    {
+     "line": 20,
+     "before": "The summary (``outputs_monitoring_neu_summary.json``) is written whatever H7 and D1 give.",
+     "after": "The summary (``results/neu/outputs_monitoring_neu_summary.json``) is written whatever H7 and D1 give."
+    },
+    {
+     "line": 35,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 42,
+     "before": "PROTOCOL_FILE = \"steeldefect_monitoring/PROTOCOL_MONITORING.md\"",
+     "after": "PROTOCOL_FILE = \"docs/protocols/h7-monitoring.md\""
+    },
+    {
+     "line": 45,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_monitoring_neu_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_monitoring_neu_summary.json\")"
+    },
+    {
+     "line": 48,
+     "before": "SERVING_SUMMARY = os.path.join(HERE, \"outputs_serving_neu_summary.json\")",
+     "after": "SERVING_SUMMARY = os.path.join(HERE, \"results/neu/outputs_serving_neu_summary.json\")"
+    },
+    {
+     "line": 52,
+     "before": "CODE = (\"run_monitoring_neu.py\", \"steeldefect_monitoring/__init__.py\",",
+     "after": "CODE = (\"experiments/neu/run_monitoring_neu.py\", \"steeldefect_monitoring/__init__.py\","
+    },
+    {
+     "line": 58,
+     "before": "        \"steeldefect_loop/world.py\", \"run_loop_h6_neu.py\", \"run_neu_p1p2.py\",",
+     "after": "        \"steeldefect_loop/world.py\", \"experiments/neu/run_loop_h6_neu.py\", \"experiments/neu/run_neu_p1p2.py\","
+    },
+    {
+     "line": 59,
+     "before": "        \"run_perception_neu_groups.py\", \"steeldefect_simulator/manifest.py\",",
+     "after": "        \"experiments/neu/run_perception_neu_groups.py\", \"steeldefect_simulator/manifest.py\","
+    },
+    {
+     "line": 62,
+     "before": "ARTEFACTS = (\"steeldefect_monitoring/check.py\", \"outputs_monitoring_check.json\",",
+     "after": "ARTEFACTS = (\"steeldefect_monitoring/check.py\", \"results/neu/checks/outputs_monitoring_check.json\","
+    }
+   ]
+  },
+  {
+   "old": "run_neu_p1p2.py",
+   "new": "experiments/neu/run_neu_p1p2.py",
+   "kind": "runner",
+   "sha256_before": "296be0c828100598847f8185a24f269a49db48e4ae9ecbf1b8dc94df56b6afbf",
+   "sha256_after": "aadf7ec5bebad8335a2a383d00e1405d9c2437f9e61002a4421bfc09b4308365",
+   "edits": [
+    {
+     "line": 16,
+     "before": "  outputs_neu_p1p2_summary.json  (tracked; includes the per-budget AL curve as P1_curve)",
+     "after": "  results/neu/outputs_neu_p1p2_summary.json  (tracked; includes the per-budget AL curve as P1_curve)"
+    },
+    {
+     "line": 36,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 42,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_neu_p1p2_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_neu_p1p2_summary.json\")"
+    }
+   ]
+  },
+  {
+   "old": "run_perception_neu.py",
+   "new": "experiments/neu/run_perception_neu.py",
+   "kind": "runner",
+   "sha256_before": "a7f555cc720bee88c8655337593de18247a96b77895f6648e1b38c8c1f29cf99",
+   "sha256_after": "402c2c7cdd7caec3952554bec6203a7e2ebe369efa269a54866979824007d905",
+   "edits": [
+    {
+     "line": 3,
+     "before": "``steeldefect_perception/PROTOCOL.md`` (committed before any result).",
+     "after": "``docs/protocols/h5-perception.md`` (committed before any result)."
+    },
+    {
+     "line": 5,
+     "before": "    python run_perception_neu.py [--neu-root FOLDER] [--recompute-features]",
+     "after": "    python experiments/neu/run_perception_neu.py [--neu-root FOLDER] [--recompute-features]"
+    },
+    {
+     "line": 7,
+     "before": "Writes ``outputs_perception_neu_summary.json`` (tracked): the primary comparison and its",
+     "after": "Writes ``results/neu/outputs_perception_neu_summary.json`` (tracked): the primary comparison and its"
+    },
+    {
+     "line": 10,
+     "before": "with their record, as ``run_neu_p1p2.py`` caches its own (the EfficientNet-B0 cache is the",
+     "after": "with their record, as ``experiments/neu/run_neu_p1p2.py`` caches its own (the EfficientNet-B0 cache is the"
+    },
+    {
+     "line": 27,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 35,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_perception_neu_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_perception_neu_summary.json\")"
+    },
+    {
+     "line": 109,
+     "before": "        \"protocol\": \"steeldefect_perception/PROTOCOL.md\",",
+     "after": "        \"protocol\": \"docs/protocols/h5-perception.md\","
+    }
+   ]
+  },
+  {
+   "old": "run_perception_neu_groups.py",
+   "new": "experiments/neu/run_perception_neu_groups.py",
+   "kind": "runner",
+   "sha256_before": "551edfabf23ecae29271dc6945401fd5aac91caf09c0020c6a25d5b9ac1b9bba",
+   "sha256_after": "4b66971c44be03a06881aa526ac11f8a11330352fd38001c3657dd72f9ac1514",
+   "edits": [
+    {
+     "line": 3,
+     "before": "``steeldefect_perception/PROTOCOL_GROUPS.md`` (committed and pushed before this script first",
+     "after": "``docs/protocols/h5g-perception-by-group.md`` (committed and pushed before this script first"
+    },
+    {
+     "line": 6,
+     "before": "    python run_perception_neu_groups.py [--neu-root FOLDER] [--manifest FOLDER] [--check]",
+     "after": "    python experiments/neu/run_perception_neu_groups.py [--neu-root FOLDER] [--manifest FOLDER] [--check]"
+    },
+    {
+     "line": 7,
+     "before": "    python run_perception_neu_groups.py --write-pairs",
+     "after": "    python experiments/neu/run_perception_neu_groups.py --write-pairs"
+    },
+    {
+     "line": 12,
+     "before": "``outputs_perception_neu_groups_summary.json`` (tracked) is written once, at the end.",
+     "after": "``results/neu/outputs_perception_neu_groups_summary.json`` (tracked) is written once, at the end."
+    },
+    {
+     "line": 14,
+     "before": "``run_perception_neu.py`` and never computed here. Run it with the versions of",
+     "after": "``experiments/neu/run_perception_neu.py`` and never computed here. Run it with the versions of"
+    },
+    {
+     "line": 32,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 40,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_perception_neu_groups_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_perception_neu_groups_summary.json\")"
+    },
+    {
+     "line": 41,
+     "before": "H5_SUMMARY = os.path.join(HERE, \"outputs_perception_neu_summary.json\")",
+     "after": "H5_SUMMARY = os.path.join(HERE, \"results/neu/outputs_perception_neu_summary.json\")"
+    },
+    {
+     "line": 78,
+     "before": "        path = os.path.join(HERE, *name.split(\"/\"))",
+     "after": "        path = H5_SUMMARY if name == \"outputs_perception_neu_summary.json\" else os.path.join(HERE, *name.split(\"/\"))"
+    },
+    {
+     "line": 138,
+     "before": "            raise Stop(f\"{os.path.relpath(path, HERE)} is absent: run run_perception_neu.py, \"",
+     "after": "            raise Stop(f\"{os.path.relpath(path, HERE)} is absent: run experiments/neu/run_perception_neu.py, \""
+    },
+    {
+     "line": 308,
+     "before": "        \"protocol\": {\"file\": \"steeldefect_perception/PROTOCOL_GROUPS.md\",",
+     "after": "        \"protocol\": {\"file\": \"docs/protocols/h5g-perception-by-group.md\","
+    },
+    {
+     "line": 309,
+     "before": "                     \"sha256\": sha256_file(os.path.join(HERE, \"steeldefect_perception\",",
+     "after": "                     \"sha256\": sha256_file(os.path.join(HERE, \"docs\", \"protocols\","
+    },
+    {
+     "line": 310,
+     "before": "                                                        \"PROTOCOL_GROUPS.md\"))},",
+     "after": "                                                        \"h5g-perception-by-group.md\"))},"
+    },
+    {
+     "line": 316,
+     "before": "                         \"run_perception_neu_groups.py\", \"requirements-lock.txt\")}},",
+     "after": "                         \"experiments/neu/run_perception_neu_groups.py\", \"requirements-lock.txt\")}},"
+    },
+    {
+     "line": 320,
+     "before": "        \"h5\": {\"summary\": \"outputs_perception_neu_summary.json\", \"reproduced\": reproduced},",
+     "after": "        \"h5\": {\"summary\": \"results/neu/outputs_perception_neu_summary.json\", \"reproduced\": reproduced},"
+    }
+   ]
+  },
+  {
+   "old": "run_perception_neu_h5_by_group.py",
+   "new": "experiments/neu/run_perception_neu_h5_by_group.py",
+   "kind": "runner",
+   "sha256_before": "4ec3bbe8b316653626680980a6d6c08c7bb9d45af516394b4f72b6b9d0be95c3",
+   "sha256_after": "a2e6ef9a387a8bf8f0225895a67e2ccdd5ca2f8ab0ba305eedf6a799298b72c0",
+   "edits": [
+    {
+     "line": 4,
+     "before": "notes at the end of ``steeldefect_perception/PROTOCOL_GROUPS.md``); it tests nothing and",
+     "after": "notes at the end of ``docs/protocols/h5g-perception-by-group.md``); it tests nothing and"
+    },
+    {
+     "line": 10,
+     "before": "    python run_perception_neu_h5_by_group.py [--neu-root FOLDER] [--manifest FOLDER]",
+     "after": "    python experiments/neu/run_perception_neu_h5_by_group.py [--neu-root FOLDER] [--manifest FOLDER]"
+    },
+    {
+     "line": 13,
+     "before": "``run_perception_neu_groups.py`` computed them again and stored them",
+     "after": "``experiments/neu/run_perception_neu_groups.py`` computed them again and stored them"
+    },
+    {
+     "line": 19,
+     "before": "``outputs_perception_neu_h5_by_group_summary.json`` (tracked). Run it with the versions of",
+     "after": "``results/neu/outputs_perception_neu_h5_by_group_summary.json`` (tracked). Run it with the versions of"
+    },
+    {
+     "line": 31,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 38,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_perception_neu_h5_by_group_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_perception_neu_h5_by_group_summary.json\")"
+    },
+    {
+     "line": 44,
+     "before": "#: lock. The script also calls run_perception_neu_groups.py (the checks, the matching of the",
+     "after": "#: lock. The script also calls experiments/neu/run_perception_neu_groups.py (the checks, the matching of the"
+    },
+    {
+     "line": 45,
+     "before": "#: manifest), whose digest the summary of H5-G records, and run_neu_p1p2.py (the reading",
+     "after": "#: manifest), whose digest the summary of H5-G records, and experiments/neu/run_neu_p1p2.py (the reading"
+    },
+    {
+     "line": 47,
+     "before": "CODE = (\"run_perception_neu_h5_by_group.py\", \"steeldefect_perception/groups.py\",",
+     "after": "CODE = (\"experiments/neu/run_perception_neu_h5_by_group.py\", \"steeldefect_perception/groups.py\","
+    },
+    {
+     "line": 56,
+     "before": "                              \"run_perception_neu_groups.py, which writes them\")",
+     "after": "                              \"experiments/neu/run_perception_neu_groups.py, which writes them\")"
+    },
+    {
+     "line": 61,
+     "before": "                                  \"run_perception_neu_groups.py did not write this file\")",
+     "after": "                                  \"experiments/neu/run_perception_neu_groups.py did not write this file\")"
+    },
+    {
+     "line": 78,
+     "before": "    return {\"summary\": \"outputs_perception_neu_summary.json\", \"split\": \"by image\",",
+     "after": "    return {\"summary\": \"results/neu/outputs_perception_neu_summary.json\", \"split\": \"by image\","
+    },
+    {
+     "line": 113,
+     "before": "                        \"tracked\": False, \"written_by\": \"run_perception_neu_groups.py\",",
+     "after": "                        \"tracked\": False, \"written_by\": \"experiments/neu/run_perception_neu_groups.py\","
+    }
+   ]
+  },
+  {
+   "old": "run_serving_latency.py",
+   "new": "experiments/neu/run_serving_latency.py",
+   "kind": "runner",
+   "sha256_before": "6e381a270773c0b273acaf97c8136d1cc3bee4314248b1d32998ae82a259a5bf",
+   "sha256_after": "612605b403cf25a6a19a292f5931c2279be5b0d5297de0f11f706adbe9ea3ac1",
+   "edits": [
+    {
+     "line": 1,
+     "before": "\"\"\"The served model's latency on this machine (``steeldefect_serving/PROTOCOL_SERVING.md``,",
+     "after": "\"\"\"The served model's latency on this machine (``docs/protocols/serving.md``,"
+    },
+    {
+     "line": 4,
+     "before": "    python run_serving_latency.py --model steeldefect_serving/outputs/neu/model",
+     "after": "    python experiments/neu/run_serving_latency.py --model steeldefect_serving/outputs/neu/model"
+    },
+    {
+     "line": 5,
+     "before": "    python run_serving_latency.py --model ... --pytorch   # the lock's environment: + PyTorch",
+     "after": "    python experiments/neu/run_serving_latency.py --model ... --pytorch   # the lock's environment: + PyTorch"
+    },
+    {
+     "line": 9,
+     "before": "model that ``run_serving_neu.py`` packaged (its id in ``outputs_serving_neu_summary.json``). The",
+     "after": "model that ``experiments/neu/run_serving_neu.py`` packaged (its id in ``results/neu/outputs_serving_neu_summary.json``). The"
+    },
+    {
+     "line": 12,
+     "before": "``outputs_serving_latency_<platform>.json`` with the machine's state, the interpreter's build,",
+     "after": "``results/neu/outputs_serving_latency_<platform>.json`` with the machine's state, the interpreter's build,"
+    },
+    {
+     "line": 40,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 48,
+     "before": "PROTOCOL_FILE = \"steeldefect_serving/PROTOCOL_SERVING.md\"",
+     "after": "PROTOCOL_FILE = \"docs/protocols/serving.md\""
+    },
+    {
+     "line": 53,
+     "before": "NEU_SUMMARY = os.path.join(HERE, \"outputs_serving_neu_summary.json\")",
+     "after": "NEU_SUMMARY = os.path.join(HERE, \"results/neu/outputs_serving_neu_summary.json\")"
+    },
+    {
+     "line": 566,
+     "before": "    return os.path.join(HERE, f\"outputs_serving_latency_{sysconfig.get_platform()}.json\")",
+     "after": "    return os.path.join(HERE, f\"results/neu/outputs_serving_latency_{sysconfig.get_platform()}.json\")"
+    }
+   ]
+  },
+  {
+   "old": "run_serving_neu.py",
+   "new": "experiments/neu/run_serving_neu.py",
+   "kind": "runner",
+   "sha256_before": "b3df952a414db1921845c31dc5670d8f0108b9559a8068b953ac3ad630ec4dbb",
+   "sha256_after": "eb673a150a7b2f2b74fff18509a55235fcfbc9997aa49a9c41204bcc6c1c1fa8",
+   "edits": [
+    {
+     "line": 1,
+     "before": "\"\"\"The served model packaged from NEU-DET, and its parity (``steeldefect_serving/PROTOCOL_SERVING.md``).",
+     "after": "\"\"\"The served model packaged from NEU-DET, and its parity (``docs/protocols/serving.md``)."
+    },
+    {
+     "line": 3,
+     "before": "    python run_serving_neu.py            # about 15 minutes",
+     "after": "    python experiments/neu/run_serving_neu.py            # about 15 minutes"
+    },
+    {
+     "line": 4,
+     "before": "    python run_serving_neu.py --check    # the inputs' checks only",
+     "after": "    python experiments/neu/run_serving_neu.py --check    # the inputs' checks only"
+    },
+    {
+     "line": 21,
+     "before": "The summary (``outputs_serving_neu_summary.json``) is written whatever the criteria give; the",
+     "after": "The summary (``results/neu/outputs_serving_neu_summary.json``) is written whatever the criteria give; the"
+    },
+    {
+     "line": 39,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 47,
+     "before": "PROTOCOL_FILE = \"steeldefect_serving/PROTOCOL_SERVING.md\"",
+     "after": "PROTOCOL_FILE = \"docs/protocols/serving.md\""
+    },
+    {
+     "line": 50,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_serving_neu_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_serving_neu_summary.json\")"
+    },
+    {
+     "line": 52,
+     "before": "H6_SUMMARY = os.path.join(HERE, \"outputs_loop_h6_neu_summary.json\")",
+     "after": "H6_SUMMARY = os.path.join(HERE, \"results/neu/outputs_loop_h6_neu_summary.json\")"
+    },
+    {
+     "line": 62,
+     "before": "CODE = (\"run_serving_neu.py\", \"steeldefect_serving/__init__.py\", \"steeldefect_serving/images.py\",",
+     "after": "CODE = (\"experiments/neu/run_serving_neu.py\", \"steeldefect_serving/__init__.py\", \"steeldefect_serving/images.py\","
+    },
+    {
+     "line": 64,
+     "before": "        \"steeldefect_serving/licenses/Apache-2.0.txt\", \"run_loop_h6_neu.py\",",
+     "after": "        \"steeldefect_serving/licenses/Apache-2.0.txt\", \"experiments/neu/run_loop_h6_neu.py\","
+    },
+    {
+     "line": 78,
+     "before": "        \"steeldefect_simulator/manifest.py\", \"run_neu_p1p2.py\", \"run_perception_neu_groups.py\",",
+     "after": "        \"steeldefect_simulator/manifest.py\", \"experiments/neu/run_neu_p1p2.py\", \"experiments/neu/run_perception_neu_groups.py\","
+    },
+    {
+     "line": 79,
+     "before": "        \"outputs_loop_h6_neu_summary.json\", \"requirements-lock.txt\")",
+     "after": "        \"results/neu/outputs_loop_h6_neu_summary.json\", \"requirements-lock.txt\")"
+    },
+    {
+     "line": 82,
+     "before": "ARTEFACTS = (\"run_serving_latency.py\", \"steeldefect_serving/app.py\",",
+     "after": "ARTEFACTS = (\"experiments/neu/run_serving_latency.py\", \"steeldefect_serving/app.py\","
+    },
+    {
+     "line": 370,
+     "before": "        \"class. See outputs_serving_neu_summary.json and PROTOCOL_SERVING.md in the repository.\\n\\n\"",
+     "after": "        \"class. See results/neu/outputs_serving_neu_summary.json and PROTOCOL_SERVING.md in the repository.\\n\\n\""
+    },
+    {
+     "line": 531,
+     "before": "                           f\"run_serving_neu.py\"}",
+     "after": "                           f\"experiments/neu/run_serving_neu.py\"}"
+    }
+   ]
+  },
+  {
+   "old": "run_simulator_neu.py",
+   "new": "experiments/neu/run_simulator_neu.py",
+   "kind": "runner",
+   "sha256_before": "4ab1196b7705416e86c65054f730cc527eed1b7157c93011c87fec835c059643",
+   "sha256_after": "69eae21b93647be301caa59ec2c5ade7c3ccc3aa7c2810dae6cb6112afb492ae",
+   "edits": [
+    {
+     "line": 3,
+     "before": "declared in ``steeldefect_simulator/SIMULATOR.md`` (committed before the manifest was first",
+     "after": "declared in ``docs/simulator.md`` (committed before the manifest was first"
+    },
+    {
+     "line": 6,
+     "before": "    python run_simulator_neu.py [--neu-root FOLDER] [--annotations FOLDER]",
+     "after": "    python experiments/neu/run_simulator_neu.py [--neu-root FOLDER] [--annotations FOLDER]"
+    },
+    {
+     "line": 11,
+     "before": "and ``outputs_simulator_neu_summary.json`` (tracked). The pixel search, about 30 minutes on",
+     "after": "and ``results/neu/outputs_simulator_neu_summary.json`` (tracked). The pixel search, about 30 minutes on"
+    },
+    {
+     "line": 24,
+     "before": "HERE = os.path.dirname(os.path.abspath(__file__))",
+     "after": "HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    },
+    {
+     "line": 34,
+     "before": "SUMMARY = os.path.join(HERE, \"outputs_simulator_neu_summary.json\")",
+     "after": "SUMMARY = os.path.join(HERE, \"results/neu/outputs_simulator_neu_summary.json\")"
+    }
+   ]
+  },
+  {
+   "old": "outputs_clustering_h8_check.json",
+   "new": "results/neu/checks/outputs_clustering_h8_check.json",
+   "kind": "record",
+   "sha256_before": "4b1787e7a34521627c6caec85b4c0824a979bd5f48daea062d992210db07b880"
+  },
+  {
+   "old": "outputs_loop_h6_check.json",
+   "new": "results/neu/checks/outputs_loop_h6_check.json",
+   "kind": "record",
+   "sha256_before": "8975e47a816ce1937774838f4c396357c7aaf923986e90d43524b2b11623edda"
+  },
+  {
+   "old": "outputs_loop_pilot_check.json",
+   "new": "results/neu/checks/outputs_loop_pilot_check.json",
+   "kind": "record",
+   "sha256_before": "9b4e7c1d6e9f41d42c55b16ce71d59beb6b898a691b2138b47401c9b79da0c18"
+  },
+  {
+   "old": "outputs_monitoring_check.json",
+   "new": "results/neu/checks/outputs_monitoring_check.json",
+   "kind": "record",
+   "sha256_before": "6c2fb24734f72b837e093d604e6ea1176fdf7f6dc60ec5f1fd5719f84d3060fb"
+  },
+  {
+   "old": "outputs_clustering_dinov2_neu_summary.json",
+   "new": "results/neu/outputs_clustering_dinov2_neu_summary.json",
+   "kind": "record",
+   "sha256_before": "2f5fe95e5bb02e7c88ebfbd23613eec7b387fd8d319bc0a49cf263126a5d3ef2"
+  },
+  {
+   "old": "outputs_loop_h6_neu_summary.json",
+   "new": "results/neu/outputs_loop_h6_neu_summary.json",
+   "kind": "record",
+   "sha256_before": "1a47c5190c31447f25995a16c2fe66fbbb3519c78cf8bcd2af57e706249650fc"
+  },
+  {
+   "old": "outputs_loop_pilot_neu_summary.json",
+   "new": "results/neu/outputs_loop_pilot_neu_summary.json",
+   "kind": "record",
+   "sha256_before": "a9b3a62ecb005f8cba0e1167b2eaafd6ab196a7bc105f7d6adcbde7c8bd11cb4"
+  },
+  {
+   "old": "outputs_monitoring_neu_summary.json",
+   "new": "results/neu/outputs_monitoring_neu_summary.json",
+   "kind": "record",
+   "sha256_before": "5dd2689867e845056d215638aebc1128ab0bc42e6ff0a8317a473e7c37567c03"
+  },
+  {
+   "old": "outputs_neu_p1p2_summary.json",
+   "new": "results/neu/outputs_neu_p1p2_summary.json",
+   "kind": "record",
+   "sha256_before": "624f2a37754ac675a5c49d184b709c2312b827ba3e9a54de3cf8e5842316ca05"
+  },
+  {
+   "old": "outputs_perception_neu_groups_summary.json",
+   "new": "results/neu/outputs_perception_neu_groups_summary.json",
+   "kind": "record",
+   "sha256_before": "d88f313311fc21157cfb0ac9a33371836b3c8c5b7aecb3afcac980d6ff47541b"
+  },
+  {
+   "old": "outputs_perception_neu_h5_by_group_summary.json",
+   "new": "results/neu/outputs_perception_neu_h5_by_group_summary.json",
+   "kind": "record",
+   "sha256_before": "d5c888736c640ed1c19e84edb42d4441e7b18189262633b3618909db46f223ff",
+   "regenerable": true
+  },
+  {
+   "old": "outputs_perception_neu_summary.json",
+   "new": "results/neu/outputs_perception_neu_summary.json",
+   "kind": "record",
+   "sha256_before": "ccc736b7414a908dbb9912eaa0829f2c04088418643d2b9798f8899a42d6e2b3"
+  },
+  {
+   "old": "outputs_serving_latency_win-amd64.json",
+   "new": "results/neu/outputs_serving_latency_win-amd64.json",
+   "kind": "record",
+   "sha256_before": "77659393c5dc360d2733b3604ec3fa4f2497b4f1a7af1f0955d0807ced70a009"
+  },
+  {
+   "old": "outputs_serving_latency_win-arm64.json",
+   "new": "results/neu/outputs_serving_latency_win-arm64.json",
+   "kind": "record",
+   "sha256_before": "1332c07ca45bd15a2d14e8a116356ac3a3965b3eae0652350dea6b99ce36a9f9"
+  },
+  {
+   "old": "outputs_serving_neu_summary.json",
+   "new": "results/neu/outputs_serving_neu_summary.json",
+   "kind": "record",
+   "sha256_before": "3c83453c42851338dd1e0963a4d7bcccdba4c97d707051d2db6bf0a8a8a084bf"
+  },
+  {
+   "old": "outputs_simulator_neu_summary.json",
+   "new": "results/neu/outputs_simulator_neu_summary.json",
+   "kind": "record",
+   "sha256_before": "7e1f3cd9a8e5a3d4ee7c096a233411ae945375a2da98357f6e03e2fb1d212ba6"
+  }
+ ],
+ "edited_in_place": [
+  {
+   "path": ".gitignore",
+   "why": "the docs/ allow-list gains docs/protocols/, docs/provenance/ and docs/simulator.md"
+  },
+  {
+   "path": "conftest.py",
+   "why": "puts experiments/neu/ on the tests' import path"
+  },
+  {
+   "path": "defect_clustering/tests/test_h2_verdict.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  },
+  {
+   "path": "defect_clustering/tests/test_run_h8.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  },
+  {
+   "path": "steeldefect_loop/h6_check.py",
+   "why": "no record hashes it: its record's path, and the runners' folder on the import path for its import of run_neu_p1p2"
+  },
+  {
+   "path": "steeldefect_loop/pilot_check.py",
+   "why": "no record hashes it: its record's path, and the runners' folder on the import path for its import of run_neu_p1p2"
+  },
+  {
+   "path": "steeldefect_loop/tests/test_h6.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  },
+  {
+   "path": "steeldefect_loop/tests/test_h6_check.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  },
+  {
+   "path": "steeldefect_loop/tests/test_pilot.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  },
+  {
+   "path": "steeldefect_loop/tests/test_pilot_check.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  },
+  {
+   "path": "steeldefect_monitoring/tests/test_run_monitoring.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  },
+  {
+   "path": "steeldefect_perception/tests/test_groups.py",
+   "why": "its docstring cites a moved protocol by its new path"
+  },
+  {
+   "path": "steeldefect_perception/tests/test_protocol.py",
+   "why": "its docstring cites a moved protocol by its new path"
+  },
+  {
+   "path": "steeldefect_serving/tests/test_run_serving.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  },
+  {
+   "path": "steeldefect_simulator/tests/test_neu_manifest.py",
+   "why": "its docstring cites a moved protocol by its new path"
+  },
+  {
+   "path": "tests/test_requirements.py",
+   "why": "counts the runners of experiments/neu/ as modules of this repository"
+  },
+  {
+   "path": "tests/test_run_perception_groups.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  },
+  {
+   "path": "tests/test_run_perception_h5_by_group.py",
+   "why": "a test of the moved files: their new paths, and records written before the move read through steeldefect_platform.provenance"
+  }
+ ],
+ "added": [
+  {
+   "path": "steeldefect_platform/provenance.py",
+   "why": "the move's rule and its checks"
+  },
+  {
+   "path": "tests/test_provenance.py",
+   "why": "the test of the move"
+  }
+ ],
+ "stale_references": [
+  {
+   "path": "defect_clustering/analysis/h8.py",
+   "lines": [
+    2
+   ]
+  },
+  {
+   "path": "defect_clustering/analysis/h8_check.py",
+   "lines": [
+    3,
+    46
+   ]
+  },
+  {
+   "path": "steeldefect_loop/gate_neu.yaml",
+   "lines": [
+    1,
+    23
+   ]
+  },
+  {
+   "path": "steeldefect_loop/h6.py",
+   "lines": [
+    1,
+    4,
+    25
+   ]
+  },
+  {
+   "path": "steeldefect_loop/pilot.py",
+   "lines": [
+    3,
+    17,
+    159
+   ]
+  },
+  {
+   "path": "steeldefect_monitoring/analysis.py",
+   "lines": [
+    1
+   ]
+  },
+  {
+   "path": "steeldefect_monitoring/check.py",
+   "lines": [
+    3,
+    30
+   ]
+  },
+  {
+   "path": "steeldefect_monitoring/drift.py",
+   "lines": [
+    202
+   ]
+  },
+  {
+   "path": "steeldefect_monitoring/protocol.py",
+   "lines": [
+    1
+   ]
+  },
+  {
+   "path": "steeldefect_perception/__init__.py",
+   "lines": [
+    2
+   ]
+  },
+  {
+   "path": "steeldefect_perception/backbones.py",
+   "lines": [
+    9
+   ]
+  },
+  {
+   "path": "steeldefect_perception/groups.py",
+   "lines": [
+    1,
+    6,
+    26,
+    131
+   ]
+  },
+  {
+   "path": "steeldefect_perception/protocol.py",
+   "lines": [
+    1
+   ]
+  },
+  {
+   "path": "steeldefect_platform/drift.py",
+   "lines": [
+    12
+   ]
+  },
+  {
+   "path": "steeldefect_simulator/__init__.py",
+   "lines": [
+    2
+   ]
+  },
+  {
+   "path": "steeldefect_simulator/coils.py",
+   "lines": [
+    6,
+    16
+   ]
+  },
+  {
+   "path": "steeldefect_simulator/manifest/neu_manifest.json",
+   "lines": [
+    4,
+    56,
+    514
+   ]
+  },
+  {
+   "path": "steeldefect_simulator/split.py",
+   "lines": [
+    3
+   ]
+  }
+ ]
+}

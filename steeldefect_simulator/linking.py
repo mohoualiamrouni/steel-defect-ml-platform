@@ -6,7 +6,7 @@ so the mirror symmetries serve as decoys: what they find is chance between two r
 textures of one class. For each family of targets (:data:`FAMILIES`: crops that overlap,
 turned copies), the threshold is the smallest hundredth at which the estimated false
 discovery rate (Elias and Gygi, Nature Methods 2007) is at most :data:`FDR_LEVEL`
-(``SIMULATOR.md``, Amendment 2).
+(``docs/simulator.md``, Amendment 2).
 
 The thresholds live here, apart from the search, so that the search's caches, keyed on its
 code, stay valid.

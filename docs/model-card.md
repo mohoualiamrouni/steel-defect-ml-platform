@@ -1,9 +1,9 @@
 # Model card: the served perception model (NEU-DET)
 
-What `steeldefect_serving` serves when `run_serving_neu.py` packages it from NEU-DET, under the
-protocol `steeldefect_serving/PROTOCOL_SERVING.md`. The numbers come from
-`outputs_serving_neu_summary.json`, `outputs_serving_latency_win-arm64.json`,
-`outputs_serving_latency_win-amd64.json` (emulated x64), H6's `outputs_loop_h6_neu_summary.json`
+What `steeldefect_serving` serves when `experiments/neu/run_serving_neu.py` packages it from NEU-DET, under the
+protocol `docs/protocols/serving.md`. The numbers come from
+`results/neu/outputs_serving_neu_summary.json`, `results/neu/outputs_serving_latency_win-arm64.json`,
+`results/neu/outputs_serving_latency_win-amd64.json` (emulated x64), H6's `results/neu/outputs_loop_h6_neu_summary.json`
 (calibration) and the CI job `docker` (the container). The model folder itself is not
 distributed: its backbone derives from the DINOv2 weights, and its head is
 fitted on NEU-DET's labels.

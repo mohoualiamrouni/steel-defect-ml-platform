@@ -256,3 +256,13 @@ Read within the plan's limits: in this pool, TypiClust's lead over uniform draws
 the loop's first cycle and shrinks as labels accumulate, and at the design document's 50 labels
 the pilot does not expect H6's test to hold. These numbers come from the pool: H6's test images
 have not been read. H6's budget is the owner's decision.
+
+**The files moved (26/12/2026).** This plan was `steeldefect_loop/PILOT.md`. Its runner is now
+`experiments/neu/run_loop_pilot_neu.py`, its summary
+`results/neu/outputs_loop_pilot_neu_summary.json` and the synthetic check's record
+`results/neu/checks/outputs_loop_pilot_check.json`. The plan above its results is unchanged, so its
+SHA-256 is still the summary's; the paths it cites are the old ones (`docs/protocols/README.md`
+maps them). In the runner only paths changed: `docs/provenance/moves.json` lists each edited line
+and `tests/test_provenance.py` replays them. `pilot_check.py`, which no record hashes, now imports
+`run_neu_p1p2` from `experiments/neu/` and writes by default to `results/neu/checks/`, where its
+record is frozen: to check it, give `--out` another file.

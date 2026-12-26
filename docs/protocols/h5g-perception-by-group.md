@@ -266,3 +266,12 @@ the text above this heading with it.
 - **The code of the run.** `groups.py`, `protocol.py` and `run_perception_neu_groups.py` are
   unchanged since the run: a test compares them with the digests the summary recorded. They stay
   as they are: the summary is not written again, and a later change goes to a new module.
+- **The files moved (26/12/2026).** This protocol was `steeldefect_perception/PROTOCOL_GROUPS.md`.
+  Its runner is now `experiments/neu/run_perception_neu_groups.py` and its summary
+  `results/neu/outputs_perception_neu_groups_summary.json`; the exploratory script and its summary
+  moved beside them. The text above the notes is unchanged, so its SHA-256 is still the summary's;
+  the paths it cites are the old ones (`docs/protocols/README.md` maps them). In the runner only
+  paths changed, and one declared line: its check of the frozen files opens H5's summary where it
+  now is, because `groups.FROZEN` still names the old path and `groups.py` stays as it was (H8's
+  calibration records its digest). `docs/provenance/moves.json` lists each edited line and
+  `tests/test_provenance.py` replays them.

@@ -1,17 +1,17 @@
 """H5-G on the public NEU-DET dataset: H5 repeated on the split that no near-duplicate group
 crosses, and the audit of H5's leaks, as pre-registered in
-``steeldefect_perception/PROTOCOL_GROUPS.md`` (committed and pushed before this script first
+``docs/protocols/h5g-perception-by-group.md`` (committed and pushed before this script first
 fitted a head on that split).
 
-    python run_perception_neu_groups.py [--neu-root FOLDER] [--manifest FOLDER] [--check]
-    python run_perception_neu_groups.py --write-pairs
+    python experiments/neu/run_perception_neu_groups.py [--neu-root FOLDER] [--manifest FOLDER] [--check]
+    python experiments/neu/run_perception_neu_groups.py --write-pairs
 
 One run does everything, in this order: the frozen files are checked against their digests;
 the manifest is matched to the images; H5 is computed again on its own split and must give
 its published numbers exactly; only then are heads fitted on the split by group; the summary
-``outputs_perception_neu_groups_summary.json`` (tracked) is written once, at the end.
+``results/neu/outputs_perception_neu_groups_summary.json`` (tracked) is written once, at the end.
 ``--check`` stops after the recomputation of H5. The embeddings are read from the caches of
-``run_perception_neu.py`` and never computed here. Run it with the versions of
+``experiments/neu/run_perception_neu.py`` and never computed here. Run it with the versions of
 ``requirements-lock.txt``; the numerical libraries are put on one thread.
 
 ``--write-pairs`` rebuilds ``steeldefect_perception/neu_pairs_below_threshold.csv`` (tracked,
@@ -29,7 +29,7 @@ import sys
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 import run_neu_p1p2 as neu  # noqa: E402
@@ -37,8 +37,8 @@ from steeldefect_perception import groups, protocol  # noqa: E402
 
 SRC = "neu-det-v1"
 PRIMARY = ("dinov2_vits14", "efficientnet_b0")
-SUMMARY = os.path.join(HERE, "outputs_perception_neu_groups_summary.json")
-H5_SUMMARY = os.path.join(HERE, "outputs_perception_neu_summary.json")
+SUMMARY = os.path.join(HERE, "results/neu/outputs_perception_neu_groups_summary.json")
+H5_SUMMARY = os.path.join(HERE, "results/neu/outputs_perception_neu_summary.json")
 CACHES = {"dinov2_vits14": os.path.join(HERE, "steeldefect_perception", "outputs",
                                         "neu_dinov2_vits14.npy"),
           "efficientnet_b0": os.path.join(neu.DC_OUT, "neu_cnn.npy")}
@@ -75,7 +75,7 @@ def check_frozen(manifest_dir=None) -> dict:
     """The digests of the frozen files; a file that differs stops the run."""
     found = {}
     for name, expected in groups.FROZEN.items():
-        path = os.path.join(HERE, *name.split("/"))
+        path = H5_SUMMARY if name == "outputs_perception_neu_summary.json" else os.path.join(HERE, *name.split("/"))
         if manifest_dir and name.startswith("steeldefect_simulator/manifest/"):
             path = os.path.join(manifest_dir, name.rsplit("/", 1)[1])
         found[name] = sha256_file(path)
@@ -135,7 +135,7 @@ def load_embeddings(images) -> tuple:
     SHA-256 of each cache file."""
     def absent(path):
         def stop():
-            raise Stop(f"{os.path.relpath(path, HERE)} is absent: run run_perception_neu.py, "
+            raise Stop(f"{os.path.relpath(path, HERE)} is absent: run experiments/neu/run_perception_neu.py, "
                        f"which computes and caches both embeddings")
         return stop
 
@@ -305,19 +305,19 @@ def run(args) -> dict:
     in_sets = [matched["group"][d] for d in draws]
     summary = {
         "source_version": SRC, "dataset": "NEU-DET (public)", "classes": classes,
-        "protocol": {"file": "steeldefect_perception/PROTOCOL_GROUPS.md",
-                     "sha256": sha256_file(os.path.join(HERE, "steeldefect_perception",
-                                                        "PROTOCOL_GROUPS.md"))},
+        "protocol": {"file": "docs/protocols/h5g-perception-by-group.md",
+                     "sha256": sha256_file(os.path.join(HERE, "docs", "protocols",
+                                                        "h5g-perception-by-group.md"))},
         "hypothesis": "H5-G: on a split that no near-duplicate group crosses, frozen DINOv2 "
                       "ViT-S/14 beats frozen ImageNet EfficientNet-B0, same head, 50 labels",
         "code": {**state, "files": {
             name: sha256_file(os.path.join(HERE, *name.split("/")))
             for name in ("steeldefect_perception/groups.py", "steeldefect_perception/protocol.py",
-                         "run_perception_neu_groups.py", "requirements-lock.txt")}},
+                         "experiments/neu/run_perception_neu_groups.py", "requirements-lock.txt")}},
         "frozen": frozen,
         "manifest": {"source_version": record["source_version"],
                      "tau": record["near_duplicates"]["tau"], "images": record["images"]},
-        "h5": {"summary": "outputs_perception_neu_summary.json", "reproduced": reproduced},
+        "h5": {"summary": "results/neu/outputs_perception_neu_summary.json", "reproduced": reproduced},
         "split": {"pool": int(len(pool)), "test": int(len(test)),
                   "ab_slice_unused": int((matched["subset"] == "ab_slice").sum()),
                   "test_per_class": {c: int((y[test] == k).sum())

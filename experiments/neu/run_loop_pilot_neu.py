@@ -1,7 +1,7 @@
-"""The pilot of the loop's experiment, on NEU-DET's pool alone (``steeldefect_loop/PILOT.md``).
+"""The pilot of the loop's experiment, on NEU-DET's pool alone (``docs/protocols/h6-pilot.md``).
 
-    python run_loop_pilot_neu.py             # about five minutes, on one thread
-    python run_loop_pilot_neu.py --check     # the inputs' checks only
+    python experiments/neu/run_loop_pilot_neu.py             # about five minutes, on one thread
+    python experiments/neu/run_loop_pilot_neu.py --check     # the inputs' checks only
 
 It reads the DINOv2 ViT-S/14 embeddings that H5-G read, from their cache, whose SHA-256 is
 fixed below (H5-G's summary records the same); matches their rows to the simulator's manifest
@@ -9,7 +9,7 @@ through NEU-DET's folder, as H5-G did; keeps the pool's rows, sorted by image_id
 sorts them, and drops the others before anything is computed. Before the first fit it checks
 that the plan and the code are committed, unchanged and pushed, that the libraries are the
 lock's, and it takes the digests of the plan, the code and the manifest, taken again before
-the summary is written. It writes ``outputs_loop_pilot_neu_summary.json`` and, untracked, the
+the summary is written. It writes ``results/neu/outputs_loop_pilot_neu_summary.json`` and, untracked, the
 pseudo-tests' predictions and the labeled sets.
 """
 from __future__ import annotations
@@ -25,25 +25,25 @@ from importlib import metadata
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 import run_neu_p1p2 as neu  # noqa: E402
 import run_perception_neu_groups as h5g  # noqa: E402
 from steeldefect_loop import pilot  # noqa: E402
 
-PLAN = os.path.join(HERE, "steeldefect_loop", "PILOT.md")
-PLAN_FILE = "steeldefect_loop/PILOT.md"
+PLAN = os.path.join(HERE, "docs", "protocols", "h6-pilot.md")
+PLAN_FILE = "docs/protocols/h6-pilot.md"
 RESULTS_MARK = "\n## Results\n"
-SUMMARY = os.path.join(HERE, "outputs_loop_pilot_neu_summary.json")
+SUMMARY = os.path.join(HERE, "results/neu/outputs_loop_pilot_neu_summary.json")
 PREDICTIONS = os.path.join(HERE, "steeldefect_loop", "outputs", "neu_pilot_predictions.npz")
 CACHE = h5g.CACHES["dinov2_vits14"]
 #: The SHA-256 of the DINOv2 cache H5-G read (its summary, embeddings.dinov2_vits14).
 CACHE_SHA256 = "414dae7b791a491a800373a31c3c09a4dabc14cfcb30c44ff40ef2474b78460c"
-CODE = ("steeldefect_loop/pilot.py", "steeldefect_loop/selection.py", "run_loop_pilot_neu.py",
+CODE = ("steeldefect_loop/pilot.py", "steeldefect_loop/selection.py", "experiments/neu/run_loop_pilot_neu.py",
         "steeldefect_perception/head.py", "steeldefect_perception/protocol.py",
         "steeldefect_perception/groups.py", "steeldefect_simulator/manifest.py",
-        "run_neu_p1p2.py", "run_perception_neu_groups.py", "requirements-lock.txt")
+        "experiments/neu/run_neu_p1p2.py", "experiments/neu/run_perception_neu_groups.py", "requirements-lock.txt")
 #: The libraries whose versions the run must share with requirements-lock.txt.
 LOCKED = ("numpy", "scipy", "scikit-learn", "pandas", "threadpoolctl")
 POOL_SIZE, POOL_PER_CLASS = 1080, 180
@@ -163,7 +163,7 @@ def load_pool(neu_root: str, manifest_dir=None):
         raise Stop("the manifest was built from other images than this folder holds")
     matched = h5g.match_manifest(files, [classes[c] for c in y_all], frames["images"])
     if not os.path.exists(CACHE):
-        raise Stop(f"{os.path.relpath(CACHE, HERE)} is absent: run run_perception_neu.py")
+        raise Stop(f"{os.path.relpath(CACHE, HERE)} is absent: run experiments/neu/run_perception_neu.py")
     found = h5g.sha256_file(CACHE)
     if found != CACHE_SHA256:
         raise Stop(f"the DINOv2 cache is not the one H5-G read (SHA-256 {found[:12]})")

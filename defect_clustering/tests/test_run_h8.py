@@ -1,6 +1,6 @@
-"""H8's runner (``run_clustering_dinov2_neu.py``) without NEU-DET: its checks, a whole run on
-synthetic vectors laid on the manifest's images and units, and the tracked summary and
-calibration, recomputed from the numbers they store."""
+"""H8's runner (``experiments/neu/run_clustering_dinov2_neu.py``) without NEU-DET: its checks, a
+whole run on synthetic vectors laid on the manifest's images and units, and the tracked summary
+and calibration, recomputed from the numbers they store."""
 import argparse
 import hashlib
 import json
@@ -12,11 +12,13 @@ import pytest
 
 import run_clustering_dinov2_neu as runner
 from defect_clustering.analysis import h8, h8_check
+from steeldefect_platform import provenance
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 #: The code whose results the tracked summary holds: changing it needs a new run.
-FROZEN = ("run_clustering_dinov2_neu.py", "defect_clustering/analysis/h8.py")
-#: H2's published numbers, as PROTOCOL_H8.md quotes them (outputs_neu_p1p2_summary.json, P2_H2).
+FROZEN = ("experiments/neu/run_clustering_dinov2_neu.py", "defect_clustering/analysis/h8.py")
+#: H2's published numbers, as docs/protocols/h8-clustering-dinov2.md quotes them
+#: (results/neu/outputs_neu_p1p2_summary.json, P2_H2).
 H2_PUBLISHED = {"cnn_only_nmi": 0.8757, "fusion_nmi": 0.8805, "delta_nmi": 0.0048,
                 "delta_ci": [-0.0167, 0.0144], "fusion_ari": 0.8628}
 
@@ -275,7 +277,7 @@ def test_a_whole_run_on_synthetic_vectors(synthetic, wired):
     assert set(written["code"]["files"]) == set(runner.CODE)
     record = synthetic["frames"]["record"]["files"]
     assert set(written["manifest_files"]) == {*record, "neu_manifest.json"}
-    for name in ("run_clustering_dinov2_neu.py", "defect_clustering/analysis/h8.py",
+    for name in ("experiments/neu/run_clustering_dinov2_neu.py", "defect_clustering/analysis/h8.py",
                  "defect_clustering/analysis/group_analysis.py",
                  "defect_clustering/features/feature_fusion.py",
                  "steeldefect_perception/groups.py"):
@@ -560,9 +562,7 @@ def test_check_environment_and_folder(tmp_path):
 
 
 def test_the_recorded_calibration_is_the_codes():
-    if not os.path.exists(runner.CHECK):
-        pytest.skip("the calibration has not been run in this checkout")
-    with open(runner.CHECK, encoding="utf-8") as fh:
+    with open(runner.CHECK, encoding="utf-8") as fh:       # tracked since the calibration
         recorded = json.load(fh)
     now = h8_check.code_digests()
     if os.path.exists(runner.SUMMARY):
@@ -683,17 +683,15 @@ def _same(saved, now):
     return True
 
 
-@pytest.mark.skipif(not os.path.exists(runner.SUMMARY),
-                    reason="the NEU-DET run has not been made in this checkout")
 def test_the_tracked_summary_follows_the_protocol_and_the_frozen_code():
     with open(runner.SUMMARY, encoding="utf-8") as fh:
         summary = json.load(fh)
     assert summary["protocol"]["sha256"] == runner.protocol_sha256()
     assert "void" not in summary
+    # a summary written before the migration names the files where they were then
     for name in FROZEN:
-        with open(os.path.join(ROOT, *name.split("/")), "rb") as fh:
-            digest = hashlib.sha256(fh.read()).hexdigest()
-        assert summary["code"]["files"][name] == digest, f"{name} changed since the run"
+        key, digest = provenance.lookup(summary["code"]["files"], name)
+        assert digest == provenance.expected_digest(key), f"{name} changed since the run"
     assert summary["design"] == runner.design()
     assert summary["data"]["images"] == runner.UNITS["images"]
     assert {k: summary["data"][k] for k in runner.UNITS} == runner.UNITS

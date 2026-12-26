@@ -1,5 +1,5 @@
 """The committed NEU-DET manifest: it reads back as recorded, keeps the rules of
-SIMULATOR.md (Amendment 1), holds the code's parameters, and each of its layouts writes the
+docs/simulator.md (Amendment 1), holds the code's parameters, and each of its layouts writes the
 contract rows it records (on any machine: the layouts are stored, not drawn again).
 
 The last test builds the manifest again from NEU-DET and its annotations, and compares the

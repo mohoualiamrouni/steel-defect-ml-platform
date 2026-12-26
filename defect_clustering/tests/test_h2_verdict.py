@@ -81,7 +81,8 @@ def test_a_table_without_the_gain_interval_raises():
 
 def test_tracked_neu_summary_matches_the_rule():
     """The verdict stored in the tracked NEU summary follows from its own numbers."""
-    p2 = json.loads((REPO_ROOT / "outputs_neu_p1p2_summary.json").read_text(encoding="utf-8"))["P2_H2"]
+    summary = REPO_ROOT / "results" / "neu" / "outputs_neu_p1p2_summary.json"
+    p2 = json.loads(summary.read_text(encoding="utf-8"))["P2_H2"]
     lo, hi = p2["delta_ci"]
     # The stored gain is rounded from the unrounded difference: within 1e-4 of the rounded NMIs.
     assert abs(p2["delta_nmi"] - (p2["fusion_nmi"] - p2["cnn_only_nmi"])) <= 1.5e-4

@@ -1,15 +1,15 @@
-"""The served model's latency on this machine (``steeldefect_serving/PROTOCOL_SERVING.md``,
+"""The served model's latency on this machine (``docs/protocols/serving.md``,
 *Latency*).
 
-    python run_serving_latency.py --model steeldefect_serving/outputs/neu/model
-    python run_serving_latency.py --model ... --pytorch   # the lock's environment: + PyTorch
+    python experiments/neu/run_serving_latency.py --model steeldefect_serving/outputs/neu/model
+    python experiments/neu/run_serving_latency.py --model ... --pytorch   # the lock's environment: + PyTorch
 
 It needs the runtime only (ONNX Runtime, NumPy, Pillow, FastAPI, uvicorn), at the lock's
 versions; ``--pytorch`` also needs torch, timm and the DINOv2 weights. The folder must hold the
-model that ``run_serving_neu.py`` packaged (its id in ``outputs_serving_neu_summary.json``). The
+model that ``experiments/neu/run_serving_neu.py`` packaged (its id in ``results/neu/outputs_serving_neu_summary.json``). The
 power supply is checked before every cell, and the run refuses to time on battery. The cells,
 the number of runs and the statistics are the protocol's; every raw timing is written to
-``outputs_serving_latency_<platform>.json`` with the machine's state, the interpreter's build,
+``results/neu/outputs_serving_latency_<platform>.json`` with the machine's state, the interpreter's build,
 the session configurations, the protocol's SHA-256 and the commit. The images are NEU-DET pool
 images (their SHA-256 checked against the manifest) and one synthetic 2-megapixel JPEG; no test
 image is scored.
@@ -37,7 +37,7 @@ from importlib import metadata
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 from steeldefect_serving import images  # noqa: E402
@@ -45,12 +45,12 @@ from steeldefect_serving.runtime import (ServedModel, SessionConfig,  # noqa: E4
                                          available_cores)
 from steeldefect_serving.smoke import SmokeFailed, multipart, wait_healthy  # noqa: E402
 
-PROTOCOL_FILE = "steeldefect_serving/PROTOCOL_SERVING.md"
+PROTOCOL_FILE = "docs/protocols/serving.md"
 PROTOCOL = os.path.join(HERE, *PROTOCOL_FILE.split("/"))
 NOTES_MARK = b"\n## Notes after the run\n"
 MANIFEST_CSV = os.path.join(HERE, "steeldefect_simulator", "manifest", "neu_images.csv")
 NEU_ROOT = os.path.join(HERE, "steeldefect_ssl", "data", "neu_det", "raw")
-NEU_SUMMARY = os.path.join(HERE, "outputs_serving_neu_summary.json")
+NEU_SUMMARY = os.path.join(HERE, "results/neu/outputs_serving_neu_summary.json")
 #: (warm-up runs, timed runs) per batch size.
 RUNS = {1: (10, 200), 32: (3, 50)}
 COLD_STARTS = 5
@@ -563,7 +563,7 @@ def run(args) -> dict:
 
 
 def output_path() -> str:
-    return os.path.join(HERE, f"outputs_serving_latency_{sysconfig.get_platform()}.json")
+    return os.path.join(HERE, f"results/neu/outputs_serving_latency_{sysconfig.get_platform()}.json")
 
 
 def main(argv=None) -> int:
