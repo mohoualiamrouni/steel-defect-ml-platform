@@ -408,3 +408,60 @@ Tracked: this protocol, `defect_clustering/analysis/h8.py`, `defect_clustering/a
 ## Notes after the run
 
 (Added after the run, below this line; the text above does not change.)
+
+Added on 26 December 2026, after the run of commit `2a90605`, which `origin/feat/clustering-dinov2`
+held before the run. Nothing above was edited: the summary records the SHA-256 of the text above
+this heading (`f808c874…`), and a test compares it.
+
+- **The run.** One run, from 00:32 to 01:33 on 26 December (3,757 s), with the lock's versions on
+  one thread. Every check passed; H2's five numbers came back; the digests did not change and the
+  partitions fitted again gave the recorded inertias: the run is not void.
+- **H8.** dinov2_95 reaches a unit-weighted NMI of 0.8990 (the mean of the 20 seeds; 0.8978 to
+  0.8993), fusion_95 0.9798 (0.9000 to 0.9854): Δ = +0.0807, percentile interval −0.0743 to
+  +0.0917. **Reading: inconclusive, the interval holds 0 and 0.03.** The estimate lies inside its
+  interval. Under the ten other generators the lower bound ranged from −0.0753 to −0.0634 and the
+  upper from +0.0888 to +0.0920, all inconclusive. dinov2_95 is below 0.969: a gain of 0.03 was
+  within reach.
+- **Why the interval is wide around a large estimate.** On the 1,440 images, unit-weighted k-means
+  on DINOv2 alone splits patches into two clusters (122 and 118 images) and puts inclusion and
+  scratches together (238 and 238), at every seed (seed-to-seed ARI 0.991 or more). With the
+  morphology, 19 of the 20 seeds keep patches whole and separate inclusion from scratches (NMI 0.981
+  to 0.985), and seed 50 falls back to DINOv2's partition (0.900). In the resamples, each fitted with
+  one seed, the fused arm reached an NMI of 0.97 or more in 41.5% of them, and DINOv2 alone in
+  20.8%: the switch comes and goes with the sample, as in the calibration's regime B. The resampled
+  gains have a median of +0.003, 32% of them are negative, and their 97.5th percentile (+0.092)
+  lies just above the estimate.
+- **The intervals not chosen (exploratory).** The summary stores the three intervals. The basic
+  interval, which passed the calibration with a largest share of misses of 0.5% against the
+  percentile's 0.0%, is +0.0698 to +0.2358; the bias-corrected interval, which failed it, +0.0211 to
+  +0.1093. On either, H8 would hold. The rule fixed before the run chose the percentile interval,
+  and the reading stands. The intervals disagree because the resampled gains sit well below the
+  estimate, and the three constructions treat that offset differently: the percentile interval
+  keeps it, the basic interval reflects it, the bias-corrected one moves its levels. What the data
+  show is that, on these 1,440 images, the morphology moved DINOv2's k-means partition toward the
+  classes at 19 of 20 seeds; how often that happens on a new sample of units, the bootstrap does not
+  pin down.
+- **Secondary analyses** (estimate, 95% interval, Holm-adjusted p-value). S1, H2's pair:
+  +0.0808 [−0.0702; +0.0910], 1.0. S3a, EfficientNet-B0's matched pair: +0.0079 [−0.0237; +0.0387],
+  1.0. S3b, H2's own pair with H8's statistic: +0.0109 [−0.0166; +0.0375], 1.0. S3c, DINOv2 against
+  EfficientNet-B0, both at 95%: +0.0320 [−0.0075; +0.1247], 0.50. S4, one image per unit: +0.0821
+  [−0.0722; +0.0907], 1.0. None shows a difference, and none points the other way. S2, H2's
+  statistic (image-level NMI, k-means without weights, the bootstrap of images, basic interval):
+  −0.0011 [−0.0168; +0.0218]; there DINOv2 alone already reaches 0.9517 and the fusion 0.9506.
+  Without the unit weights, k-means on DINOv2 alone does not take the partition described above:
+  the primary's gain comes with the weighting that counts every unit once.
+- **S5.** Seed-to-seed ARI of the 20 partitions: dinov2_95 0.997 on average (0.991 at least),
+  fusion_95 0.976 (0.765 at least, seed 50); the two arms agree with an ARI of 0.762 to 0.992 (0.775
+  on average). EfficientNet-B0's arms reach 0.864 to 0.875 (unit-weighted). The silhouettes are in
+  the summary; they compare nothing across spaces.
+- **For the next pull request.** The estimate favours fusing the morphology in DINOv2's space with
+  k = 6 and units weighted, and the pre-registered interval does not exclude 0: H8 does not
+  establish it, and S2 shows that without the unit weights the fusion adds nothing. If P2's
+  production regrouping fuses the morphology, it does so on this evidence, said as such, and with
+  its own configuration (k = 28, cosine distances) evaluated on the pool.
+- **Checks of the results.** The test of the tracked summary computed every estimate, bound,
+  p-value and reading again from the stored scores and resamples, and checked the protocol's
+  SHA-256, the frozen code, H2's numbers, the caches' digests, the single thread and the versions.
+  The author recomputed the 20 seeds of both primary arms from the caches, on one thread: the same
+  NMIs and inertias, bit for bit. After the run, the summary's numbers were read to write these
+  notes and the README; no other look was taken.
