@@ -1,0 +1,88 @@
+# Pre-registered protocols
+
+Each protocol here was committed before the run it governs. Notes written after a run go below
+the document's notes mark (`## Notes after the run`, or `## Results` in the pilot's plan). The
+text above the mark does not change: where a summary records a protocol's SHA-256, it is that
+text's.
+
+The files moved on 26/12/2026, out of the repository root and out of the packages. The
+protocols' own text cites the old paths: this table gives where each file is now.
+
+| Protocol | Was | Runner (`experiments/neu/`) | Summary (`results/neu/`) | Calibration record (`results/neu/checks/`) |
+|---|---|---|---|---|
+| [h5-perception.md](h5-perception.md) (H5) | `steeldefect_perception/PROTOCOL.md` | `run_perception_neu.py` | `outputs_perception_neu_summary.json` | |
+| [h5g-perception-by-group.md](h5g-perception-by-group.md) (H5-G) | `steeldefect_perception/PROTOCOL_GROUPS.md` | `run_perception_neu_groups.py`; exploratory: `run_perception_neu_h5_by_group.py` | `outputs_perception_neu_groups_summary.json`; exploratory: `outputs_perception_neu_h5_by_group_summary.json` | |
+| [h6-pilot.md](h6-pilot.md) (the pilot) | `steeldefect_loop/PILOT.md` | `run_loop_pilot_neu.py` | `outputs_loop_pilot_neu_summary.json` | `outputs_loop_pilot_check.json` |
+| [h6-inspection-loop.md](h6-inspection-loop.md) (H6) | `steeldefect_loop/PROTOCOL_H6.md` | `run_loop_h6_neu.py` | `outputs_loop_h6_neu_summary.json` | `outputs_loop_h6_check.json` |
+| [serving.md](serving.md) (the served model) | `steeldefect_serving/PROTOCOL_SERVING.md` | `run_serving_neu.py`, `run_serving_latency.py` | `outputs_serving_neu_summary.json`, `outputs_serving_latency_<platform>.json` | |
+| [h7-monitoring.md](h7-monitoring.md) (H7) | `steeldefect_monitoring/PROTOCOL_MONITORING.md` | `run_monitoring_neu.py` | `outputs_monitoring_neu_summary.json` | `outputs_monitoring_check.json` |
+| [h8-clustering-dinov2.md](h8-clustering-dinov2.md) (H8) | `defect_clustering/PROTOCOL_H8.md` | `run_clustering_dinov2_neu.py` | `outputs_clustering_dinov2_neu_summary.json` | `outputs_clustering_h8_check.json` |
+| [../simulator.md](../simulator.md) (the simulator's rules) | `steeldefect_simulator/SIMULATOR.md` | `run_simulator_neu.py` | `outputs_simulator_neu_summary.json` | |
+
+P1 and P2 on NEU-DET have no protocol: their runner is `experiments/neu/run_neu_p1p2.py`, their
+summary `results/neu/outputs_neu_p1p2_summary.json`.
+
+## How the move is checked
+
+`docs/provenance/moves.json` lists every moved file: its old and new path, its kind and its
+SHA-256 before the move, and, for each runner, every line the move changed.
+
+- **Runners.** Only paths changed. `HERE` points at the repository root, so every path the
+  runner joins to it keeps its meaning, and one rule (`steeldefect_platform/provenance.py`)
+  turned each old path into its new one. Two lines are declared: the H5-G runner's check of the
+  frozen files opens H5's summary where it now is, because `groups.FROZEN` still names its old
+  path; the simulator runner keeps the old path in the manifest's `declared_in`, a recorded
+  value. `tests/test_provenance.py` undoes the edits on each runner, compares the result with the
+  digest before the move, and replays the rule on it.
+- **Records and protocols.** They moved with their bytes. A protocol may gain notes below its
+  mark, never above.
+- **Files that did not move.** A file that a record hashes stays as it was, even where its text
+  cites an old path (`moves.json`, `stale_references`). One of them,
+  `steeldefect_platform/drift.py`, already differed from its recorded digest before the move
+  (PR #59).
+- **Records written before the move** name files by their old paths and hold the digests the
+  files had then; the tests translate them through `moves.json`.
+- **The move's own commit** is checked from the git history: it deleted the old paths, added the
+  new ones, and changed nothing but the files `moves.json` lists: `.gitignore`, the two synthetic
+  checks below, the tests and `conftest.py` that follow the new paths, and the provenance module
+  with its test, so that the suite passes at that commit. The check finds the commit that added
+  `moves.json` and needs its parent to be the base, so the move's pull request is merged with a
+  merge commit, as every pull request here; a squash, or a rebase after `main` has moved, would
+  make it fail for good.
+
+In `moves.json`, `regenerable` marks the one record that may be written again (the exploratory
+H5-by-group summary), and a document's `bytes_before` and `mark_before` give its length at the
+move and whether it had its notes mark.
+
+## Commands
+
+```bash
+python experiments/neu/run_loop_h6_neu.py --check   # the inputs' checks only
+```
+
+Six runners have that mode: those of H5-G, the pilot, H6, H7, H8 and the served model.
+
+The calibration and latency records under `results/neu/` are frozen: `tests/test_provenance.py`
+fails if their bytes change. To check one again, write the new record elsewhere and compare:
+
+```bash
+python -m steeldefect_loop.h6_check --out OTHER/outputs_loop_h6_check.json
+python -m steeldefect_loop.pilot_check --out OTHER/outputs_loop_pilot_check.json
+python -m defect_clustering.analysis.h8_check --output OTHER/outputs_clustering_h8_check.json
+python experiments/neu/run_serving_latency.py --model MODEL --output OTHER/latency.json
+PYTHONPATH=experiments/neu python -m steeldefect_monitoring.check   # writes at the root
+```
+
+`h8_check.py` and the monitoring `check.py` did not change: their records hold their own
+digests. Without `--output`, `h8_check` writes its record at the root. The monitoring check always
+does, and it needs the runners' folder on `PYTHONPATH` to import the H5-G runner. A record left at
+the root has the old path of a moved file, which the provenance test reports: delete it once it is
+compared.
+
+The served model's full rebuild (`run_serving_neu.py` without `--check`) runs from the serving
+run's commit, `361d9bd`. On a commit that tracks its summary it stops before it rebuilds anything:
+the summary exists, and with the summary moved away the checkout is no longer clean, which it also
+refuses. From PR #59 on, its check against H6 would stop it as well: five platform modules changed,
+and since the move H6's record names its runners where they no longer are. The rebuild at `361d9bd`
+writes its summary at the root, where it stays when a later commit is checked out: delete it there
+too.

@@ -269,3 +269,13 @@ above this heading (`42dca30e…`), and a test compares it.
   MLflow at a store in its temporary folder: before the run, a first version of it had let
   MLflow open its default store in the working folder. No code that ran changed: `h6.py`,
   `run_loop_h6_neu.py` and `gate_neu.yaml` equal the summary's digests, which a test checks.
+- **The files moved (26/12/2026).** This protocol was `steeldefect_loop/PROTOCOL_H6.md`. Its runner
+  is now `experiments/neu/run_loop_h6_neu.py`, its summary
+  `results/neu/outputs_loop_h6_neu_summary.json` and the synthetic check's record
+  `results/neu/checks/outputs_loop_h6_check.json`. The text above the notes is unchanged, so its
+  SHA-256 is still the summary's; the paths it cites are the old ones (`docs/protocols/README.md`
+  maps them). In the runner only paths changed: `docs/provenance/moves.json` lists each edited line
+  and `tests/test_provenance.py` replays them. `h6.py` and `gate_neu.yaml` did not change.
+  `h6_check.py`, which no record hashes, now imports `run_neu_p1p2` from `experiments/neu/` and
+  writes by default to `results/neu/checks/`, where its record is frozen: to check it, give `--out`
+  another file.

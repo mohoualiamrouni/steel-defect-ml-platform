@@ -465,3 +465,13 @@ this heading (`f808c874…`), and a test compares it.
   The author recomputed the 20 seeds of both primary arms from the caches, on one thread: the same
   NMIs and inertias, bit for bit. After the run, the summary's numbers were read to write these
   notes and the README; no other look was taken.
+- **The files moved (26/12/2026).** This protocol was `defect_clustering/PROTOCOL_H8.md`. Its
+  runner is now `experiments/neu/run_clustering_dinov2_neu.py`, its summary
+  `results/neu/outputs_clustering_dinov2_neu_summary.json` and the calibration's record
+  `results/neu/checks/outputs_clustering_h8_check.json`. The text above the notes is unchanged, so
+  its SHA-256 is still the summary's; the paths it cites are the old ones
+  (`docs/protocols/README.md` maps them). In the runner only paths changed:
+  `docs/provenance/moves.json` lists each edited line and `tests/test_provenance.py` replays them.
+  `h8_check.py` neither moved nor changed, since its record and the runner compare its digest. That
+  record is frozen: to check it, run `python -m defect_clustering.analysis.h8_check` with
+  `--output` naming another file and compare; without `--output` it writes at the root.

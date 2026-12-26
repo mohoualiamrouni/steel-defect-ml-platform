@@ -195,3 +195,17 @@ redistributed) and the rebuilt run.
   `drift`, `jobs` and `obt_schema`, for the platform's drift check). The loop's behaviour does
   not depend on these changes, but the check compares files, not behaviour, so on later
   commits it stops the rebuild too.
+- **The files moved (26/12/2026).** This protocol was `steeldefect_serving/PROTOCOL_SERVING.md`.
+  Its runners are now `experiments/neu/run_serving_neu.py` and
+  `experiments/neu/run_serving_latency.py`, their records
+  `results/neu/outputs_serving_neu_summary.json` and
+  `results/neu/outputs_serving_latency_<platform>.json`. The text above the notes is unchanged, so
+  its SHA-256 is still the summary's; the paths it cites are the old ones
+  (`docs/protocols/README.md` maps them). In the runners only paths changed:
+  `docs/provenance/moves.json` lists each edited line and `tests/test_provenance.py` replays them.
+  The rebuild's check against H6 now also finds that H6 recorded its runners by their old paths:
+  one more reason, with those of the note above, why later commits cannot run it. The served model
+  is rebuilt from the run's commit, `361d9bd` (`git checkout 361d9bd`, then `python
+  run_serving_neu.py`). That rebuild writes its summary at the root, where it stays when a later
+  commit is checked out: delete it there. `--check`, the inputs' checks only, still runs on the
+  moved runner. The latency records are frozen: to time again, give `--output` another file.

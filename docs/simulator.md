@@ -236,3 +236,13 @@ fair null; it is not.
 - *Power.* The share of true overlaps (the JPEG calibration) at or above the identity's τ
   is reported per class.
 - The outcomes of the declared rule and of Amendment 1 are kept in the manifest's record.
+
+## Notes after the run
+
+- **The file moved (26/12/2026).** This declaration was `steeldefect_simulator/SIMULATOR.md`. Its
+  runner is now `experiments/neu/run_simulator_neu.py` and its summary
+  `results/neu/outputs_simulator_neu_summary.json`; the manifest stays in
+  `steeldefect_simulator/manifest/`. The text above is unchanged. `neu_manifest.json` keeps the old
+  path in `declared_in`: H6, H8 and the pilot record that file's SHA-256, and the runner still
+  writes the same value, so a rebuild gives the same bytes. In the runner only paths changed:
+  `docs/provenance/moves.json` lists each edited line and `tests/test_provenance.py` replays them.
