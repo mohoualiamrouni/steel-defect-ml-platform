@@ -11,7 +11,7 @@ from steeldefect_loop import pilot, pilot_check
 from steeldefect_platform.obt_schema import SOURCE_SYNTHETIC
 
 ROOT = Path(__file__).resolve().parents[2]
-SUMMARY = ROOT / "outputs_loop_pilot_check.json"
+SUMMARY = ROOT / "results" / "neu" / "checks" / "outputs_loop_pilot_check.json"
 
 
 def test_the_model_s_accuracy_shift_and_partners():
@@ -61,7 +61,6 @@ def test_a_small_run_goes_through_the_pilot_s_analysis(monkeypatch):
     assert again["results"] == out["results"]                       # the same draws
 
 
-@pytest.mark.skipif(not SUMMARY.exists(), reason="the check has not run yet")
 def test_the_tracked_summary_is_synthetic_and_complete():
     summary = json.loads(SUMMARY.read_text(encoding="utf-8"))
     assert summary["source_version"] == SOURCE_SYNTHETIC

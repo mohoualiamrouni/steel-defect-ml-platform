@@ -1,11 +1,12 @@
-"""The synthetic check of the pilot's approximations, whose numbers ``PILOT.md`` cites.
+"""The synthetic check of the pilot's approximations, whose numbers ``docs/protocols/h6-pilot.md`` cites.
 
     python -m steeldefect_loop.pilot_check      # about 75 minutes, on one thread
 
 Two strategies' predictions are drawn from a latent model on the manifest's real units: the
 pool's, dealt into the pilot's folds, and the test's 208 units with their classes. No
 embedding, prediction or outcome of NEU-DET is read; the numbers are synthetic, and the
-summary (``outputs_loop_pilot_check.json``) carries the synthetic ``source_version``.
+summary (``results/neu/checks/outputs_loop_pilot_check.json``) carries the synthetic
+``source_version``.
 
 The model: an image's prediction is right where its latent is above 0. The latent adds a level
 per class (uniform draws' accuracy per class, :data:`ACCURACY`), a difficulty shared by both
@@ -36,6 +37,7 @@ import argparse
 import json
 import math
 import os
+import sys
 import time
 from statistics import NormalDist
 from typing import Any, Dict, Mapping, Sequence
@@ -65,8 +67,10 @@ SETTINGS = {
 DATASETS, INTERVAL_DATASETS, INTERVAL_B = 1000, 200, 400
 PILOTS, PILOTS_FIVE_FOLDS, REFERENCE_PILOTS = 60, 40, 400
 CHECK_SEED = 2026
-SUMMARY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                       "outputs_loop_pilot_check.json")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SUMMARY = os.path.join(ROOT, "results", "neu", "checks", "outputs_loop_pilot_check.json")
+#: The NEU runners' folder, for :func:`main`'s import of ``run_neu_p1p2``.
+RUNNERS = os.path.join(ROOT, "experiments", "neu")
 N_CLASSES = 6
 
 
@@ -239,7 +243,7 @@ def run(settings: Sequence[str] = tuple(SETTINGS), datasets: int = DATASETS,
 
 
 def _digest(r: Mapping[str, Any]) -> Dict[str, float]:
-    """The ratios ``PILOT.md`` quotes, for one setting."""
+    """The ratios ``docs/protocols/h6-pilot.md`` quotes, for one setting."""
     t, three, five, ref = r["truth"]["seeds_20"], r["three_folds"], r["five_folds"], r["reference"]
     return {"se_ratio_three": three["se_20"]["mean"] / t["registered_se"],
             "se_ratio_five": five["se_20"]["mean"] / t["registered_se"],
@@ -255,6 +259,8 @@ def _digest(r: Mapping[str, Any]) -> Dict[str, float]:
 
 
 def main(argv=None) -> int:
+    if RUNNERS not in sys.path:
+        sys.path.append(RUNNERS)
     from run_neu_p1p2 import environment, one_thread
     from steeldefect_platform.obt_schema import SOURCE_SYNTHETIC
 

@@ -1,7 +1,7 @@
-"""Monitoring on NEU-DET (``steeldefect_monitoring/PROTOCOL_MONITORING.md``).
+"""Monitoring on NEU-DET (``docs/protocols/h7-monitoring.md``).
 
-    python run_monitoring_neu.py            # about an hour
-    python run_monitoring_neu.py --check    # the inputs' checks only
+    python experiments/neu/run_monitoring_neu.py            # about an hour
+    python experiments/neu/run_monitoring_neu.py --check    # the inputs' checks only
 
 1. The checks before anything runs: the libraries are the lock's; the protocol, the code and
    their tests are committed and pushed, and no tracked file differs from the commit, no file
@@ -17,7 +17,7 @@
 4. Novelty: the pilot on the pool picks k; the folds score the A/B slice; H7 and the exploratory
    analyses.
 
-The summary (``outputs_monitoring_neu_summary.json``) is written whatever H7 and D1 give.
+The summary (``results/neu/outputs_monitoring_neu_summary.json``) is written whatever H7 and D1 give.
 """
 from __future__ import annotations
 
@@ -32,34 +32,34 @@ from importlib import metadata
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 import run_loop_h6_neu as h6run  # noqa: E402
 import run_neu_p1p2 as neu  # noqa: E402
 import run_perception_neu_groups as h5g  # noqa: E402
 
-PROTOCOL_FILE = "steeldefect_monitoring/PROTOCOL_MONITORING.md"
+PROTOCOL_FILE = "docs/protocols/h7-monitoring.md"
 PROTOCOL = os.path.join(HERE, *PROTOCOL_FILE.split("/"))
 NOTES_MARK = "\n## Notes after the run\n"
-SUMMARY = os.path.join(HERE, "outputs_monitoring_neu_summary.json")
+SUMMARY = os.path.join(HERE, "results/neu/outputs_monitoring_neu_summary.json")
 OUTPUTS = os.path.join(HERE, "steeldefect_monitoring", "outputs", "neu")
 EMBEDDINGS = os.path.join(OUTPUTS, "embeddings")
-SERVING_SUMMARY = os.path.join(HERE, "outputs_serving_neu_summary.json")
+SERVING_SUMMARY = os.path.join(HERE, "results/neu/outputs_serving_neu_summary.json")
 MODEL_DIR = os.path.join(HERE, "steeldefect_serving", "outputs", "neu", "model")
 #: The parity tolerance of the uncorrupted embeddings against the cache (PR 57's criterion 3).
 EMBEDDING_TOLERANCE = 1e-4
-CODE = ("run_monitoring_neu.py", "steeldefect_monitoring/__init__.py",
+CODE = ("experiments/neu/run_monitoring_neu.py", "steeldefect_monitoring/__init__.py",
         "steeldefect_monitoring/drift.py", "steeldefect_monitoring/streams.py",
         "steeldefect_monitoring/corruptions.py", "steeldefect_monitoring/novelty.py",
         "steeldefect_monitoring/protocol.py", "steeldefect_monitoring/analysis.py",
         "steeldefect_serving/images.py", "steeldefect_serving/runtime.py",
         "steeldefect_perception/head.py", "steeldefect_perception/protocol.py",
-        "steeldefect_loop/world.py", "run_loop_h6_neu.py", "run_neu_p1p2.py",
-        "run_perception_neu_groups.py", "steeldefect_simulator/manifest.py",
+        "steeldefect_loop/world.py", "experiments/neu/run_loop_h6_neu.py", "experiments/neu/run_neu_p1p2.py",
+        "experiments/neu/run_perception_neu_groups.py", "steeldefect_simulator/manifest.py",
         "requirements-lock.txt")
 #: Committed with the protocol, not run by it: tracked and unchanged too.
-ARTEFACTS = ("steeldefect_monitoring/check.py", "outputs_monitoring_check.json",
+ARTEFACTS = ("steeldefect_monitoring/check.py", "results/neu/checks/outputs_monitoring_check.json",
              "steeldefect_monitoring/tests/test_run_monitoring.py")
 #: The libraries whose versions the run must share with requirements-lock.txt.
 LOCKED = ("numpy", "scipy", "scikit-learn", "pandas", "threadpoolctl", "onnxruntime", "pillow")

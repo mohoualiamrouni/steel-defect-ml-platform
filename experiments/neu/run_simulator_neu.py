@@ -1,14 +1,14 @@
 """The coil simulator on the public NEU-DET dataset: the near-duplicate search, the frozen
 split, each image's defect area and severity, and the coil layouts for each alpha, as
-declared in ``steeldefect_simulator/SIMULATOR.md`` (committed before the manifest was first
+declared in ``docs/simulator.md`` (committed before the manifest was first
 built).
 
-    python run_simulator_neu.py [--neu-root FOLDER] [--annotations FOLDER]
+    python experiments/neu/run_simulator_neu.py [--neu-root FOLDER] [--annotations FOLDER]
                                 [--recompute-features] [--search-only]
 
 Writes the manifest, ``steeldefect_simulator/manifest/neu_images.csv`` and
 ``neu_manifest.json`` (tracked: image file names, subsets, areas and severities, no pixel),
-and ``outputs_simulator_neu_summary.json`` (tracked). The pixel search, about 30 minutes on
+and ``results/neu/outputs_simulator_neu_summary.json`` (tracked). The pixel search, about 30 minutes on
 the laptop of the README, is cached under ``steeldefect_simulator/outputs`` with the record
 of the images and of the search code it ran with.
 """
@@ -21,7 +21,7 @@ import sys
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 import run_neu_p1p2 as neu  # noqa: E402
@@ -31,7 +31,7 @@ from steeldefect_simulator import (  # noqa: E402
 )
 
 OUT = os.path.join(HERE, "steeldefect_simulator", "outputs")
-SUMMARY = os.path.join(HERE, "outputs_simulator_neu_summary.json")
+SUMMARY = os.path.join(HERE, "results/neu/outputs_simulator_neu_summary.json")
 
 
 def _cached_search(name, compute, images, recompute):

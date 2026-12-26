@@ -19,8 +19,8 @@ from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
 #: The folders whose modules are imported by name, outside any package (conftest.py puts them
-#: on the import path).
-IMPORT_PATH_DIRS = {"scripts"}
+#: on the import path): the command-line scripts and the NEU-DET runners.
+IMPORT_PATH_DIRS = {"scripts", "experiments/neu"}
 
 #: Modules whose distribution goes by another name.
 DISTRIBUTION = {"PIL": "pillow", "cv2": "opencv-python-headless", "sklearn": "scikit-learn",

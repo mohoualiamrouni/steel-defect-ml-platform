@@ -13,7 +13,7 @@ real features. Honest provenance: source_version='neu-det-v1' (public, NOT plant
 Outputs (isolated, synthetic untouched):
   defect_clustering/outputs_neu/{ablation_results.csv, cluster_metrics.json}
   steeldefect_active_learning/outputs_neu/{al_budget_savings.json, al_budget_curve.csv}
-  outputs_neu_p1p2_summary.json  (tracked; includes the per-budget AL curve as P1_curve)
+  results/neu/outputs_neu_p1p2_summary.json  (tracked; includes the per-budget AL curve as P1_curve)
 
 NumPy, SciPy, scikit-learn and torch run on one thread: with several, sums are rounded in
 another order, and the fourth decimal of P2 then depends on their number (see one_thread).
@@ -33,13 +33,13 @@ from __future__ import annotations
 import argparse, contextlib, json, os, sys
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 SRC = "neu-det-v1"
 NEU_ROOT = os.path.join(HERE, "steeldefect_ssl", "data", "neu_det", "raw")
 DC_OUT = os.path.join(HERE, "defect_clustering", "outputs_neu")
 AL_OUT = os.path.join(HERE, "steeldefect_active_learning", "outputs_neu")
-SUMMARY = os.path.join(HERE, "outputs_neu_p1p2_summary.json")
+SUMMARY = os.path.join(HERE, "results/neu/outputs_neu_p1p2_summary.json")
 
 
 def _write_json(path, obj):

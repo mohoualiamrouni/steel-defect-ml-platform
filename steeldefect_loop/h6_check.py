@@ -1,4 +1,4 @@
-"""The synthetic check of H6's criterion, whose numbers ``PROTOCOL_H6.md`` cites.
+"""The synthetic check of H6's criterion, whose numbers ``docs/protocols/h6-inspection-loop.md`` cites.
 
     python -m steeldefect_loop.h6_check      # about 30 minutes, on one thread
 
@@ -11,8 +11,8 @@ rate is the criterion's level, 2.5% by design. The settings are the pilot check'
 where each seed's own effect dominates the seeds' spread, as it did in the pilot at 17 labels;
 for each, the share of the seeds' spread of Δ that the seeds' own effect holds,
 1 - (v - c) / σ_s² (``pilot.group_resample``), is measured on draws of their own. No embedding,
-prediction or outcome of NEU-DET is read; the summary (``outputs_loop_h6_check.json``) carries
-the synthetic ``source_version``.
+prediction or outcome of NEU-DET is read; the summary
+(``results/neu/checks/outputs_loop_h6_check.json``) carries the synthetic ``source_version``.
 
 Each dataset's interval has the registered draws (:func:`steeldefect_loop.pilot.fold_replicates`,
 the draws of ``groups.two_way_bootstrap_by_group``) with 400 replicates instead of 2,000.
@@ -23,6 +23,7 @@ import argparse
 import json
 import math
 import os
+import sys
 import time
 from typing import Any, Dict, Mapping, Sequence
 
@@ -38,8 +39,10 @@ SETTINGS = {**pilot_check.SETTINGS,
                                "unit_effect": 0.0, "rho": 0.6}}
 #: The draws on which each setting's share is measured, and their unit resampling.
 SHARE_DATASETS, SHARE_B = 100, 200
-SUMMARY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                       "outputs_loop_h6_check.json")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SUMMARY = os.path.join(ROOT, "results", "neu", "checks", "outputs_loop_h6_check.json")
+#: The NEU runners' folder, for :func:`main`'s import of ``run_neu_p1p2``.
+RUNNERS = os.path.join(ROOT, "experiments", "neu")
 
 
 def exchangeable(setting: Mapping[str, float]) -> Dict[str, float]:
@@ -110,6 +113,8 @@ def run(settings: Sequence[str] = tuple(SETTINGS), datasets: int = DATASETS,
 
 
 def main(argv=None) -> int:
+    if RUNNERS not in sys.path:
+        sys.path.append(RUNNERS)
     from run_neu_p1p2 import environment, one_thread
     from steeldefect_platform.obt_schema import SOURCE_SYNTHETIC
 

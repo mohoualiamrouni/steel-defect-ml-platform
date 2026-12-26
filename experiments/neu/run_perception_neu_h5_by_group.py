@@ -1,22 +1,22 @@
 """H5's interval on NEU-DET when its test images are resampled by near-duplicate group.
 
 Exploratory. This analysis is in no protocol: it was added after the run of H5-G (see the
-notes at the end of ``steeldefect_perception/PROTOCOL_GROUPS.md``); it tests nothing and
+notes at the end of ``docs/protocols/h5g-perception-by-group.md``); it tests nothing and
 decides nothing. H5 ran on a split by image and its interval resamples its 360 test images.
 The coil simulator later found that many of them are crops of one region: this script gives
 the interval when the near-duplicate groups of those images are resampled instead. It allows
 for crops of one region among the test images, not for the pixels they share with the pool.
 
-    python run_perception_neu_h5_by_group.py [--neu-root FOLDER] [--manifest FOLDER]
+    python experiments/neu/run_perception_neu_h5_by_group.py [--neu-root FOLDER] [--manifest FOLDER]
 
 It fits no head and scores no image. It reads H5's predictions as
-``run_perception_neu_groups.py`` computed them again and stored them
+``experiments/neu/run_perception_neu_groups.py`` computed them again and stored them
 (``steeldefect_perception/outputs/neu_groups_scores.npz``, untracked: that script writes it,
 together with its own summary, which is then to be restored from git), checks that they give
 H5's published interval exactly when resampled by image, then resamples the 20 labeled sets
 and the groups with ``groups.two_way_bootstrap_by_group``, the bootstrap of H5-G, with its
 seed and its number of replicates. Summary:
-``outputs_perception_neu_h5_by_group_summary.json`` (tracked). Run it with the versions of
+``results/neu/outputs_perception_neu_h5_by_group_summary.json`` (tracked). Run it with the versions of
 ``requirements-lock.txt``.
 """
 from __future__ import annotations
@@ -28,23 +28,23 @@ import sys
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 import run_neu_p1p2 as neu  # noqa: E402
 import run_perception_neu_groups as registered  # noqa: E402
 from steeldefect_perception import groups, protocol  # noqa: E402
 
-SUMMARY = os.path.join(HERE, "outputs_perception_neu_h5_by_group_summary.json")
+SUMMARY = os.path.join(HERE, "results/neu/outputs_perception_neu_h5_by_group_summary.json")
 BOUNDS = ("estimate", "ci_low", "ci_high")
 #: The arrays read from the stored predictions: H5's test images and the two heads'
 #: predictions for them.
 ARRAYS = ("h5_test",) + tuple(f"h5_{name}_predictions" for name in registered.PRIMARY)
 #: The files whose SHA-256 the summary records: this script, the two analysis modules and the
-#: lock. The script also calls run_perception_neu_groups.py (the checks, the matching of the
-#: manifest), whose digest the summary of H5-G records, and run_neu_p1p2.py (the reading
+#: lock. The script also calls experiments/neu/run_perception_neu_groups.py (the checks, the matching of the
+#: manifest), whose digest the summary of H5-G records, and experiments/neu/run_neu_p1p2.py (the reading
 #: order, which the images' fingerprint fixes).
-CODE = ("run_perception_neu_h5_by_group.py", "steeldefect_perception/groups.py",
+CODE = ("experiments/neu/run_perception_neu_h5_by_group.py", "steeldefect_perception/groups.py",
         "steeldefect_perception/protocol.py", "requirements-lock.txt")
 
 
@@ -53,12 +53,12 @@ def stored_predictions(y) -> tuple:
     of H5-G stored them."""
     if not os.path.exists(registered.SCORES):
         raise registered.Stop("the stored predictions are absent: run "
-                              "run_perception_neu_groups.py, which writes them")
+                              "experiments/neu/run_perception_neu_groups.py, which writes them")
     with np.load(registered.SCORES) as scores:
         absent = [key for key in ARRAYS if key not in scores.files]
         if absent:
             raise registered.Stop(f"the stored predictions hold no {', '.join(absent)}: "
-                                  "run_perception_neu_groups.py did not write this file")
+                                  "experiments/neu/run_perception_neu_groups.py did not write this file")
         test, *predictions = [scores[key] for key in ARRAYS]
     if not np.array_equal(test, protocol.neu_split(y)["test"]):
         raise registered.Stop("the stored predictions are not for H5's test images")
@@ -75,7 +75,7 @@ def resample(pred_a, pred_b, y_test, test_groups, n_classes, published) -> dict:
                               "versions of requirements-lock.txt)")
     by_group = groups.two_way_bootstrap_by_group(pred_a, pred_b, y_test, n_classes, test_groups)
     sizes = [len(m) for m in groups.group_members(test_groups)]
-    return {"summary": "outputs_perception_neu_summary.json", "split": "by image",
+    return {"summary": "results/neu/outputs_perception_neu_summary.json", "split": "by image",
             "test": {"images": int(len(y_test)), "groups": len(sizes),
                      "groups_of_several_images": int(sum(s > 1 for s in sizes)),
                      "images_in_groups_of_several": int(sum(s for s in sizes if s > 1)),
@@ -110,7 +110,7 @@ def run(args) -> dict:
         "status": "in no protocol: added after the run of H5-G; it tests nothing and decides "
                   "nothing",
         "predictions": {"file": "steeldefect_perception/outputs/neu_groups_scores.npz",
-                        "tracked": False, "written_by": "run_perception_neu_groups.py",
+                        "tracked": False, "written_by": "experiments/neu/run_perception_neu_groups.py",
                         "arrays": list(ARRAYS),
                         "sha256": registered.sha256_file(registered.SCORES)},
         "code": {"files": {name: registered.sha256_file(os.path.join(HERE, *name.split("/")))

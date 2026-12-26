@@ -29,8 +29,6 @@ def test_the_protocol_is_hashed_above_its_notes(tmp_path):
 
 
 def test_the_summary_records_the_protocol():
-    if not os.path.exists(runner.SUMMARY):
-        pytest.skip("the NEU-DET run has not been made in this checkout")
     with open(runner.SUMMARY, encoding="utf-8") as fh:
         summary = json.load(fh)
     assert summary["protocol"]["sha256"] == runner.protocol_sha256()
@@ -386,9 +384,8 @@ def test_latency_provenance():
 def test_the_latency_files_record_the_protocol_and_the_model():
     import glob
 
-    files = glob.glob(os.path.join(ROOT, "outputs_serving_latency_*.json"))
-    if not files:
-        pytest.skip("no latency run in this checkout")
+    files = glob.glob(os.path.join(ROOT, "results", "neu", "outputs_serving_latency_*.json"))
+    assert files, "the latency runs' records are tracked"
     with open(runner.SUMMARY, encoding="utf-8") as fh:
         model_id = json.load(fh)["package"]["model_id"]
     for name in files:

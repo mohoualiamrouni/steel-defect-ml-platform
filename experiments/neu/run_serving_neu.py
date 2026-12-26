@@ -1,7 +1,7 @@
-"""The served model packaged from NEU-DET, and its parity (``steeldefect_serving/PROTOCOL_SERVING.md``).
+"""The served model packaged from NEU-DET, and its parity (``docs/protocols/serving.md``).
 
-    python run_serving_neu.py            # about 15 minutes
-    python run_serving_neu.py --check    # the inputs' checks only
+    python experiments/neu/run_serving_neu.py            # about 15 minutes
+    python experiments/neu/run_serving_neu.py --check    # the inputs' checks only
 
 1. The checks before anything runs: the libraries are the lock's; the protocol, the code and
    their tests are committed and pushed, and no tracked file differs from the commit; the DINOv2
@@ -18,7 +18,7 @@
    ``ServedModel``, PyTorch's reference in one thread as the cache was computed.
 5. The champion described from H6's saved test predictions; no test image is read.
 
-The summary (``outputs_serving_neu_summary.json``) is written whatever the criteria give; the
+The summary (``results/neu/outputs_serving_neu_summary.json``) is written whatever the criteria give; the
 exit status is 1 if one fails.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ from importlib import metadata
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 import run_loop_h6_neu as h6run  # noqa: E402
@@ -44,12 +44,12 @@ import run_neu_p1p2 as neu  # noqa: E402
 import run_perception_neu_groups as h5g  # noqa: E402
 from steeldefect_loop import h6  # noqa: E402
 
-PROTOCOL_FILE = "steeldefect_serving/PROTOCOL_SERVING.md"
+PROTOCOL_FILE = "docs/protocols/serving.md"
 PROTOCOL = os.path.join(HERE, *PROTOCOL_FILE.split("/"))
 NOTES_MARK = "\n## Notes after the run\n"
-SUMMARY = os.path.join(HERE, "outputs_serving_neu_summary.json")
+SUMMARY = os.path.join(HERE, "results/neu/outputs_serving_neu_summary.json")
 OUTPUTS = os.path.join(HERE, "steeldefect_serving", "outputs", "neu")
-H6_SUMMARY = os.path.join(HERE, "outputs_loop_h6_neu_summary.json")
+H6_SUMMARY = os.path.join(HERE, "results/neu/outputs_loop_h6_neu_summary.json")
 H6_REGISTRY = os.path.join(h6run.RUNS, "typiclust-s00", "registry")
 STRATEGY, SEED = "typiclust", 0
 #: The champion H6's summary records for that run, and its budget.
@@ -59,9 +59,9 @@ CHUNK = 32
 EMBEDDING_CRITERION = 1e-4
 HEAD_CRITERION = 1e-6
 MARGIN = 1e-3
-CODE = ("run_serving_neu.py", "steeldefect_serving/__init__.py", "steeldefect_serving/images.py",
+CODE = ("experiments/neu/run_serving_neu.py", "steeldefect_serving/__init__.py", "steeldefect_serving/images.py",
         "steeldefect_serving/runtime.py", "steeldefect_serving/export.py",
-        "steeldefect_serving/licenses/Apache-2.0.txt", "run_loop_h6_neu.py",
+        "steeldefect_serving/licenses/Apache-2.0.txt", "experiments/neu/run_loop_h6_neu.py",
         "steeldefect_loop/h6.py", "steeldefect_loop/gate_neu.yaml", "steeldefect_loop/loop.py",
         "steeldefect_loop/selection.py", "steeldefect_loop/training.py",
         "steeldefect_loop/scoring.py", "steeldefect_loop/slices.py",
@@ -75,11 +75,11 @@ CODE = ("run_serving_neu.py", "steeldefect_serving/__init__.py", "steeldefect_se
         "steeldefect_active_learning/ab_testing/promotion.py",
         "steeldefect_active_learning/ab_testing/metrics.py",
         "steeldefect_active_learning/config.py",
-        "steeldefect_simulator/manifest.py", "run_neu_p1p2.py", "run_perception_neu_groups.py",
-        "outputs_loop_h6_neu_summary.json", "requirements-lock.txt")
+        "steeldefect_simulator/manifest.py", "experiments/neu/run_neu_p1p2.py", "experiments/neu/run_perception_neu_groups.py",
+        "results/neu/outputs_loop_h6_neu_summary.json", "requirements-lock.txt")
 #: Committed with the protocol, not run by it: they must be tracked and unchanged too (and no
 #: file under steeldefect_serving/ may be untracked).
-ARTEFACTS = ("run_serving_latency.py", "steeldefect_serving/app.py",
+ARTEFACTS = ("experiments/neu/run_serving_latency.py", "steeldefect_serving/app.py",
              "steeldefect_serving/batch.py", "steeldefect_serving/smoke.py",
              "steeldefect_serving/__main__.py", "steeldefect_serving/tests/test_run_serving.py")
 #: Files of this run's code that this pull request changed since H6 ran: H6's digests of them
@@ -367,7 +367,7 @@ def card(manifest_head: dict, champion: dict) -> str:
         f"{manifest_head['temperature']:.4g} fitted by 5-fold cross-validation within those\n"
         f"labels; {quality}. Its own calibration was not measured.\n\n"
         "No out-of-distribution detection: an image that is not a steel surface still gets a\n"
-        "class. See outputs_serving_neu_summary.json and PROTOCOL_SERVING.md in the repository.\n\n"
+        "class. See results/neu/outputs_serving_neu_summary.json and PROTOCOL_SERVING.md in the repository.\n\n"
         "Licences: NOTICE.txt and LICENSE-DINOv2.txt (the backbone); the head is fitted on\n"
         "NEU-DET's labels and stays with this folder.\n")
 
@@ -528,7 +528,7 @@ def run(args) -> dict:
     head_info = {"registered_model": h6run.MODEL_NAME, "version": version, "alias": "champion",
                  "mlflow_run_id": run_id, "cycle": h6.BUDGETS.index(CHAMPION_LABELS),
                  "source": f"steeldefect_loop, H6's run {STRATEGY} seed {SEED}, rebuilt by "
-                           f"run_serving_neu.py"}
+                           f"experiments/neu/run_serving_neu.py"}
     with open(os.path.join(HERE, "steeldefect_serving", "licenses", "Apache-2.0.txt"),
               encoding="utf-8") as fh:
         apache = fh.read()

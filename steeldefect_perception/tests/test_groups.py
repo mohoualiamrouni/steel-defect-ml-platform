@@ -1,6 +1,6 @@
-"""The analysis of PROTOCOL_GROUPS.md (H5-G), on synthetic predictions and embeddings: the
-bootstraps by group against H5's and against a reference written here, the scores against
-``protocol.evaluate``, one image per group, the verdict, and the audit's parts."""
+"""The analysis of docs/protocols/h5g-perception-by-group.md (H5-G), on synthetic predictions
+and embeddings: the bootstraps by group against H5's and against a reference written here, the
+scores against ``protocol.evaluate``, one image per group, the verdict, and the audit's parts."""
 import json
 import warnings
 

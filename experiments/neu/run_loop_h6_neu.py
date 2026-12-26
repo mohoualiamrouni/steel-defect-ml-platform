@@ -1,8 +1,8 @@
-"""H6, the inspection loop's experiment on NEU-DET (``steeldefect_loop/PROTOCOL_H6.md``).
+"""H6, the inspection loop's experiment on NEU-DET (``docs/protocols/h6-inspection-loop.md``).
 
-    python run_loop_h6_neu.py                  # about 45 minutes, on one thread
-    python run_loop_h6_neu.py --check          # the inputs' checks only
-    python run_loop_h6_neu.py --analyse-only   # after a stop once the test was read
+    python experiments/neu/run_loop_h6_neu.py                  # about 45 minutes, on one thread
+    python experiments/neu/run_loop_h6_neu.py --check          # the inputs' checks only
+    python experiments/neu/run_loop_h6_neu.py --analyse-only   # after a stop once the test was read
 
 It runs the loop once per strategy and seed (``steeldefect_loop.h6``), each run in a store and
 an MLflow registry of its own under ``steeldefect_loop/outputs/h6/`` (git ignores it), on the
@@ -34,17 +34,17 @@ from importlib import metadata
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HERE)
 
 import run_neu_p1p2 as neu  # noqa: E402
 import run_perception_neu_groups as h5g  # noqa: E402
 from steeldefect_loop import h6  # noqa: E402
 
-PROTOCOL = os.path.join(HERE, "steeldefect_loop", "PROTOCOL_H6.md")
-PROTOCOL_FILE = "steeldefect_loop/PROTOCOL_H6.md"
+PROTOCOL = os.path.join(HERE, "docs", "protocols", "h6-inspection-loop.md")
+PROTOCOL_FILE = "docs/protocols/h6-inspection-loop.md"
 NOTES_MARK = "\n## Notes after the run\n"
-SUMMARY = os.path.join(HERE, "outputs_loop_h6_neu_summary.json")
+SUMMARY = os.path.join(HERE, "results/neu/outputs_loop_h6_neu_summary.json")
 OUTPUTS = os.path.join(HERE, "steeldefect_loop", "outputs")
 RUNS = os.path.join(OUTPUTS, "h6")
 #: The runs' records, saved before the test is read (untracked).
@@ -57,7 +57,7 @@ GATE = os.path.join(HERE, *GATE_FILE.split("/"))
 CACHE = h5g.CACHES["dinov2_vits14"]
 #: The SHA-256 of the DINOv2 cache H5-G read (its summary, embeddings.dinov2_vits14).
 CACHE_SHA256 = "414dae7b791a491a800373a31c3c09a4dabc14cfcb30c44ff40ef2474b78460c"
-CODE = ("steeldefect_loop/h6.py", "run_loop_h6_neu.py", GATE_FILE,
+CODE = ("steeldefect_loop/h6.py", "experiments/neu/run_loop_h6_neu.py", GATE_FILE,
         "steeldefect_loop/loop.py", "steeldefect_loop/selection.py",
         "steeldefect_loop/training.py", "steeldefect_loop/scoring.py",
         "steeldefect_loop/slices.py", "steeldefect_loop/champion.py",
@@ -72,11 +72,11 @@ CODE = ("steeldefect_loop/h6.py", "run_loop_h6_neu.py", GATE_FILE,
         "steeldefect_active_learning/ab_testing/promotion.py",
         "steeldefect_active_learning/ab_testing/metrics.py",
         "steeldefect_active_learning/config.py",
-        "steeldefect_simulator/manifest.py", "run_neu_p1p2.py", "run_perception_neu_groups.py",
+        "steeldefect_simulator/manifest.py", "experiments/neu/run_neu_p1p2.py", "experiments/neu/run_perception_neu_groups.py",
         "requirements-lock.txt")
 #: Committed with the protocol, not run by it: they must be tracked and unchanged too.
 ARTEFACTS = ("steeldefect_loop/tests/test_h6.py", "steeldefect_loop/h6_check.py",
-             "steeldefect_loop/tests/test_h6_check.py", "outputs_loop_h6_check.json")
+             "steeldefect_loop/tests/test_h6_check.py", "results/neu/checks/outputs_loop_h6_check.json")
 #: The libraries whose versions the run must share with requirements-lock.txt.
 LOCKED = ("numpy", "scipy", "scikit-learn", "pandas", "threadpoolctl", "mlflow")
 #: The registered model of the runs' heads, each run in a registry of its own.
@@ -247,7 +247,7 @@ def load_inputs(neu_root: str, manifest_dir=None):
         raise Stop("the manifest was built from other images than this folder holds")
     matched = h5g.match_manifest(files, [classes[c] for c in y_all], frames["images"])
     if not os.path.exists(CACHE):
-        raise Stop(f"{os.path.relpath(CACHE, HERE)} is absent: run run_perception_neu.py")
+        raise Stop(f"{os.path.relpath(CACHE, HERE)} is absent: run experiments/neu/run_perception_neu.py")
     found = sha256_file(CACHE)
     if found != CACHE_SHA256:
         raise Stop(f"the DINOv2 cache is not the one H5-G read (SHA-256 {found[:12]})")

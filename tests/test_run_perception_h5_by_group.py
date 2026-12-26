@@ -1,6 +1,7 @@
 """The exploratory resampling of H5's test images by near-duplicate group
-(run_perception_neu_h5_by_group.py): what it refuses, what it counts, and one run from stored
-predictions to the summary on generated arrays. Nothing here reads NEU-DET or its predictions."""
+(experiments/neu/run_perception_neu_h5_by_group.py): what it refuses, what it counts, and one run
+from stored predictions to the summary on generated arrays. Nothing here reads NEU-DET or its
+predictions."""
 import ast
 import json
 import os
@@ -14,6 +15,7 @@ import run_neu_p1p2 as neu
 import run_perception_neu_groups as registered
 import run_perception_neu_h5_by_group as runner
 from steeldefect_perception import groups, protocol
+from steeldefect_platform import provenance
 from steeldefect_simulator import manifest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +51,8 @@ def test_lone_images_give_h5_s_interval_again():
         assert out["interval_by_group"][k] == published[k] == out["interval_by_image"][k]
     assert out["interval_by_image"]["equal_to_the_published_one"] is True
     assert out["interval_by_image"]["unit"] == "image"
-    assert (out["summary"], out["split"]) == ("outputs_perception_neu_summary.json", "by image")
+    assert (out["summary"], out["split"]) == (
+        "results/neu/outputs_perception_neu_summary.json", "by image")
 
 
 def test_crops_of_one_region_are_resampled_together_and_widen_the_interval():
@@ -106,7 +109,8 @@ def test_the_stored_predictions_must_be_those_of_h5_s_test_images(tmp_path, monk
     a, b = _predictions(y[test])
     path = tmp_path / "scores.npz"
     monkeypatch.setattr(registered, "SCORES", str(path))
-    with pytest.raises(registered.Stop, match="absent: run run_perception_neu_groups.py"):
+    with pytest.raises(registered.Stop,
+                       match="absent: run experiments/neu/run_perception_neu_groups.py"):
         runner.stored_predictions(y)
 
     def store(positions):
@@ -211,7 +215,8 @@ def test_one_run_from_the_stored_predictions_to_the_summary(stored, capsys):
     assert summary["images"] == {"count": 1800, "sha256": "1" * 64}
     y, test, group = stored["y"], stored["test"], stored["group"]
     h5 = summary["h5"]
-    assert (h5["summary"], h5["split"]) == ("outputs_perception_neu_summary.json", "by image")
+    assert (h5["summary"], h5["split"]) == (
+        "results/neu/outputs_perception_neu_summary.json", "by image")
     # the pool image of the second group is not a test image: that group counts two images
     assert h5["test"] == {"images": 360, "groups": 356, "groups_of_several_images": 2,
                           "images_in_groups_of_several": 6, "largest_group": 4}
@@ -224,10 +229,11 @@ def test_one_run_from_the_stored_predictions_to_the_summary(stored, capsys):
         groups.two_way_bootstrap_by_group(stored["a"], stored["b"], y[test], 6, group[test])))
     assert summary["predictions"] == {
         "file": "steeldefect_perception/outputs/neu_groups_scores.npz", "tracked": False,
-        "written_by": "run_perception_neu_groups.py", "arrays": list(runner.ARRAYS),
+        "written_by": "experiments/neu/run_perception_neu_groups.py", "arrays": list(runner.ARRAYS),
         "sha256": registered.sha256_file(stored["scores"])}
     assert summary["frozen"] == {"checked": "stub"}
-    assert runner.CODE == ("run_perception_neu_h5_by_group.py", "steeldefect_perception/groups.py",
+    assert runner.CODE == ("experiments/neu/run_perception_neu_h5_by_group.py",
+                           "steeldefect_perception/groups.py",
                            "steeldefect_perception/protocol.py", "requirements-lock.txt")
     assert summary["code"]["files"] == {name: registered.sha256_file(ROOT / name)
                                         for name in runner.CODE}
@@ -306,7 +312,8 @@ def test_it_fits_nothing_and_only_reads_what_was_stored(stored, monkeypatch):
     monkeypatch.setattr(protocol, "evaluate", fitted)
     monkeypatch.setattr(groups, "fit_and_score", fitted)
     before = {name: registered.sha256_file(ROOT / name) for name in (
-        "outputs_perception_neu_groups_summary.json", "outputs_perception_neu_summary.json")}
+        "results/neu/outputs_perception_neu_groups_summary.json",
+        "results/neu/outputs_perception_neu_summary.json")}
     kept = registered.sha256_file(stored["scores"])
     runner.main(["--neu-root", stored["root"]])
     assert before == {name: registered.sha256_file(ROOT / name) for name in before}
@@ -314,7 +321,8 @@ def test_it_fits_nothing_and_only_reads_what_was_stored(stored, monkeypatch):
 
 
 def test_the_script_calls_nothing_that_fits_or_reads_an_embedding():
-    tree = ast.parse((ROOT / "run_perception_neu_h5_by_group.py").read_text(encoding="utf-8"))
+    tree = ast.parse((ROOT / "experiments" / "neu" / "run_perception_neu_h5_by_group.py")
+                     .read_text(encoding="utf-8"))
     used = {f"{n.value.id}.{n.attr}" for n in ast.walk(tree)
             if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
             and n.value.id in ("registered", "neu", "groups", "protocol")}
@@ -341,12 +349,15 @@ def test_the_tracked_summary_is_tied_to_h5_and_to_the_run_of_h5_g():
     assert summary["exploratory"] is True and summary["source_version"] == registered.SRC
     assert summary["frozen"] == groups.FROZEN
     # the code in the repository is the code that gave these numbers; the lock is recorded
-    # and not compared, so that it can be refreshed
-    assert set(summary["code"]["files"]) == set(runner.CODE)
-    for name in ("run_perception_neu_h5_by_group.py", "steeldefect_perception/groups.py",
-                 "steeldefect_perception/protocol.py"):
-        assert summary["code"]["files"][name] == registered.sha256_file(ROOT / name), (
-            f"{name} changed after the exploratory run: run run_perception_neu_h5_by_group.py "
+    # and not compared, so that it can be refreshed. A summary written before the migration
+    # names the files where they were then
+    assert set(provenance.translate_keys(summary["code"]["files"])) == set(runner.CODE)
+    for name in ("experiments/neu/run_perception_neu_h5_by_group.py",
+                 "steeldefect_perception/groups.py", "steeldefect_perception/protocol.py"):
+        key, digest = provenance.lookup(summary["code"]["files"], name)
+        assert digest == provenance.expected_digest(key), (
+            f"{name} changed after the exploratory run: run "
+            f"experiments/neu/run_perception_neu_h5_by_group.py "
             f"again on the stored predictions of the registered run, and commit its summary")
     assert summary["predictions"]["sha256"] == h5_g["scores"]["sha256"]
     assert summary["predictions"]["arrays"] == list(runner.ARRAYS)
@@ -365,7 +376,7 @@ def test_the_tracked_summary_is_tied_to_h5_and_to_the_run_of_h5_g():
     # the bounds as the README and the protocol's notes quote them
     quoted = f"{by_group['ci_low']:+.4f} to {by_group['ci_high']:+.4f}"
     assert quoted == "+0.0129 to +0.0494"
-    for name in ("README.md", "steeldefect_perception/PROTOCOL_GROUPS.md"):
+    for name in ("README.md", "docs/protocols/h5g-perception-by-group.md"):
         assert quoted in " ".join((ROOT / name).read_text(encoding="utf-8").split()), name
     # the groups of H5's test images, counted again from the tracked manifest alone
     images = manifest.read()["images"]
