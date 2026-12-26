@@ -173,8 +173,10 @@ units, 62 groups of 2 to 13 crops and 146 lone images. The embeddings, the head 
 the 20 labeled sets are H5's. The interval resamples the labeled sets and the test groups, not
 the test images: crops of one region are not independent. Before fitting anything on that split,
 the run computed H5 again from the same caches and got its published numbers exactly. The first
-result below is the primary analysis and alone decides H5-G; the three that follow are the
-protocol's secondary analyses, reported and deciding nothing; the audit is exploratory.
+result below is the primary analysis and alone decides H5-G. The protocol's six secondary analyses
+are reported and decide nothing: H5's interval by image, in the same bullet; one image per group,
+with its McNemar tests; the calibration; the analysis below the thresholds; and H5 beside H5-G,
+after the audit. The audit is exploratory.
 
 - **H5-G does not hold.** DINOv2 reaches a mean macro-F1 of 0.9699 and EfficientNet-B0 0.9534: a
   gain of +0.0164, with a 95% interval from -0.0013 to +0.0383. The interval holds 0, so the
@@ -241,15 +243,22 @@ unit once, and the interval comes from a bootstrap that draws whole units (2,000
 synthetic calibration chose the percentile interval before the run. DINOv2 alone, at 95% of its
 variance, reaches 0.8990; fused with the 48 morphology descriptors, 0.9798: a gain of +0.0807, with
 a 95% interval from -0.0743 to +0.0917. **H8 is inconclusive**: the interval holds 0 and 0.03.
+With ten other generators for the bootstrap's draws, the lower bound ranged from -0.0753 to -0.0634
+and the upper from +0.0888 to +0.0920, all inconclusive.
 On all the images, DINOv2 alone splits patches and puts inclusion with scratches at every seed,
 and the fusion separates them at 19 of 20 seeds; in the resamples, each with one seed, it did so in
-41.5% of them, and the resampled gains have a median of +0.003. The basic interval, which also
+41.5% of them, and the resampled gains have a median of +0.0026. The basic interval, which also
 passed the calibration, would have excluded 0 (+0.0698 to +0.2358), as would the bias-corrected
 one, which failed it: these are reported as exploratory, and the pre-registered reading stands.
 Without the unit weights (H2's statistic and bootstrap), DINOv2 alone already reaches 0.9517 and
-the fusion adds nothing (-0.0011, interval -0.0168 to +0.0218). None of the secondary comparisons
-shows a difference after Holm's correction, among them DINOv2 against EfficientNet-B0, both at 95%
-of their variance (+0.0320, interval -0.0075 to +0.1247). H8 read none of the 360 test images; the
+the fusion shows no gain (-0.0011, interval -0.0168 to +0.0218). None of the secondary comparisons
+shows a difference after Holm's correction, and none points the other way: H2's pair, +0.0808
+(-0.0702 to +0.0910); EfficientNet-B0's matched pair, +0.0079 (-0.0237 to +0.0387); H2's own pair
+with H8's statistic, +0.0109 (-0.0166 to +0.0375); DINOv2 against EfficientNet-B0, both at 95% of
+their variance, +0.0320 (-0.0075 to +0.1247; an adjusted p-value of 0.50, the others 1.0); one image
+per unit, +0.0821 (-0.0722 to +0.0907). From seed to seed, DINOv2 alone gives the same partition
+(an ARI of 0.997 on average, 0.991 at least), and the fusion nearly so (0.976 on average, 0.765 at
+least, at seed 50). H8 read none of the 360 test images; the
 run first recomputed H2 from its caches (all 1,800 images, as H2 did) and got its published
 numbers.
 
@@ -269,13 +278,24 @@ afterwards, by the runs' 200 registered heads.
   heads reach a mean test macro-F1 of 0.9679 and uniform draws' 0.8729: a gain of +0.0950, with
   a 95% interval from +0.0664 to +0.1319 when the seeds and the test's 208 units (near-duplicate
   groups and lone images) are resampled together. All 20 seeds favour TypiClust.
-- The gain shrinks as labels accumulate: +0.0445 at 28 labels, +0.0246 at 39 and +0.0165 at 50,
-  each holding after Holm's adjustment (tested because H6 holds). At 50 labels uniform draws
-  reach 0.9704, H5-G's level.
+- The gain shrinks as labels accumulate: +0.0445 (+0.0258 to +0.0679) at 28 labels, +0.0246
+  (+0.0106 to +0.0412) at 39 and +0.0165 (+0.0052 to +0.0312) at 50, with Holm's adjusted p-values
+  all at 0.0015: each holds (tested because H6 holds). At 6 labels, where both strategies hold the
+  same initial set, their heads predicted alike. The learning curves, at 6, 17, 28, 39 and 50
+  labels: TypiClust 0.8142, 0.9679, 0.9789, 0.9849 and 0.9869; uniform draws 0.8142, 0.8729,
+  0.9344, 0.9604 and 0.9704 (at 17 labels the SD over the seeds is 0.013 for TypiClust and 0.063
+  for uniform draws). At 50 labels uniform draws reach 0.9704, H5-G's level.
+- One image per group: +0.0894 (+0.0607 to +0.1228) on the 208 images; by image, +0.0950 (+0.0682
+  to +0.1291), a little narrower than by group. Calibration at 17 labels, means over the 20 seeds:
+  an ECE of 0.0352 and a Brier score of 0.0524 for TypiClust's heads, 0.0863 and 0.1905 for uniform
+  draws'. TypiClust's 17 labels are nearer equal shares (a total-variation distance of 0.105 against
+  0.166) and more often share a group with another label (21% against 12%).
 - The gate decided nothing in H6. It promoted TypiClust's first challenger in 14 runs of 20 and
   uniform draws' in 5, and the runs' last champions score below their last challengers on
   average (0.9700 against 0.9869 for TypiClust): on 188 images and with these criteria, the gate
-  keeps a champion longer than the test would.
+  keeps a champion longer than the test would. At the second, third and fourth cycles it promoted
+  5, 3 and 2 of TypiClust's challengers and 11, 5 and 2 of uniform draws'; uniform draws' last
+  champions score 0.9382, against 0.9704 for their last challengers.
 - Before the run, synthetic predictions put the criterion's false-positive rate at 1.9% to 2.8%
   (nominal 2.5%), a little above it when each seed's own effect dominates the seeds' spread, as
   the protocol states.
@@ -291,7 +311,10 @@ numbers and looked at the predictions in other ways (the notes at the end of
 360 once more, with the 200 registered heads of its 40 loop runs
 (`docs/protocols/h6-inspection-loop.md`), and a review of its results recomputed the reported numbers
 from the stored predictions (its other looks are listed at the end of that protocol); its pilot
-read none of them. No result per image is published.
+read none of them. P1's curve, by image, held about 30% of them in each of its five test sets (P1
+had no protocol). The serving run scored none of them: from the test predictions H6 saved, it
+computed the served head's test macro-F1 and its rank among the 20 TypiClust runs' last champions
+(`docs/protocols/serving.md`). No result per image is published.
 
 How far these numbers reproduce, and how to reproduce them from NEU-DET's official archive:
 [docs/results-neu.md](docs/results-neu.md#reproducing-the-numbers).
