@@ -8,7 +8,7 @@ overlapping grey levels reaches the threshold, the second image taken as it is o
 of the :data:`SYMMETRIES` of the square (the dataset holds turned copies).
 
 Which peaks make near-duplicates is decided in :mod:`linking`, by target and decoy
-(``SIMULATOR.md``, Amendment 2). This module also keeps the tools of the earlier rules,
+(``docs/simulator.md``, Amendment 2). This module also keeps the tools of the earlier rules,
 whose outcomes the manifest records: a null of phase-randomised surrogates
 (:func:`surrogates`, :func:`surrogate_null`), which keep an image's smoothness and share no
 region with it, and the threshold of Amendment 1 (:func:`threshold`); and the calibration of

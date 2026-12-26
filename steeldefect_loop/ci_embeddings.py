@@ -6,7 +6,7 @@ the CI runs the loop on the manifest's real split, groups and coils, with these 
 place of DINOv2's. A vector is its class's centre, plus its group's offset (the crops of one
 region lie close together: in DINOv2's space an image and its crop shifted by 8 pixels have a
 median cosine of 0.967, above the 0.923 of an image's nearest other image,
-``steeldefect_simulator/SIMULATOR.md``), plus noise, scaled to unit length.
+``docs/simulator.md``), plus noise, scaled to unit length.
 
 They test the plumbing and the contract, not a model. The OBT rows and the champion moves the
 loop derives from them carry ``source_version = "ci-fixture"``; the candidates, manifests,

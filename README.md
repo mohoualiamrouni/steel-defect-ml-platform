@@ -51,8 +51,8 @@ are not told apart.
 ## Results on public real data (NEU-DET)
 
 P1 and P2 were also evaluated on NEU-DET, a public dataset of 1,800 hot-rolled steel
-strip images in six defect classes (`run_neu_p1p2.py`, summary in
-`outputs_neu_p1p2_summary.json`). Both use a frozen ImageNet EfficientNet-B0 embedding
+strip images in six defect classes (`experiments/neu/run_neu_p1p2.py`, summary in
+`results/neu/outputs_neu_p1p2_summary.json`). Both use a frozen ImageNet EfficientNet-B0 embedding
 (global average pooling, 1,280-d, L2-normalized) as a stand-in for the inspection CNN.
 P2 also uses morphology features of an Otsu mask: 24 region descriptors (shape, Hu
 moments, GLCM texture) for each 8-connected component of the mask, averaged and maxed
@@ -90,8 +90,8 @@ results are reported as measured:
   curve, with standard deviations, is under `P1_curve` in the summary.
 
 The inspection loop's perception (`steeldefect_perception`) was compared on the same
-images under a protocol committed before any result (`steeldefect_perception/PROTOCOL.md`;
-`run_perception_neu.py`, summary in `outputs_perception_neu_summary.json`). The split is
+images under a protocol committed before any result (`docs/protocols/h5-perception.md`;
+`experiments/neu/run_perception_neu.py`, summary in `results/neu/outputs_perception_neu_summary.json`). The split is
 by image, 1,080 pool / 360 validation / 360 test images, with seed 2026.
 
 - **Perception, H5**: a multinomial logistic head was trained on 50 labeled images. With
@@ -102,8 +102,8 @@ by image, 1,080 pool / 360 validation / 360 test images, with seed 2026.
   replicates. It lies above 0, so H5 holds on this split by image; resampling the 274 units
   its 360 test images form (39 groups of crops and 235 lone images) gives +0.0129 to +0.0494
   (exploratory, in no protocol, and reported after it was seen:
-  `run_perception_neu_h5_by_group.py`, from the predictions the audit below computed again;
-  summary in `outputs_perception_neu_h5_by_group_summary.json`). That interval allows for crops
+  `experiments/neu/run_perception_neu_h5_by_group.py`, from the predictions the audit below computed again;
+  summary in `results/neu/outputs_perception_neu_h5_by_group_summary.json`). That interval allows for crops
   of one region among the test images, not for the pixels they share with the pool. On a split
   by near-duplicate group the gain is not shown (H5-G, below).
   - In 2 of the 20 sets, EfficientNet-B0 does better, by at most 0.0084. In 11 sets, an
@@ -130,8 +130,8 @@ by image, 1,080 pool / 360 validation / 360 test images, with seed 2026.
     says why that resampling was fixed before any result.
 
 **NEU-DET is made mostly of overlapping crops**, found when the coil simulator searched for
-near-duplicates (`run_simulator_neu.py`; rules in `steeldefect_simulator/SIMULATOR.md`, summary
-in `outputs_simulator_neu_summary.json`). Every pair of the 1,800 images was correlated at every
+near-duplicates (`experiments/neu/run_simulator_neu.py`; rules in `docs/simulator.md`, summary
+in `results/neu/outputs_simulator_neu_summary.json`). Every pair of the 1,800 images was correlated at every
 shift that leaves at least 100 × 100 pixels in common, as they are and, within a class, turned
 or mirrored. The thresholds come from a target-decoy method: NEU-DET holds turned copies but no
 mirrored one, so mirrored images measure chance between two real textures of one class. At an
@@ -152,12 +152,12 @@ image. Of H5's 360 test images, 168 share pixels, as they are or turned, with an
 pool, and each of its 20 labeled sets shares pixels with 10 to 22 of them (13.5 on average). The
 rules of the search were declared before it ran and amended twice, each amendment written before
 the step it governs: the first null held turned copies, and the second, of phase-randomised
-images, let in chance (40% at its threshold of 0.92, by the same decoys). `SIMULATOR.md` keeps
+images, let in chance (40% at its threshold of 0.92, by the same decoys). `docs/simulator.md` keeps
 the three rules and what each gave.
 
 **H5 again, on a split that no near-duplicate group crosses (H5-G)**, pre-registered in
-`steeldefect_perception/PROTOCOL_GROUPS.md` and pushed before any head was fitted on that split
-(`run_perception_neu_groups.py`, summary in `outputs_perception_neu_groups_summary.json`). The
+`docs/protocols/h5g-perception-by-group.md` and pushed before any head was fitted on that split
+(`experiments/neu/run_perception_neu_groups.py`, summary in `results/neu/outputs_perception_neu_groups_summary.json`). The
 split is the coil simulator's: 1,080 pool images and 360 test images, which form 208 independent
 units, 62 groups of 2 to 13 crops and 146 lone images. The embeddings, the head and the size of
 the 20 labeled sets are H5's. The interval resamples the labeled sets and the test groups, not
@@ -175,7 +175,7 @@ protocol's secondary analyses, reported and deciding nothing; the audit is explo
   region as independent: this interval decides nothing. The bound by group is close to 0: run
   again after the result with other seeds, or with ten times the replicates, the same bootstrap
   puts it between -0.0021 and +0.0003 (in no protocol; the notes at the end of
-  `PROTOCOL_GROUPS.md` give these looks, which decide nothing).
+  `docs/protocols/h5g-perception-by-group.md` give these looks, which decide nothing).
 - With one image per group (208 images) DINOv2 reaches 0.9576 and EfficientNet-B0 0.9504: a gain
   of +0.0072, with an interval from -0.0192 to +0.0357, and EfficientNet-B0 does better in 9 of
   the 20 sets. An exact McNemar test on those images favours DINOv2 at p < 0.05 in 1 of the 20
@@ -218,14 +218,14 @@ the split by group the estimate is +0.0164, against +0.0305 in H5, its interval 
 and the labeled images, so the two estimates are not a before and an after of one leak, and the
 comparison describes without testing: each estimate lies inside the other's interval, DINOv2's
 mean hardly moves (0.9729, then 0.9699) and EfficientNet-B0's rises (0.9424, then 0.9534). The
-loop keeps the DINOv2 backbone: `PROTOCOL_GROUPS.md`, pushed before this run, says that it stays
+loop keeps the DINOv2 backbone: `docs/protocols/h5g-perception-by-group.md`, pushed before this run, says that it stays
 whatever H5-G gives, as the loop's design had fixed it before H5 was run (that document is not
 in this repository), and why the test images do not reopen the choice. Keeping it does not rest
 on a shown gain. P1's curves above still come from splits by image.
 
-**P2 in DINOv2's space (H8)**, pre-registered in `defect_clustering/PROTOCOL_H8.md`, pushed with its
+**P2 in DINOv2's space (H8)**, pre-registered in `docs/protocols/h8-clustering-dinov2.md`, pushed with its
 code and its calibration before any DINOv2 partition was scored against the classes (runner
-`run_clustering_dinov2_neu.py`, summary `outputs_clustering_dinov2_neu_summary.json`). On the 1,440
+`experiments/neu/run_clustering_dinov2_neu.py`, summary `results/neu/outputs_clustering_dinov2_neu_summary.json`). On the 1,440
 non-test images, k-means (k = 6, 20 seeds) is scored with an NMI that counts every near-duplicate
 unit once, and the interval comes from a bootstrap that draws whole units (2,000 resamples); a
 synthetic calibration chose the percentile interval before the run. DINOv2 alone, at 95% of its
@@ -244,19 +244,19 @@ run first recomputed H2 from its caches (all 1,800 images, as H2 did) and got it
 numbers.
 
 Reads of the 360 test images of the simulator's split, each with its protocol: H5-G scored all
-of them, once (`PROTOCOL_GROUPS.md`); 72 of them were also among H5's test images, scored by H5
-(`PROTOCOL.md`) and a second time by the audit above (`PROTOCOL_GROUPS.md`, exploratory); 119
+of them, once (`docs/protocols/h5g-perception-by-group.md`); 72 of them were also among H5's test images, scored by H5
+(`docs/protocols/h5-perception.md`) and a second time by the audit above (`docs/protocols/h5g-perception-by-group.md`, exploratory); 119
 were in at least one of H5's labeled sets. After the run nothing was scored again, but the
 stored predictions were read in no protocol: by the resampling of H5 by group given with H5
 above (the 72 once more), and by the reviews of the results, which recomputed the reported
 numbers and looked at the predictions in other ways (the notes at the end of
-`PROTOCOL_GROUPS.md` list them, with what the looks at the primary bound gave). H6 scored all
+`docs/protocols/h5g-perception-by-group.md` list them, with what the looks at the primary bound gave). H6 scored all
 360 once more, with the 200 registered heads of its 40 loop runs
-(`steeldefect_loop/PROTOCOL_H6.md`), and a review of its results recomputed the reported numbers
+(`docs/protocols/h6-inspection-loop.md`), and a review of its results recomputed the reported numbers
 from the stored predictions (its other looks are listed at the end of that protocol); its pilot
 read none of them. No result per image is published.
 
-The P1 and P2 numbers come from runs of `run_neu_p1p2.py` from the images, with NumPy,
+The P1 and P2 numbers come from runs of `experiments/neu/run_neu_p1p2.py` from the images, with NumPy,
 SciPy, scikit-learn and torch on one thread (the morphology features are still extracted by
 one process per core) and the package versions of `requirements-lock.txt`: P1's from a run on
 14 December, P2's from a run on 15 December (`--only p2`), after the Hu round-off fix. The
@@ -299,7 +299,7 @@ To reproduce: download the official NEU-DET archive, which is flat (`IMAGES/`,
 `steeldefect_ssl/data/neu_det/raw/`, named after the file-name prefix (`crazing`,
 `inclusion`, `patches`, `pitted_surface`, `rolled-in_scale`, `scratches`); the fingerprint
 covers these folder names and the archive's file names and contents. Install the locked
-versions (see the Quickstart), then run `python run_neu_p1p2.py`: 22 minutes on the
+versions (see the Quickstart), then run `python experiments/neu/run_neu_p1p2.py`: 22 minutes on the
 laptop described there. The script caches the embeddings and the morphology features
 under `defect_clustering/outputs_neu`, each with a record of the versions and of the
 fingerprint it was computed from. A later run reads a cache only with its record and for
@@ -316,7 +316,7 @@ images.
 To build the coil simulator's manifest again, copy the archive's `ANNOTATIONS/` folder to
 `steeldefect_ssl/data/neu_det/annotations/` (ignored by git), or point
 `STEELDEFECT_NEU_ANNOTATIONS` at a folder of NEU-DET's annotation files, and run
-`python run_simulator_neu.py`. The pixel search took about 50 minutes on the laptop
+`python experiments/neu/run_simulator_neu.py`. The pixel search took about 50 minutes on the laptop
 described there; it is cached under `steeldefect_simulator/outputs`, keyed on the search's
 code, and the rest takes a minute. With the same images, the build writes the committed
 manifest byte for byte (a test checks it where the images and the cache are).
@@ -510,9 +510,9 @@ per-class margin of 0.25 (0.05 in the shipped configuration), so that a class of
 pass.
 
 The loop's experiment, TypiClust against uniform draws (H6), ran on NEU-DET's DINOv2 embeddings
-after a pilot on the pool alone (`steeldefect_loop/PILOT.md`, which recommended 17 labels) and
-a protocol pushed before the run (`steeldefect_loop/PROTOCOL_H6.md`; `run_loop_h6_neu.py`,
-summary in `outputs_loop_h6_neu_summary.json`). Each of its 40 runs, 2 strategies × 20 seeds,
+after a pilot on the pool alone (`docs/protocols/h6-pilot.md`, which recommended 17 labels) and
+a protocol pushed before the run (`docs/protocols/h6-inspection-loop.md`; `experiments/neu/run_loop_h6_neu.py`,
+summary in `results/neu/outputs_loop_h6_neu_summary.json`). Each of its 40 runs, 2 strategies × 20 seeds,
 went through the loop's machinery in a store and a registry of its own: the oracle, the training
 node, the gate (`steeldefect_loop/gate_neu.yaml`) and the promotions. The test was read once,
 afterwards, by the runs' 200 registered heads.
@@ -539,16 +539,18 @@ The cutting regret is not built yet. The monitoring has its own section below.
 `steeldefect_serving` exports the loop's perception model to ONNX and serves it with ONNX
 Runtime, without torch: a local inference API (FastAPI), a batch mode and a container. The
 served model is DINOv2 ViT-S/14 with the head that H6's run "TypiClust, seed 0" left at
-`@champion` (version 2, 17 labels). `run_serving_neu.py` does not copy that head: it runs the
+`@champion` (version 2, 17 labels). `experiments/neu/run_serving_neu.py` does not copy that head: it runs the
 loop again without reading the test, and checks that the run is H6's (training images,
 decisions, and the 45 files of H6's code and gate configuration) and that its head equals
 H6's registered one exactly. The parity
 criteria and the latency protocol were committed and pushed before the runs
-(`steeldefect_serving/PROTOCOL_SERVING.md`); the model card is
-`docs/model-card.md`.
+(`docs/protocols/serving.md`); the model card is
+`docs/model-card.md`. The model folder comes from the full rebuild at the serving run's commit,
+`361d9bd` (`python run_serving_neu.py` there, 7 minutes with the DINOv2 cache); the paragraph after
+the commands says why later commits cannot run it.
 
 ```bash
-python run_serving_neu.py    # rebuild, package and check from NEU-DET (7 minutes, DINOv2 cache)
+python experiments/neu/run_serving_neu.py --check   # its inputs' checks only
 python -m steeldefect_serving serve --model steeldefect_serving/outputs/neu/model
 curl -F "files=@image.jpg" http://127.0.0.1:8000/predict
 python -m steeldefect_serving predict --model steeldefect_serving/outputs/neu/model \
@@ -562,7 +564,8 @@ docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-pr
 The rebuild cannot be run again on a commit that tracks its summary: it refuses an existing
 summary and needs a clean, pushed tree. Before rerunning the loop, it also checks that every
 module H6's process loaded is unchanged. The drift check's pull request changed five of them in
-`steeldefect_platform`, so on later commits that check stops it as well.
+`steeldefect_platform`, so on later commits that check stops it as well; and since the NEU-DET
+files moved out of the root, H6's record names its runners where they no longer are.
 
 `/predict` takes up to 32 BMP, PNG or JPEG files of 1 MiB each. The body is limited while it
 streams. Decoding refuses more than 2048 x 2048 pixels (read from the header), several frames,
@@ -591,7 +594,7 @@ numbers would select on the test set.
 
 **Latency**, on the laptop (Snapdragon X1E80100, 12 cores, on mains power), with a native ARM64
 Python, ONNX Runtime 1.32, 12 intra-op threads and no spin-waiting
-(`outputs_serving_latency_win-arm64.json`):
+(`results/neu/outputs_serving_latency_win-arm64.json`):
 
 | Cell | Median | 90th percentile |
 |---|---|---|
@@ -606,7 +609,7 @@ The server's peak working set was 357 MB. With ONNX Runtime's default spin-waiti
 review had measured one image 5 to 6 times slower on this laptop.
 
 In the lock's x64 environment, emulated on this processor, ONNX Runtime and PyTorch were timed
-in alternation (`outputs_serving_latency_win-amd64.json`). For one image, ONNX Runtime took 109 ms
+in alternation (`results/neu/outputs_serving_latency_win-amd64.json`). For one image, ONNX Runtime took 109 ms
 and PyTorch 113 ms; for 32 images, 1.80 s and 1.60 s. These are emulated numbers.
 
 Serving one request per core, with one thread each, was not stable: its HTTP median was 185 ms in
@@ -629,9 +632,9 @@ validated on NEU-DET only, and it is not meant for inspection at line rate.
 test between a reference window of coils and a current one, and a study of novelty scores for a
 defect class the head never saw. The protocol was committed and pushed with its code and tests
 before any of its drift statistics or novelty scores was computed on NEU-DET's images
-(`steeldefect_monitoring/PROTOCOL_MONITORING.md`). A design review before it had computed some
+(`docs/protocols/h7-monitoring.md`). A design review before it had computed some
 on the pool's and the A/B slice's embeddings, and the protocol lists what it found. The runner
-is `run_monitoring_neu.py`, and the summary is in `outputs_monitoring_neu_summary.json`. The
+is `experiments/neu/run_monitoring_neu.py`, and the summary is in `results/neu/outputs_monitoring_neu_summary.json`. The
 test's 360 images were not used: the runs read the pool's 1,080 images and the A/B slice's 360.
 
 **The drift test** compares the two windows' DINOv2 embeddings, as the served ONNX model computes
@@ -778,14 +781,18 @@ steeldefect_active_learning/  P1   defect_clustering/  P2   datamining/  P3
 steeldefect_ssl/              P4   flatness_clustering/     coil flatness clustering
 steeldefect_platform/  OBT schema, data contract and stores, jobs DAG, MLflow registry,
                        ingestion, drift, tests
-steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G protocols
+steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G analyses
 steeldefect_simulator/   near-duplicate search, frozen split and coil layouts on NEU-DET
 steeldefect_loop/        the loop: oracle, TypiClust, training node, gate, champion moves
 steeldefect_serving/     ONNX export, ONNX Runtime API and batch mode, container's checks
-steeldefect_monitoring/  drift test permuting whole coils, novelty scores, their protocol
+steeldefect_monitoring/  drift test permuting whole coils, novelty scores
 Dockerfile             the serving container (runtime only, model mounted read-only)
 databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
-docs/                  deploy runbook, model card
+experiments/neu/       the runners of the NEU-DET runs: P1 and P2, H5 to H8, the served model
+results/neu/           their summaries, tracked; checks/: the calibration records
+docs/                  deploy runbook, model card, the simulator's rules
+docs/protocols/        the pre-registered protocols, and where their files are
+docs/provenance/       moves.json: the move of the NEU-DET files out of the root
 databricks/notebooks/  the bundle's stand-in notebooks
 scripts/               the headline figures
 ```
