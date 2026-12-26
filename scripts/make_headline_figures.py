@@ -17,15 +17,18 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import textwrap
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from defect_clustering.analysis.group_analysis import h2_verdict
-
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:      # run as a file, sys.path[0] is scripts/, not the repository
+    sys.path.insert(0, ROOT)
+
+from defect_clustering.analysis.group_analysis import h2_verdict  # noqa: E402
 GREEN, RED, BLUE, GREY = "#2e8b57", "#c0392b", "#2c6fbb", "#7f8c8d"
 
 
