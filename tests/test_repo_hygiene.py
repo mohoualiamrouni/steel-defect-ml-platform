@@ -2,6 +2,7 @@
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -52,6 +53,37 @@ def test_pattern_matches_home_paths_only():
                  "/Workspace/Users/${workspace.current_user.userName}/x",
                  "data/home/x/", "https://example.com/Users/jdoe/", r"D:\data\Users"):
         assert not HOME_PATH.search(path), path
+
+
+def crlf_files(paths):
+    """The text files among ``paths`` (no NUL byte) that hold a carriage return on disk."""
+    found = []
+    for path in paths:
+        if not path.is_file():
+            continue
+        raw = path.read_bytes()
+        if b"\0" not in raw and b"\r" in raw:
+            count = raw.count(b"\r")
+            found.append(f"{path.relative_to(ROOT).as_posix()}: {count} carriage returns")
+    return found
+
+
+def test_tracked_text_files_end_their_lines_with_lf_on_disk():
+    # git stores LF (.gitattributes), but the pre-registered runs hash the files as they are on
+    # disk: a protocol or a runner that a Windows tool rewrote with CRLF gets another SHA-256
+    # than the committed file, and a run records digests that no checkout reproduces.
+    found = crlf_files(tracked_files())
+    assert not found, ("tracked files with CRLF line endings on disk (rewrite them with LF, "
+                       "e.g. git restore, or open(..., newline='\\n')):\n" + "\n".join(found))
+
+
+def test_a_carriage_return_is_found(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    (tmp_path / "a.md").write_bytes(b"one\r\ntwo\r\n")
+    (tmp_path / "b.md").write_bytes(b"one\ntwo\n")
+    (tmp_path / "c.png").write_bytes(b"\x89PNG\0\r\n")
+    assert crlf_files([tmp_path / n for n in ("a.md", "b.md", "c.png", "gone.md")]) == [
+        "a.md: 2 carriage returns"]
 
 
 def test_no_home_directory_path_in_tracked_files():
