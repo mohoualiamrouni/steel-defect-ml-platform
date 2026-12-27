@@ -43,3 +43,12 @@ def test_new_points_are_covered_at_the_nominal_rate():
             x[:200], y[:200], x[200:400], y[200:400])
         coverage.append(model.empirical_coverage(x[400:], y[400:]))
     assert 0.89 <= float(np.mean(coverage)) <= 0.92
+
+
+@pytest.mark.parametrize("given, threads", [
+    ({}, None), ({"n_jobs": 1}, 1),
+    ({"n_jobs": 1, "base_params": {"n_estimators": 5, "n_jobs": 2}}, 2)])
+def test_every_quantile_is_fitted_with_the_threads_asked_for(given, threads):
+    x = np.random.default_rng(0).uniform(0.0, 1.0, (40, 2))
+    model = ConformalSeverity(**given).fit(x[:20], x[:20, 0], x[20:], x[20:, 0])
+    assert [head.n_jobs for head in (model.q_lo, model.q_med, model.q_hi)] == [threads] * 3
