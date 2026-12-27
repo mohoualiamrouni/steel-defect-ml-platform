@@ -1,8 +1,8 @@
 # The stores, the coil simulator and the inspection loop
 
 The data contract's five invariants are in the [README](../README.md#data-contract); the loop's
-experiment, H6, is with its [results on NEU-DET](../README.md#results-on-public-real-data-neu-det). This file holds the rest: the stores and the CI's fixture, the coil simulator, and
-the loop.
+experiment, H6, is with its [results on NEU-DET](../README.md#results-on-public-real-data-neu-det). This file holds the rest: the stores and the CI's fixture, the coil simulator, the
+loop, and the cutting decision with its regret.
 
 ## The stores and the CI's fixture
 
@@ -38,8 +38,9 @@ per group: 188 independent images instead of 360. The split and the three layout
 a manifest (`steeldefect_simulator/manifest/`: file names, digests and numbers, no pixel). Images
 get opaque ids and content-addressed URIs, which say nothing of the class. The simulator's truth
 (true severities, coil composition, flatness) goes to three contract tables that only listed
-modules may read, as the labels. A test builds the manifest again from NEU-DET byte for byte,
-and each layout writes the contract's tables with the checksums it records, in the CI too.
+modules may read, as the labels; the same list holds for the severities in the manifest. A test
+builds the manifest again from NEU-DET byte for byte, and each layout writes the contract's tables
+with the checksums it records, in the CI too.
 
 
 ## The loop
@@ -90,3 +91,58 @@ checkout and its SHA-256) and, for one cycle with its promotion, on Delta. The g
 (`steeldefect_loop/gate_ci.yaml`) is for the CI only: planned for 122 of the 188 images, with a
 per-class margin of 0.25 (0.05 in the shipped configuration), so that a class of 17 images can
 pass.
+
+
+## The cutting decision and its regret
+
+`steeldefect_decision` takes the class probabilities that a head gives to the defects of a coil,
+makes a cutting plan of them, and values that plan under the coil simulator. It only computes: it
+writes to no store, the loop does not call it, and no result of it is published yet.
+
+1. **From the class to the grade** (`severity.py`). A defect's severity depends on its class and
+   on its area. Only the class is predicted: each defect is taken as found, at its true place, with
+   its annotated area. P3's conformal quantile regression is fitted on defects whose severity is
+   known, and the chance of each grade given the class comes from its errors on near-duplicate
+   groups kept out of the fit (a split conformal predictive distribution). The head's probabilities
+   then weigh the classes. Eleven splits of the groups are averaged, so that a plan does not hang
+   on one of them: the severity's interval goes from the median of their 90% intervals' lower ends
+   to that of the upper ends.
+2. **From the grades to the plan** (`planning.py`). P3's optimiser gives, on its grid, the plan of
+   highest expected value for what the severity model believes. That model knows nothing of the
+   scrap bands, and the grades of the defects are taken as independent, though near-duplicate
+   images share their class. Two other policies are there to be compared with it: they take as
+   certain the grade of the median severity, or that of the upper end of its interval. A piece is
+   promised the best grade that it holds with a believed chance of at least 90%.
+3. **What the plan is worth** (`regret.py`, `truth.py`), in m² of grade A. The simulator places the
+   same images on coils again and again. Each layout draws the coils, the positions and the scrap
+   bands; the severity of an image was drawn once and stays the same. A plan is valued for these
+   severities, raised in the layout's bands, and on average over the simulator's noise and bands,
+   integrated in closed form.
+4. **The regret** of a head on a coil is the value of the best plan, had the severities been
+   known, minus the value of the plan made from the head's predictions. Most of it is no head's
+   fault: no plan can foresee the noise and the bands, and a head that knows every class has a
+   regret too. What a head's errors cost is the loss against the plan made with the true classes
+   (on one coil it can be negative), and two heads are compared by the difference of their regrets.
+   In both the best plan cancels, and the averages of step 3 serve: the one draw of the severities
+   would hide what separates two heads, and more layouts would not average it out.
+5. **Its error** (`inference.py`). The runs of the loop, the images and the layouts are three
+   samples. The variance that each gives to a mean over coils is read from the coils already
+   planned, by an infinitesimal jackknife for the images. That part takes many layouts: a study
+   with fewer than three coils for each group of near-duplicate images is refused. So is a study
+   where one group is enough to fill a coil: one on the pool leaves out its five largest groups, of
+   22 to 107 images. The severity model is taken as given: what another campaign would have taught
+   it is not in this error.
+
+The severity model learns from the pool's images only, without those that a scrap band covers on
+the stored layout: 1,067 of 1,080 at α = 1. It knows the class and the severity of each, when a
+head knows a few labels: it stands for a severity model that an earlier campaign has taught, and
+it is the same for every head. No group of images both teaches it and is planned, since it has
+learned their severities: a study on the pool teaches it on other groups than those it plans.
+
+The caller sets the price of a cut (`cut_cost`, in m² of grade A; 0 by default). With free cuts the
+plan of highest expected value cuts out nearly every group of near-duplicate defects, whatever its
+class, and to know the class is worth almost nothing. Whatever is measured holds under the
+simulator's rule, P3's grade values and this price; it is no fact about a plant. The base severity
+of each class was set by hand, and it largely decides what the class is worth: the analysis that
+permutes the bases, which [the simulator's declaration](simulator.md) announces, comes with the
+pilot of the regret.
