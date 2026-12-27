@@ -1,18 +1,17 @@
-"""Quality constraints and grading for the cutting optimiser.
+"""What the cutting optimiser is given: the smallest piece, the grades and their values, and the
+cost of a cut.
 
-Grading is based on the **worst defect** (maximum predicted severity)
-that falls within a piece's physical bounds.  This is the standard
-industrial approach: a single critical defect downgrades the entire
-piece.  The heatmap is kept for visualisation only.
+A piece's grade is that of the **worst defect** (highest severity) it holds: a single critical
+defect downgrades the whole piece.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Tuple
 
 import numpy as np
-import pandas as pd
 
 
 @dataclass
@@ -29,9 +28,15 @@ class CuttingConstraints:
         Ascending severity boundaries between grades.
         Applied to the **maximum defect severity** within a piece.
     grade_values : tuple of float
-        Economic value (EUR/m²) for each grade.
+        Economic value (EUR/m²) for each grade, best grade first; no grade is worth more
+        than a better one.
     grade_names : tuple of str
         Human-readable grade labels.
+    cut_cost : float
+        What each cut costs (EUR), transversal or longitudinal: with ``grade_values`` as
+        they are (1.0 for grade A), the square metres of grade A it is worth. 0, the
+        default, makes cuts free: a plan then makes every cut that raises its pieces' value,
+        however little.
     """
 
     min_piece_length: float = 5.0
@@ -39,82 +44,28 @@ class CuttingConstraints:
     quality_thresholds: Tuple[float, ...] = (0.20, 0.40, 0.60)
     grade_values: Tuple[float, ...] = (1.0, 0.7, 0.4, 0.05)
     grade_names: Tuple[str, ...] = ("A", "B", "C", "scrap")
+    cut_cost: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not (len(self.grade_values) == len(self.grade_names)
+                == len(self.quality_thresholds) + 1):
+            raise ValueError(f"{len(self.quality_thresholds)} thresholds separate "
+                             f"{len(self.quality_thresholds) + 1} grades, not "
+                             f"{len(self.grade_values)} values and {len(self.grade_names)} names")
+        if any(a >= b for a, b in zip(self.quality_thresholds, self.quality_thresholds[1:])):
+            raise ValueError(f"the thresholds {self.quality_thresholds} do not ascend")
+        if any(a < b for a, b in zip(self.grade_values, self.grade_values[1:])):
+            raise ValueError(f"the values {self.grade_values} rise from a grade to a worse one")
+        if not 0 <= self.cut_cost < math.inf:
+            raise ValueError(f"a cut costs {self.cut_cost}: the cost must be finite, and not "
+                             f"negative")
 
 
-def compute_piece_grade_from_defects(
-    defects_df: pd.DataFrame,
-    x_start: float,
-    x_end: float,
-    y_start: float,
-    y_end: float,
-    thresholds: Tuple[float, ...],
-    severity_col: str = "severity",
-) -> int:
-    """Determine quality grade from defects inside a rectangular piece.
-
-    The grade is driven by the **maximum severity** of any defect that
-    falls within the piece bounds.  This is physically correct: a single
-    critical defect (e.g. edge crack) downgrades the entire sheet.
-
-    Parameters
-    ----------
-    defects_df : DataFrame
-        Must have columns ``x``, ``y``, and *severity_col*.
-    x_start, x_end, y_start, y_end : float
-        Physical bounds of the piece (metres).
-    thresholds : tuple of float
-        Ascending severity boundaries.
-    severity_col : str
-        Column with predicted severity values in [0, 1].
-
-    Returns
-    -------
-    int
-        Grade index (0 = best / A, len(thresholds) = worst / scrap).
-    """
-    mask = (
-        (defects_df["x"] >= x_start)
-        & (defects_df["x"] < x_end)
-        & (defects_df["y"] >= y_start)
-        & (defects_df["y"] < y_end)
-    )
-    piece_defects = defects_df.loc[mask, severity_col]
-
-    if piece_defects.empty:
-        return 0  # no defects → grade A
-
-    max_sev = float(piece_defects.max())
-    grade = 0
-    for t in thresholds:
-        if max_sev >= t:
-            grade += 1
-    return grade
-
-
-def compute_piece_grade(
-    heatmap_slice: np.ndarray,
-    thresholds: Tuple[float, ...],
-) -> int:
-    """Legacy heatmap-based grading (kept for backward compatibility).
-
-    Uses the **maximum** cell value in the slice.
-    """
-    if heatmap_slice.size == 0:
-        return 0
-    sev = float(np.max(heatmap_slice))
-    grade = 0
-    for t in thresholds:
-        if sev >= t:
-            grade += 1
-    return grade
-
-
-def compute_piece_value(
-    grade: int,
-    area: float,
-    grade_values: Tuple[float, ...],
-) -> float:
-    """Economic value of a piece: area × grade value."""
-    if grade < 0 or grade >= len(grade_values):
-        return 0.0
-    return area * grade_values[grade]
+def severity_grades(severity, thresholds: Tuple[float, ...]) -> np.ndarray:
+    """The grade of each severity, 0 (best) to ``len(thresholds)`` (scrap): the number of
+    thresholds it reaches."""
+    severity = np.asarray(severity, dtype=float)
+    if np.isnan(severity).any():
+        raise ValueError(f"{int(np.isnan(severity).sum())} defect(s) have no severity: a plan "
+                         f"cannot grade them")
+    return np.searchsorted(np.asarray(thresholds, dtype=float), severity, side="right")
