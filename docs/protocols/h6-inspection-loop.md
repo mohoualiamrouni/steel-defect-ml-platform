@@ -279,3 +279,13 @@ above this heading (`42dca30e…`), and a test compares it.
   `h6_check.py`, which no record hashes, now imports `run_neu_p1p2` from `experiments/neu/` and
   writes by default to `results/neu/checks/`, where its record is frozen: to check it, give `--out`
   another file.
+- **Earlier reads that this protocol's list leaves out (added on 27 December 2026).** *The test
+  images* names H5, H5-G, its reviews and P1's curve. For the curve it gives the test sets, not the
+  pools: pools of 1,260 images that held the others of these images, and of which up to 800 were
+  labeled. Two more reads came before, both first on 22 June 2026 and in no protocol. P2 (H2)
+  clustered all 1,800 images, these 360 included, and scored its partitions against their classes.
+  P4's run on NEU-DET scored 97 of these images against their classes, fitted on the labels of 33
+  others, which its category discovery scored too, and trained its encoder on 162 more without their
+  labels; its results are not in the repository. The simulator's search and split (16 and 17
+  December) read the pixels, the classes and the annotated boxes of all 1,800 images, and scored no
+  model. No number of H6 changes. The README's list of the reads of these images holds them all.

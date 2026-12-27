@@ -2,10 +2,10 @@
 manifest, drawn from the image's class and its near-duplicate group.
 
 NEU-DET's pixels are not redistributed and DINOv2's weights are not downloaded in the CI, so
-the CI runs the loop on the manifest's real split, groups and coils, with these vectors in
-place of DINOv2's. A vector is its class's centre, plus its group's offset (the crops of one
-region lie close together: in DINOv2's space an image and its crop shifted by 8 pixels have a
-median cosine of 0.967, above the 0.923 of an image's nearest other image,
+the CI runs the loop on the manifest's split, near-duplicate groups and simulated coils, with
+these vectors in place of DINOv2's. A vector is its class's centre, plus its group's offset (the
+crops of one region lie close together: in DINOv2's space an image and its crop shifted by 8
+pixels have a median cosine of 0.967, above the 0.923 of an image's nearest other image,
 ``docs/simulator.md``), plus noise, scaled to unit length.
 
 They test the plumbing and the contract, not a model. The OBT rows and the champion moves the

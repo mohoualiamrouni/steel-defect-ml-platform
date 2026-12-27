@@ -1,6 +1,6 @@
-"""The loop end to end on the CI's world: the manifest's real split, groups and coils, with
-synthetic vectors in place of DINOv2's (``steeldefect_loop.ci_embeddings``), on SQLite and a
-local MLflow registry. It tests the plumbing and the contract, not a model."""
+"""The loop end to end on the CI's world: the manifest's split, near-duplicate groups and
+simulated coils, with synthetic vectors in place of DINOv2's (``steeldefect_loop.ci_embeddings``),
+on SQLite and a local MLflow registry. It tests the plumbing and the contract, not a model."""
 import json
 import os
 from pathlib import Path
