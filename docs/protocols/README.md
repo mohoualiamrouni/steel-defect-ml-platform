@@ -1,7 +1,7 @@
 # Pre-registered protocols
 
 Each protocol here was committed before the run it governs. Notes written after a run go below
-the document's notes mark (`## Notes after the run`, or `## Results` in the pilot's plan). The
+the document's notes mark (`## Notes after the run`, or `## Results` in the two pilots' plans). The
 text above the mark does not change: where a summary records a protocol's SHA-256, it is that
 text's.
 
@@ -17,6 +17,7 @@ protocols' own text cites the old paths: this table gives where each file is now
 | [serving.md](serving.md) (the served model) | `steeldefect_serving/PROTOCOL_SERVING.md` | `run_serving_neu.py`, `run_serving_latency.py` | `outputs_serving_neu_summary.json`, `outputs_serving_latency_<platform>.json` | |
 | [h7-monitoring.md](h7-monitoring.md) (H7) | `steeldefect_monitoring/PROTOCOL_MONITORING.md` | `run_monitoring_neu.py` | `outputs_monitoring_neu_summary.json` | `outputs_monitoring_check.json` |
 | [h8-clustering-dinov2.md](h8-clustering-dinov2.md) (H8) | `defect_clustering/PROTOCOL_H8.md` | `run_clustering_dinov2_neu.py` | `outputs_clustering_dinov2_neu_summary.json` | `outputs_clustering_h8_check.json` |
+| [h9-pilot.md](h9-pilot.md) (the pilot of H9) | written here | `run_regret_pilot_neu.py` | `outputs_regret_pilot_neu_summary.json` | |
 | [../simulator.md](../simulator.md) (the simulator's rules) | `steeldefect_simulator/SIMULATOR.md` | `run_simulator_neu.py` | `outputs_simulator_neu_summary.json` | |
 
 P1 and P2 on NEU-DET have no protocol: their runner is `experiments/neu/run_neu_p1p2.py`, their
@@ -81,10 +82,10 @@ move and whether it had its notes mark.
 python experiments/neu/run_loop_h6_neu.py --check   # the inputs' checks only
 ```
 
-Six runners have a `--check` mode: those of H5-G, the pilot, H6, H7, H8 and the served model. Four stop
-after the inputs' checks. H5-G's also computes H5 again, which scores H5's test images (72 of them are in
-the simulator's test), and H8's computes H2 again on all 1,800 images: the README lists both among the
-reads of the test images.
+Seven runners have a `--check` mode: those of H5-G, the two pilots, H6, H7, H8 and the served model. Four
+stop after the inputs' checks. The one of H9's pilot also fits the heads of H6's pilot again, on the pool.
+H5-G's also computes H5 again, which scores H5's test images (72 of them are in the simulator's test), and
+H8's computes H2 again on all 1,800 images: the README lists both among the reads of the test images.
 
 The calibration and latency records under `results/neu/` are frozen: `tests/test_provenance.py`
 fails if their bytes change. To check one again, write the new record elsewhere and compare:
