@@ -138,6 +138,8 @@ TRUTH_READERS: Tuple[str, ...] = (
     "steeldefect_simulator/manifest.py",
     "steeldefect_decision/truth.py",
     "steeldefect_decision/regret.py",
+    "steeldefect_decision/study.py",
+    "steeldefect_decision/pilot.py",
 )
 
 
