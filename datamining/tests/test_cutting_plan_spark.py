@@ -93,3 +93,15 @@ def test_the_job_plans_the_scored_coils_once_with_the_table_types(spark):
     assert job.main(spark, since="2020-01-01") == len(coils)
     assert spark.table(job.PLANS_TABLE).count() == len(plans)
     assert spark.table(job.PIECES_TABLE).count() == len(pieces)
+
+    # A coil that is now left out loses its plan, which ignored one of its defects; the others
+    # keep theirs, and a run that plans no coil still withdraws the plans.
+    misplaced = next(r for r in local if r["coil_id"] == coils[0])["segmentation_id"]
+    spark.sql(f"UPDATE {OBT} SET pos_x_m = coil_length_m + 1 "
+              f"WHERE segmentation_id = '{misplaced}'")
+    assert job.main(spark, since="2020-01-01") == len(coils) - 1
+    for table in (job.PLANS_TABLE, job.PIECES_TABLE):
+        assert sorted(spark.table(table).toPandas()["coil_id"].unique()) == coils[1:]
+    spark.sql(f"UPDATE {OBT} SET severity = NULL WHERE defect_kind = 'local'")
+    assert job.main(spark, since="2020-01-01") == 0
+    assert spark.table(job.PLANS_TABLE).count() == spark.table(job.PIECES_TABLE).count() == 0

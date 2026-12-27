@@ -421,7 +421,7 @@ laptop CPU with Python 3.12 and no GPU; the platform demo above took 2.5 minutes
 |---|---|---|
 | P1 | `python -m steeldefect_active_learning.data.generate_sample_data --output_dir steeldefect_active_learning/data/sample_images`, then `python -m steeldefect_active_learning.pipeline.main_pipeline` | 1 + 3 min |
 | P2 | `python -m defect_clustering.pipeline.train_pipeline` | 47 min |
-| P3 | `python -m datamining.pipeline.run_pipeline` | 7 min |
+| P3 | `python -m datamining.pipeline.run_pipeline` | 2 min |
 | P4 | `python -m steeldefect_ssl.pipeline.run_pipeline` | 3 min |
 | Flatness | `python flatness_clustering/data/generate_flatness_data.py`, then `python -m flatness_clustering.pipeline.train_pipeline` | 1 + 4 min |
 
@@ -674,6 +674,9 @@ Known limitations, not fixed yet:
 - The P1 command line does not run `ddu`, the ensembles, `cal` or `similar`: they need
   labeled images or several models, which it does not have. The configuration refuses
   them when it loads, with the function to call.
+- P3's cuts are free by default (`cut_cost` in its configuration, `--cut-cost` on its command
+  line): a plan makes every cut that raises its pieces' value, however little, and its value
+  leaves out what these cuts would cost. The repository has no measured cost of a cut.
 - The drift check has not run on the deployed demo: the seeded OBT puts every coil in one
   campaign and records no embedding model (`cnn_model_uri`), so the job refuses it. No
   writer of this repository fills a campaign and a model URI together yet.

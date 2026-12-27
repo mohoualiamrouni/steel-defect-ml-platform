@@ -98,11 +98,29 @@ def test_a_failed_generation_is_not_reused(tmp_path, monkeypatch):
     assert not (tmp_path / "generation_params.json").exists()
 
 
-@pytest.mark.parametrize("grade_by, fraction", [("interval", 0.2), ("mean", 1.0)])
-def test_unsupported_settings_are_refused(tmp_path, grade_by, fraction):
+@pytest.mark.parametrize("setting", [{"grade_by": "interval"}, {"test_coil_fraction": 1.0},
+                                     {"cut_cost": -1.0},
+                                     {"quality_thresholds": (0.4, 0.2, 0.6)}])
+def test_unsupported_settings_are_refused_before_anything_is_written(tmp_path, setting):
+    # The cutting settings were read after the training: a wrong one stopped the run there, with
+    # a new model in the output folder beside the plans of the run before.
     with pytest.raises(ValueError):
-        run_pipeline(grade_by=grade_by, test_coil_fraction=fraction,
-                     synthetic_output_dir=str(tmp_path), output_dir=str(tmp_path))
+        run_pipeline(**setting, n_coils=3, defects_per_coil_range=(2, 4),
+                     synthetic_output_dir=str(tmp_path / "data"),
+                     output_dir=str(tmp_path / "out"))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_command_line_passes_its_options_on(monkeypatch):
+    import datamining.pipeline.run_pipeline as pipeline
+
+    seen = {}
+    monkeypatch.setattr(pipeline, "run_pipeline", lambda **options: seen.update(options))
+    pipeline.main(["--cut-cost", "7.5", "--n-coils", "3"])
+    assert seen["cut_cost"] == 7.5 and seen["n_coils"] == 3
+    assert set(seen) <= set(DataminingConfig.__dataclass_fields__)
+    pipeline.main([])
+    assert seen["cut_cost"] == DataminingConfig().cut_cost == 0.0
 
 
 @pytest.mark.e2e
@@ -110,7 +128,7 @@ def test_the_pipeline_scores_its_model_on_coils_it_never_saw(tmp_path):
     with contextlib.redirect_stdout(io.StringIO()):
         summary = run_pipeline(n_coils=12, defects_per_coil_range=(10, 40), optuna_n_trials=3,
                                shap_n_samples=100, synthetic_output_dir=str(tmp_path / "data"),
-                               output_dir=str(tmp_path / "out"))
+                               output_dir=str(tmp_path / "out"), cut_cost=2.0)
     evaluation = summary["evaluation"]
     assert evaluation["split"] == "coil-disjoint"
     assert evaluation["n_train_coils"] + evaluation["n_test_coils"] == 12
@@ -120,5 +138,8 @@ def test_the_pipeline_scores_its_model_on_coils_it_never_saw(tmp_path):
     assert 0.0 <= intervals["test_coverage"] <= 1.0 and intervals["test_mean_width"] > 0.0
     assert json.loads((tmp_path / "out" / "model_metrics.json").read_text()) == json.loads(
         json.dumps(summary))
-    assert len(pd.read_csv(tmp_path / "out" / "cutting_results.csv")) == 12
+    plans = pd.read_csv(tmp_path / "out" / "cutting_results.csv")
+    assert len(plans) == 12 and summary["cut_cost"] == 2.0
+    assert (plans["n_cuts"] == plans["n_pieces"] - 1).all() and plans["n_cuts"].sum() > 0
+    assert (plans["net_value"] - plans["total_value"] + 2.0 * plans["n_cuts"]).abs().max() < 1e-6
     assert (tmp_path / "out" / "reports" / "cutting_report.pdf").stat().st_size > 0

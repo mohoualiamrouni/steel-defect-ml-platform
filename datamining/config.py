@@ -63,6 +63,10 @@ class DataminingConfig:
     quality_thresholds: Tuple[float, ...] = (0.20, 0.40, 0.60)
     grade_values: Tuple[float, ...] = (1.0, 0.7, 0.4, 0.05)
     grade_names: Tuple[str, ...] = ("A", "B", "C", "scrap")
+    # What a cut costs, in EUR where grade_values are in EUR per m² (with 1.0 for grade A:
+    # the m² of grade A it is worth). When cuts are free, a plan makes every cut that raises
+    # its pieces' value, however little.
+    cut_cost: float = 0.0
 
     # -- Feature selection (Boruta, Kursa & Rudnicki 2010) --------------------
     use_boruta: bool = True
