@@ -184,6 +184,7 @@ class CoilPlanner:
     def __init__(self, x, y, coil_length: float, coil_width: float,
                  constraints: CuttingConstraints, n_length_bins: int = 200,
                  n_width_bins: int = 40, change_point_hints: Sequence[int] = ()):
+        self.coil_length, self.coil_width = float(coil_length), float(coil_width)
         self.n_length_bins, self.n_width_bins = int(n_length_bins), int(n_width_bins)
         self.bin_length = coil_length / self.n_length_bins
         self.bin_width = coil_width / self.n_width_bins
@@ -496,17 +497,27 @@ def compute_cutting_plan(
     planner = CoilPlanner(defects_df["x"], defects_df["y"], coil_length, coil_width, constraints,
                           n_length_bins, n_width_bins, change_point_hints or ())
     plan = planner.plans(grades[None, :])[0]
+    return describe(planner, plan, planner.piece_grades(plan, grades), severity, constraints)
+
+
+def describe(planner: CoilPlanner, plan: GridPlan, piece_grades, severity,
+             constraints: CuttingConstraints) -> CuttingPlan:
+    """A plan of the grid in metres. ``piece_grades`` holds the grade of each piece, 0 the best,
+    and ``severity`` that of each defect: a piece states its worst defect's."""
+    severity = np.asarray(severity, dtype=float)
+    coil_length, coil_width = planner.coil_length, planner.coil_width
 
     def metres(k: int, step: float, n_bins: int, size: float) -> float:
-        return float(size) if k == n_bins else k * step
+        return size if k == n_bins else k * step
 
     pieces: List[Piece] = []
     longitudinal: Dict[int, List[float]] = {}
     sheets = sorted({(a, b) for a, b, _, _ in plan})
-    for (a, b, y0, y1), grade, held in zip(plan, planner.piece_grades(plan, grades),
-                                           planner.inside(plan)):
-        x_s, x_e = (metres(k, planner.bin_length, n_length_bins, coil_length) for k in (a, b))
-        y_s, y_e = (metres(k, planner.bin_width, n_width_bins, coil_width) for k in (y0, y1))
+    for (a, b, y0, y1), grade, held in zip(plan, piece_grades, planner.inside(plan)):
+        x_s, x_e = (metres(k, planner.bin_length, planner.n_length_bins, coil_length)
+                    for k in (a, b))
+        y_s, y_e = (metres(k, planner.bin_width, planner.n_width_bins, coil_width)
+                    for k in (y0, y1))
         cuts = longitudinal.setdefault(sheets.index((a, b)), [])
         if y0:
             cuts.append(y_s)
