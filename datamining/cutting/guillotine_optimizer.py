@@ -59,6 +59,9 @@ _CHUNK = 1024
 #: The most sheet values (rows x sets of defects x lengths) held at once: rows beyond it are
 #: solved in several blocks. A value takes about 20 bytes: some 160 MB in all.
 _BLOCK = 2 ** 23
+#: The most strip values (sheets x width bins x width bins) held at once when the strips of the
+#: chosen sheets are cut: some 25 MB in all.
+_STRIPS = 2 ** 20
 
 #: A plan on the grid: one ``(length bins from, to, width bins from, to)`` per piece.
 GridPlan = Tuple[Tuple[int, int, int, int], ...]
@@ -257,11 +260,15 @@ class CoilPlanner:
         """What a square metre of the strip [left, right) is worth, for each right > left:
         (right - left - 1, profiles). ``profiles`` is (width bins, profiles), the worst grade of
         each bin, or (width bins, profiles, grades - 1), the chances that a bin's defects are
-        all of grade g or better."""
+        all of grade g or better. A matrix product would round each sum in a way that changes
+        with the number of profiles, and so choose now one, now the other of two equal plans."""
         if profiles.ndim == 2:
             return self.values[np.maximum.accumulate(profiles[left:], axis=0)]
-        steps = self.values[:-1] - self.values[1:]
-        return self.values[-1] + np.multiply.accumulate(profiles[left:], axis=0) @ steps
+        within = np.multiply.accumulate(profiles[left:], axis=0)
+        rates = np.full(within.shape[:-1], self.values[-1])
+        for grade, step in enumerate(self.values[:-1] - self.values[1:]):
+            rates += within[..., grade] * step
+        return rates
 
     # -- the strips of each profile ----------------------------------------------------------
 
@@ -286,26 +293,30 @@ class CoilPlanner:
             out[start:start + _CHUNK] = best[1:, n_bins].T
         return out
 
-    def _strips(self, profile: np.ndarray, n_strips: int) -> List[int]:
-        """The width bins at which the best ``n_strips`` strips of one profile are cut, from 0
-        to the full width."""
+    def _strips(self, profiles: np.ndarray, n_strips: np.ndarray) -> List[List[int]]:
+        """For each profile, the width bins at which its best ``n_strips`` strips are cut, from
+        0 to the full width."""
         n_bins, smallest = self.n_width_bins, self._min_width
-        if n_strips == 1:
-            return [0, n_bins]
-        gain = np.full((n_bins + 1, n_bins + 1), -np.inf)
-        for left in range(n_bins - smallest + 1):
-            width = np.arange(smallest, n_bins - left + 1) * self.bin_width
-            gain[left, left + smallest:] = width * self._rates(profile[:, None], left)[
-                smallest - 1:, 0]
-        best, came_from = [gain[0]], []
-        for _ in range(n_strips - 1):
-            total = best[-1][:, None] + gain
-            came_from.append(total.argmax(axis=0))
-            best.append(total.max(axis=0))
-        cuts = [n_bins]
-        for parents in reversed(came_from):
-            cuts.append(int(parents[cuts[-1]]))
-        return [0] + cuts[::-1]
+        out, together = [], max(1, _STRIPS // (n_bins + 1) ** 2)
+        for start in range(0, len(profiles), together):
+            chunk = profiles[start:start + together].swapaxes(0, 1)
+            wanted = n_strips[start:start + together]
+            gain = np.full((n_bins + 1, n_bins + 1, len(wanted)), -np.inf)     # [left, right)
+            for left in range(n_bins - smallest + 1):
+                width = np.arange(smallest, n_bins - left + 1) * self.bin_width
+                gain[left, left + smallest:] = width[:, None] * self._rates(chunk, left)[
+                    smallest - 1:]
+            best, came_from = gain[0], []
+            for _ in range(wanted.max() - 1):
+                total = best[:, None] + gain
+                came_from.append(total.argmax(axis=0))
+                best = total.max(axis=0)
+            for p, n in enumerate(wanted):
+                cuts = [n_bins]
+                for parents in reversed(came_from[:n - 1]):
+                    cuts.append(int(parents[cuts[-1], p]))
+                out.append([0] + cuts[::-1])
+        return out
 
     # -- the plans ---------------------------------------------------------------------------
 
@@ -354,16 +365,14 @@ class CoilPlanner:
             better = worth > sheet
             np.copyto(sheet, worth, where=better)
             n_strips[better] = n
-        cuts = self._length_cuts(sheet, profile_of)
-        out = []
-        for row, bounds in enumerate(cuts):
-            pieces: List[Tuple[int, int, int, int]] = []
-            for a, b in zip(bounds, bounds[1:]):
-                k = profile_of[row, self._set[self._first[a], self._first[b]]]
-                ys = self._strips(profiles[k], int(n_strips[k, b - a]))
-                pieces += [(a, b, y0, y1) for y0, y1 in zip(ys, ys[1:])]
-            out.append(tuple(pieces))
-        return out
+        sheets = [(row, a, b) for row, bounds in enumerate(self._length_cuts(sheet, profile_of))
+                  for a, b in zip(bounds, bounds[1:])]
+        rows, starts, ends = np.array(sheets).T
+        k = profile_of[rows, self._set[self._first[starts], self._first[ends]]]
+        out: List[List[Tuple[int, int, int, int]]] = [[] for _ in profile_of]
+        for (row, a, b), ys in zip(sheets, self._strips(profiles[k], n_strips[k, ends - starts])):
+            out[row] += [(a, b, y0, y1) for y0, y1 in zip(ys, ys[1:])]
+        return [tuple(pieces) for pieces in out]
 
     def _length_cuts(self, sheet: np.ndarray, profile_of: np.ndarray) -> List[List[int]]:
         """For each set of grades, the length bins at which its best sheets are cut, from 0 to
@@ -395,6 +404,11 @@ class CoilPlanner:
         return ((a <= self.x_cell) & (self.x_cell < b)
                 & (y0 <= self.y_cell) & (self.y_cell < y1))
 
+    def areas(self, plan: GridPlan) -> np.ndarray:
+        """The area of each piece of a plan (m²)."""
+        a, b, y0, y1 = np.asarray(plan, dtype=int).reshape(-1, 4).T
+        return (b - a) * self.bin_length * (y1 - y0) * self.bin_width
+
     def piece_grades(self, plan: GridPlan, grades) -> np.ndarray:
         """The grade of each piece of a plan when its defects have ``grades``."""
         return np.where(self.inside(plan), self._checked_grades(grades), 0).max(
@@ -403,20 +417,26 @@ class CoilPlanner:
     def value(self, plan: GridPlan, grades) -> float:
         """A plan's value when its defects have ``grades``, which need not be those it was made
         with: its pieces' values minus the cost of its cuts."""
-        a, b, y0, y1 = np.asarray(plan, dtype=int).reshape(-1, 4).T
-        area = (b - a) * self.bin_length * (y1 - y0) * self.bin_width
-        return float(area @ self.values[self.piece_grades(plan, grades)]
+        return float(self.areas(plan) @ self.values[self.piece_grades(plan, grades)]
                      - self.cut_cost * n_cuts(plan))
 
-    def expected_value(self, plan: GridPlan, probabilities) -> float:
-        """A plan's expected value when its defects' grades are independent, with these
-        ``probabilities`` (defects, grades)."""
-        a, b, y0, y1 = np.asarray(plan, dtype=int).reshape(-1, 4).T
-        area = (b - a) * self.bin_length * (y1 - y0) * self.bin_width
+    def piece_chances(self, plan: GridPlan, probabilities) -> np.ndarray:
+        """(pieces, grades): the chance that each piece is of grade g or better when its defects'
+        grades are independent, with these ``probabilities`` (defects, grades). It is 1 for the
+        last grade."""
         within = self._chances_within(probabilities)
         chance = np.where(self.inside(plan)[:, :, None], within, 1.0).prod(axis=1)
-        rate = self.values[-1] + chance @ (self.values[:-1] - self.values[1:])
-        return float(area @ rate - self.cut_cost * n_cuts(plan))
+        return np.column_stack([chance, np.ones(len(chance))])
+
+    def expected_piece_values(self, plan: GridPlan, probabilities) -> np.ndarray:
+        """What each piece of a plan is worth on average, with the same chances."""
+        steps = np.append(self.values[:-1] - self.values[1:], self.values[-1])
+        return self.areas(plan) * (self.piece_chances(plan, probabilities) @ steps)
+
+    def expected_value(self, plan: GridPlan, probabilities) -> float:
+        """A plan's expected value, with the same chances: its pieces' minus its cuts'."""
+        return float(self.expected_piece_values(plan, probabilities).sum()
+                     - self.cut_cost * n_cuts(plan))
 
 
 def n_cuts(plan: GridPlan) -> int:
