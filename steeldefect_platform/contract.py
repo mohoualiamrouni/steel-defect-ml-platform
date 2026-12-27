@@ -129,12 +129,14 @@ LABEL_READERS: Tuple[str, ...] = (
     "steeldefect_loop/training.py",
 )
 
-#: The only modules that read the simulator's truth (TRUTH_TABLES): the contract and the
-#: simulator, which writes it; the severity model and the regret, which learn and score
-#: against it, join the list when they are written.
+#: The only modules that read the simulator's truth, in TRUTH_TABLES, in its manifest or through
+#: steeldefect_decision.truth: the contract, the simulator, which writes it, and what scores
+#: against it, the cutting regret.
 TRUTH_READERS: Tuple[str, ...] = (
     "steeldefect_platform/contract.py",
     "steeldefect_simulator/coils.py",
+    "steeldefect_simulator/manifest.py",
+    "steeldefect_decision/truth.py",
 )
 
 
