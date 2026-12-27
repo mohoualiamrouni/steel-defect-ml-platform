@@ -1,8 +1,8 @@
 # The A/B gate of the loop on the CI's world, and for the CI only (steeldefect_loop.ci_embeddings:
-# the manifest's real split, groups and coils, synthetic vectors): NEU-DET's six classes, the
-# slice's own class mix, and a plan sized for its 188 scored images. Only ab_testing is set: the
-# other sections keep their defaults. The gate of an experiment on NEU-DET is declared with its
-# protocol.
+# the manifest's split, near-duplicate groups and simulated coils, synthetic vectors): NEU-DET's
+# six classes, the slice's own class mix, and a plan sized for its 188 scored images. Only
+# ab_testing is set: the other sections keep their defaults. The gate of an experiment on NEU-DET
+# is declared with its protocol.
 ab_testing:
   alpha: 0.05
   bootstrap_n: 0                       # the diagnostic bootstrap, which the gate does not read

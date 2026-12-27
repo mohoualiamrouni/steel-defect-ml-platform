@@ -1,9 +1,15 @@
 # Monitoring: the drift test's power and the platform's drift check
 
 The [README](../README.md#monitoring) gives the drift test, its false alarms on windows of the
-simulator's coils, H7 and the limits of an alarm. This file holds the rest. A stream is one draw of
-a reference and of a current window of whole coils (20 and 10 coils), or of two cohorts of units
-(200 and 100 units).
+simulator's coils, H7 and the limits of an alarm. This file holds the rest.
+
+The power below comes from the run of the pre-registered protocol
+([D2 and D4](protocols/h7-monitoring.md), published without a criterion; summary in
+`results/neu/outputs_monitoring_neu_summary.json`), on the served model's embeddings of NEU-DET's
+images, no test image among them. A unit is a near-duplicate group or a lone image. A stream is one
+draw of a reference and of a current window of whole simulated coils (20 and 10 coils), or of two
+cohorts of units (200 and 100 units, one image of each). Each power, those of the class-mixture shifts
+included, is over 200 streams, with a Monte Carlo standard error of at most 0.036.
 
 Power, the share of streams that alarm when every current image is changed:
 
@@ -24,8 +30,8 @@ top of the class's usual share among the others. A tenth of the cohort drawn thi
 detected in 0.095 to 0.125 of streams, a fifth in 0.34 to 0.46, three tenths in 0.765 to 0.90,
 and two fifths or more in at least 0.995. On whole coils such a shift was not measured.
 
-**The platform's drift check** runs this test on two campaigns of the OBT
-(`steeldefect_monitoring/databricks/01_drift_check.py`; the `drift_monitor` task, run on demand
+**The platform's drift check** runs this test on two campaigns of the OBT (the One Big Table,
+`steeldefect.obt_segmentations`; `steeldefect_monitoring/databricks/01_drift_check.py`; the `drift_monitor` task, run on demand
 by the bundle's `steeldefect_drift_check` job). It keeps the coils of each campaign that are
 complete: every row of the coil is in the campaign and has a vector of the check's embedding
 model. It counts the coils it excludes. It draws at most 200 coils per campaign and at most 5

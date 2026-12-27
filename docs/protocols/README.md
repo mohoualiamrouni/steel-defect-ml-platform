@@ -24,11 +24,13 @@ summary `results/neu/outputs_neu_p1p2_summary.json`.
 
 ## Readings
 
-What each run gave, in the words of its protocol or of the README. The README reports each run's
-reading with its estimate, interval and caveats, and the run's tracked summary holds every registered
-result; this table gives no estimate or interval, so that it cannot drift from them. Three protocols
-ask the README to report a secondary analysis that points the other way in the primary's paragraph;
-the fourth column says how that rule applied.
+What each run gave, in the words of its protocol or of the README. The README reports each
+hypothesis's reading with its estimate, interval and caveats, the served model's criteria with their
+measures, the simulator's counts, and the pilot's recommendation alone (its numbers are in its plan's
+Results). The runs' tracked summaries, with the latency files for the served model, hold every
+registered result; this table gives no estimate or interval, so that it cannot drift from them. Three
+protocols ask the README to report a secondary analysis that points the other way in the primary's
+paragraph; the fourth column says how that rule applied.
 
 | Protocol | Question | Reading | A secondary that points the other way | In the README |
 |---|---|---|---|---|
@@ -79,7 +81,10 @@ move and whether it had its notes mark.
 python experiments/neu/run_loop_h6_neu.py --check   # the inputs' checks only
 ```
 
-Six runners have that mode: those of H5-G, the pilot, H6, H7, H8 and the served model.
+Six runners have a `--check` mode: those of H5-G, the pilot, H6, H7, H8 and the served model. Four stop
+after the inputs' checks. H5-G's also computes H5 again, which scores H5's test images (72 of them are in
+the simulator's test), and H8's computes H2 again on all 1,800 images: the README lists both among the
+reads of the test images.
 
 The calibration and latency records under `results/neu/` are frozen: `tests/test_provenance.py`
 fails if their bytes change. To check one again, write the new record elsewhere and compare:

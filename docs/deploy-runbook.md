@@ -146,8 +146,8 @@ The job then:
 MLflow has no atomic compare-and-set on an alias: the job reads it, writes it, reads it
 back, and the bundle allows one run at a time. That covers one deployed job only: the
 `dev` and `prod` targets share the tables and the model, so run decisions from one
-target. The bundle has not been deployed with this job, and this repository writes
-neither table: the bundle runs no A/B decision until the training job writes both.
+target. The bundle has not been deployed with this job, and no task of the bundle writes
+either table: it runs no A/B decision until the training job writes both.
 
 ### Flatness clustering
 

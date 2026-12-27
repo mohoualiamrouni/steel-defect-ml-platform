@@ -1,16 +1,14 @@
 # The stores, the coil simulator and the inspection loop
 
-The data contract's five invariants are in the [README](../README.md#data-contract), with the loop's
-experiment, H6. This file holds the rest: the stores and the CI's fixture, the coil simulator, and
+The data contract's five invariants are in the [README](../README.md#data-contract); the loop's
+experiment, H6, is with its [results on NEU-DET](../README.md#results-on-public-real-data-neu-det). This file holds the rest: the stores and the CI's fixture, the coil simulator, and
 the loop.
 
 ## The stores and the CI's fixture
 
-
-
-The jobs reach the tables through one storage interface (`steeldefect_platform/storage.py`)
-with two implementations: Spark and Delta on Databricks, SQLite and Parquet on a laptop and
-in the CI. A job appends rows, merges them by key, or updates some of their columns by key.
+One storage interface (`steeldefect_platform/storage.py`) gives a job the data contract's tables, the
+OBT (the One Big Table, `steeldefect.obt_segmentations`) among them, with two implementations: Spark
+and Delta on Databricks, SQLite and Parquet on a laptop and in the CI. A job appends rows, merges them by key, or updates some of their columns by key.
 The SQLite store checks each value against its column's type, as Spark checks a DataFrame
 against its schema, and keeps embeddings in Parquet, one file per model. A job's
 SQL is written once and runs on both, with named parameters (`:name`).
@@ -46,8 +44,8 @@ and each layout writes the contract's tables with the checksums it records, in t
 
 ## The loop
 
-**The loop** (`steeldefect_loop`) runs these pieces together, cycle after cycle, on one store
-and one MLflow registry. At cycle 0 an annotation oracle labels one pool image of each class,
+**The loop** (`steeldefect_loop`) runs the perception, the simulator's split, an annotation oracle
+and the A/B gate together, cycle after cycle, on one store and one MLflow registry. At cycle 0 an annotation oracle labels one pool image of each class,
 drawn at random; the training node fits the perception head on their stored embeddings,
 registers it as `steeldefect_perception` with its training manifest, and `@champion` is set
 on it by compare-and-set. Then, at each cycle:
@@ -86,9 +84,9 @@ again elsewhere. The loop calls its steps directly; it is not a task of the jobs
 groups and simulated coils, with synthetic vectors in place of DINOv2's (`steeldefect_loop/ci_embeddings.py`):
 nothing to download. Its OBT rows and champion moves are marked `ci-fixture`, and its heads are
 registered as `steeldefect_perception_ci`, never under the real head's name. The CI runs it on
-SQLite and on Delta: a promotion, a scripted rollback, refusals, and, with the same library
-versions, the same checksums for the same seed (a decision row records the gate configuration
-by its path in the checkout and its SHA-256). The gate's configuration there
+SQLite (a promotion, a scripted rollback, refusals, and, with the same library versions, the same
+checksums for the same seed; a decision row records the gate configuration by its path in the
+checkout and its SHA-256) and, for one cycle with its promotion, on Delta. The gate's configuration there
 (`steeldefect_loop/gate_ci.yaml`) is for the CI only: planned for 122 of the 188 images, with a
 per-class margin of 0.25 (0.05 in the shipped configuration), so that a class of 17 images can
 pass.

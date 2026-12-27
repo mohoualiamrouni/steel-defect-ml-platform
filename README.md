@@ -14,7 +14,7 @@ profiles.
 
 | Pipeline | What it does | Code |
 |---|---|---|
-| **P1: Active learning and A/B** | select the most informative images to label; decide model promotion with a paired, fail-closed statistical gate (`ab_testing/promotion.py`), which the CLI pipeline runs and reports (`ab_decision.json`, and the cover of the PDF report) on labelled predictions such as the demo set (with model checkpoints its A/B step does not read the images' labels yet, so the gate keeps A); the Databricks bundle declares an A/B decision job that runs it on a frozen slice and moves `@champion` only if it still points at the model B was compared with (not deployed yet; nothing in this repository writes the slice it reads) | `steeldefect_active_learning/` |
+| **P1: Active learning and A/B** | select the most informative images to label; decide model promotion with a paired, fail-closed statistical gate (`ab_testing/promotion.py`), which the CLI pipeline runs and reports (`ab_decision.json`, and the cover of the PDF report) on labelled predictions such as the demo set (with model checkpoints its A/B step does not read the images' labels yet, so the gate keeps A); the Databricks bundle declares an A/B decision job that runs it on a frozen slice and moves `@champion` only if it still points at the model B was compared with (not deployed yet; no task of the bundle writes the slice it reads: in this repository only the inspection loop and the CI fixture write one, each in a store of its own) | `steeldefect_active_learning/` |
 | **P2: Defect regrouping** | fuse CNN and morphology features, discover defect families (mini-batch k-means by default; GMM, HDBSCAN, DP-GMM and a lightweight DeepDPM re-implementation as options); a run fits on a stratified subsample, then assigns every image through the transforms fitted on it; on Databricks, a release job registers a model version from the OBT and an hourly job assigns the new rows with the version `@champion` points at | `defect_clustering/` |
 | **P3: Datamining and cutting** | severity regression (XGBoost with conformalized quantile regression), then a guillotine cutting-plan optimizer | `datamining/` |
 | **P4: Self-supervised core** | self-supervised contrastive encoder (SimCLR / NT-Xent; an optional SimSiam comparison is off by default), open-set detection, generalized category discovery, continual NCM | `steeldefect_ssl/` |
@@ -59,11 +59,11 @@ registered result.
 
 | Result | Images scored | Mean scores | Gain, 95% interval | Reading | Protocol |
 |---|---|---|---|---|---|
-| P2 (H2): morphology fused with the EfficientNet-B0 embedding; NMI of k-means, 20 seeds | all 1,800 images | 0.8805 against 0.8757 | +0.0048, -0.0167 to +0.0144 | not met: H2 requires a gain of 0.03 and an interval above 0 | none |
-| P1: TypiClust against random sampling at 100 labels; macro-F1, 5 seeds | the test sets of five splits by image | 0.9071 against 0.9396 | no interval | active learning saves no labels at that budget | none |
+| P2 (H2): morphology fused with the EfficientNet-B0 embedding, against that embedding alone; NMI of k-means, 20 seeds | all 1,800 images | 0.8805 against 0.8757 | +0.0048, -0.0167 to +0.0144 | not met: H2 requires a gain of 0.03 and an interval above 0 | none |
+| P1: TypiClust against random sampling at 100 labels; macro-F1, 5 seeds | the test sets of five splits by image | 0.9071 against 0.9396 | no interval | TypiClust's mean is 0.0325 lower: active learning saves no labels at that budget | none |
 | H5: DINOv2 against EfficientNet-B0, a head on 50 labels; macro-F1, 20 labeled sets | H5's 360 test images, split by image | 0.9729 against 0.9424 | +0.0305, +0.0143 to +0.0469 | holds on this split by image; by unit, exploratory: +0.0129 to +0.0494 | [H5](docs/protocols/h5-perception.md) |
 | H5-G: the same, on a split that no near-duplicate group crosses | the simulator's 360 test images, in 208 units | 0.9699 against 0.9534 | +0.0164, -0.0013 to +0.0383 | does not hold: the gain is not shown on 208 groups | [H5-G](docs/protocols/h5g-perception-by-group.md) |
-| H8: morphology fused with DINOv2; unit-weighted NMI of k-means, k = 6, 20 seeds | 1,440 non-test images, in 777 units | 0.9798 against 0.8990 | +0.0807, -0.0743 to +0.0917 | inconclusive: the interval holds 0 and 0.03 | [H8](docs/protocols/h8-clustering-dinov2.md) |
+| H8: morphology fused with DINOv2, against DINOv2 alone; unit-weighted NMI of k-means, k = 6, 20 seeds | 1,440 non-test images, in 777 units | 0.9798 against 0.8990 | +0.0807, -0.0743 to +0.0917 | inconclusive: the interval holds 0 and 0.03 | [H8](docs/protocols/h8-clustering-dinov2.md) |
 | H6: TypiClust against uniform draws in the loop, at 17 labels; macro-F1, 20 seeds | the simulator's 360 test images, in 208 units | 0.9679 against 0.8729 | +0.0950, +0.0664 to +0.1319 | holds | [H6](docs/protocols/h6-inspection-loop.md) |
 | H7: kNN distance (k = 1) against the maximum softmax probability as a novelty score; AUROC, six held-out classes | the A/B slice's 360 images, in 188 units | 0.9388 against 0.9629 | -0.0241, -0.0569 to +0.0108 | not shown: neither score is shown to be better | [H7](docs/protocols/h7-monitoring.md) |
 
@@ -143,7 +143,8 @@ by image, 1,080 pool / 360 validation / 360 test images, with seed 2026.
     results, set by set; the summary is that run's. Both ran with the versions of
     `requirements-lock.txt`, timm included.
   - DINOv2's weights are checked against their SHA-256, and the embedding equals the reference
-    implementation's: [docs/results-neu.md](docs/results-neu.md#h5-the-weights-and-the-reference-implementation).
+    implementation's when both resample the position embedding as DINOv2's own code does:
+    [docs/results-neu.md](docs/results-neu.md#h5-the-weights-and-the-reference-implementation).
 
 **NEU-DET is made mostly of overlapping crops**, found when the coil simulator searched for
 near-duplicates (`experiments/neu/run_simulator_neu.py`; rules in `docs/simulator.md`, summary
@@ -211,7 +212,7 @@ after the audit. The audit is exploratory.
   decides nothing: the images left out are almost all pitted_surface, inclusion and scratches,
   so the change mixes a residual leak with the class mix and the choice of images, and it does
   not measure what these pairs are worth to either embedding.
-- An audit of H5's own runs (exploratory: it reads H5's test images a second time, which H5's
+- An audit of H5's own runs (exploratory: it reads H5's test images again, which H5's
   protocol had ruled out; it tests nothing and decides nothing) sorts each set's test images
   into those paired with one of its 50 labeled images (270 cases over the 20 sets), those in the
   group of one without being paired (701) and the others (6,229). On the paired images both
@@ -254,17 +255,21 @@ published numbers.
   0.9798: a gain of +0.0807, with a 95% interval from -0.0743 to +0.0917. **H8 is inconclusive**:
   the interval holds 0 and 0.03. With ten other generators for the bootstrap's draws, the lower
   bound ranged from -0.0753 to -0.0634 and the upper from +0.0888 to +0.0920, all inconclusive.
-- None of the secondary comparisons shows a difference after Holm's correction, and none points
-  the other way: H2's pair, +0.0808 (-0.0702 to +0.0910); EfficientNet-B0's matched pair, +0.0079
-  (-0.0237 to +0.0387); H2's own pair with H8's statistic, +0.0109 (-0.0166 to +0.0375); DINOv2
+- None of the secondary comparisons shows a difference after Holm's correction, and none has an
+  interval wholly below 0: H2's pair with DINOv2 in place of EfficientNet-B0 (the fusion against
+  DINOv2 reduced to 50 components), +0.0808 (-0.0702 to +0.0910); EfficientNet-B0's matched pair,
+  +0.0079 (-0.0237 to +0.0387); H2's own pair with H8's statistic, +0.0109 (-0.0166 to +0.0375); DINOv2
   against EfficientNet-B0, both at 95% of their variance, +0.0320 (-0.0075 to +0.1247; an adjusted
   p-value of 0.50, the others 1.0); one image per unit, +0.0821 (-0.0722 to +0.0907).
-- Without the unit weights (H2's statistic and bootstrap), DINOv2 alone already reaches 0.9517 and
-  the fusion shows no gain (-0.0011, interval -0.0168 to +0.0218).
-- On the 1,440 images, DINOv2 alone splits patches and puts inclusion with scratches at every seed;
-  the fusion keeps patches whole and separates inclusion from scratches at 19 of 20 seeds. From seed to seed, DINOv2 alone gives nearly the
-  same partition (an ARI of 0.9972 on average, 0.9913 at least), and the fusion a less stable one
-  (0.9758 on average, 0.7647 at least, at seed 50).
+- With the unit weights, on the 1,440 images, DINOv2 alone splits patches and puts inclusion with
+  scratches at every seed; the fusion keeps patches whole and separates inclusion from scratches at
+  19 of 20 seeds. From seed to seed, DINOv2 alone then gives nearly the same partition (an ARI of
+  0.9972 on average, 0.9913 at least), and the fusion a less stable one (0.9758 on average, 0.7647
+  at least, at seed 50).
+- Without the unit weights (H2's statistic, bootstrap and basic interval), DINOv2 alone already
+  reaches 0.9517 and the fusion shows no gain (-0.0011, interval -0.0168 to +0.0218). There, DINOv2
+  alone does not take the partition above: the primary's gain comes with the weighting that counts
+  every unit once.
 - Exploratory: in the resamples, each fitted with one seed, the fusion reached an NMI of 0.97 or more
   in 41.5% of them and DINOv2 alone in 20.8%, and the resampled gains have a median of +0.0026. The basic
   interval, which also passed the calibration, would have excluded 0 (+0.0698 to +0.2358), as would
@@ -314,21 +319,32 @@ and with it the move from the design document's 50 labels to 17: H5-G's 0.9699 a
   (nominal 2.5%), a little above it when each seed's own effect dominates the seeds' spread, as
   the protocol states.
 
-Reads of the 360 test images of the simulator's split, each with its protocol, in time order:
+Reads of the 360 test images of the simulator's split, in time order, each with its protocol when it
+had one:
 
-- P4 ran on NEU-DET on 22 June 2026, in no protocol: it scored 97 of them against their classes,
-  fitted on the labels of 33 others, and trained its encoder on 162 more without their labels. Its
-  results on NEU-DET are not in this repository.
+- P4 ran on NEU-DET on 22 June 2026, in no protocol, on the pools tracked in
+  `steeldefect_ssl/data/neu_det/raw/`: it scored 97 of them against their classes, fitted on the
+  labels of 33 others, and trained its encoder on 162 more without their labels. Its category
+  discovery scored the 33 as well, and its continual step took the classes of 30 of the 97 to add the
+  two classes it had held out. Its results on NEU-DET are not in this repository.
 - P1's curve, by image, held about 30% of them in each of its five test sets, and the others in its
   pools of 1,260 images, from which up to 800 were labeled. P2 (H2) clustered all 1,800 images, these
   360 included, and scored its partitions against their classes. Neither had a protocol. Both were
-  first run on 22 June 2026 and run again at each correction; the numbers above come from runs of
-  14 December (P1) and 15 December (P2).
-- 72 of them were among H5's test images, scored by H5 (`docs/protocols/h5-perception.md`); 119 were
-  in at least one of H5's labeled sets.
-- H5-G scored all of them, once (`docs/protocols/h5g-perception-by-group.md`), and its audit scored
-  H5's 72 a second time (exploratory). After the run nothing was scored again, but the stored
-  predictions were read in no protocol: by the resampling of H5 by group given with H5 above (the
+  first run on 22 June 2026 and run again since: P2 at each of its corrections, and both to record
+  P1's whole curve, to take the locked library versions and to measure how far the numbers reproduce
+  ([docs/results-neu.md](docs/results-neu.md#reproducing-the-numbers)); P1 had no correction. The
+  numbers above come from runs of 14 December (P1) and 15 December (P2).
+- 72 of them were among H5's test images, scored by H5 in its two runs, which gave the same results
+  (`docs/protocols/h5-perception.md`); 119 were in at least one of H5's labeled sets.
+- The simulator (its near-duplicate search on 16 and 17 December; `docs/simulator.md`) read the
+  pixels, the classes and the annotated boxes of all 1,800 images, these 360 included, and drew the
+  split from its groups, with 60 test images per class. The synthetic checks made before H5-G, and
+  later before the pilot and H6, used the test's classes and units. None of this scored a model on
+  them.
+- H5-G scored all of them, once (`docs/protocols/h5g-perception-by-group.md`). Its run first computed
+  H5 again, H5's 72 included, to check that H5's numbers came back; its audit (exploratory) read those
+  predictions. After the run no head of H5-G scored them again, but the stored predictions were read
+  in no protocol: by the resampling of H5 by group given with H5 above (the
   72 once more), and by the reviews of the results, which recomputed the reported numbers and
   looked at the predictions in other ways (the notes at the end of
   `docs/protocols/h5g-perception-by-group.md` list them, with what the looks at the primary bound
@@ -338,11 +354,13 @@ Reads of the 360 test images of the simulator's split, each with its protocol, i
   numbers from the stored predictions (its other looks are listed at the end of that protocol); its
   pilot read none of them.
 - The serving run scored none of them: from the test predictions H6 saved, it computed the served
-  head's test macro-F1 and its rank among the 20 TypiClust runs' last champions; during the code
-  review, a reviewer opened those predictions to check their shapes, seed order and versions, and
+  head's test macro-F1, its rank among the 20 TypiClust runs' last champions, and the test macro-F1
+  of the three later challengers of its run that the gate kept out; during the code review, a reviewer opened those predictions to check their shapes, seed order and versions, and
   computed no score (`docs/protocols/serving.md`).
-- H8's runner computed H2 again the same way, in its check and in its run, and read nothing else of
-  them (`docs/protocols/h8-clustering-dinov2.md`). The check modes of H5-G's and H8's runners compute
+- H8 computed H2 again as P2 did, clustering all 1,800 images and scoring the partitions against
+  their classes, in its design review, in its runner's check and in its run: H2's published numbers
+  came back each time. The runner read nothing else of these images
+  (`docs/protocols/h8-clustering-dinov2.md`). The check modes of H5-G's and H8's runners compute
   H5's and H2's published numbers again from the caches, whenever they are run, and give nothing new.
 
 No result per image is published.
@@ -442,17 +460,19 @@ scheduled workflows in a public repository after 60 days without activity.
 The pipelines are being joined into one inspection loop that exchanges rows under a single
 contract (`steeldefect_platform/contract.py`). The contract's entities are coils, images
 placed on their coils, defects (the OBT), labels (appended, never updated) and drift
-checks, beside the tables of the A/B gate. Each table has a key, and every derived row
-names its source (`source_version`) and the run that wrote it (`run_id`). Five
-invariants hold after a run, and `contract.violations(store)` lists any that does not:
+checks, beside the tables of the A/B gate. Most tables have a key
+(`contract.KEYS`). Where a table has the column, a row names its source (`source_version`) and
+the run that wrote it (`run_id`, which the seeded OBT leaves empty). Five invariants hold after a run, and `contract.violations(store)` lists any that does not:
 
 - **keys**: no key is shared or left partly NULL, and an image points to a coil of the
   store, a defect to an image and to that image's coil, a label to an image;
 - **one embedding space per read**: a read returns the vectors of one model, all of that
   model's dimension, and every stored vector belongs to a defect that names that model and
   dimension;
-- **provenance**: every row fills `source_version`, and outside production none carries
-  the production prefix;
+- **provenance**: every row of a table that has a `source_version` fills it, and outside
+  production none carries the production prefix (the active-learning candidates, the A/B slices,
+  training manifests and decisions, the regrouping, the cutting plans, and a drift check's coils
+  and rows have no such column);
 - **no label leakage**: no image or coil of an evaluation slice is in a training manifest,
   nor any image of the test or of the A/B subset, and only the modules listed in
   `LABEL_READERS` name the labels table (a test reads the code);
@@ -557,7 +577,8 @@ comes from 500 permutations. On a line, images arrive in whole coils, each with 
 of defects, so a test that permutes single images counts that coil-to-coil variation as drift.
 `DriftMonitor` permutes whole coils, and refuses to run without them unless told to permute
 images. The false alarms of three tests on windows of whole coils, 20 reference coils against
-10 current ones drawn from the simulator's layouts (500 windows a layout, no change applied):
+10 current ones drawn from the simulator's layouts (500 streams a layout, each one draw of
+both windows, no change applied):
 
 | Test | Class mixing 0.1 | 1 | 10 |
 |---|---|---|---|
@@ -566,12 +587,14 @@ images. The false alarms of three tests on windows of whole coils, 20 reference 
 | Whole coils permuted (`DriftMonitor`) | 0.036 | 0.044 | 0.064 |
 
 The nominal level is 0.05, and each coil-permuted rate lies in its band fixed beforehand (0.025
-to 0.075). On cohorts of units drawn at random, which are exchangeable, the test permuting images
-alarmed on 49 of 1,000 null streams. Both level checks passed.
+to 0.075). The protocol's two level checks passed. On cohorts of units drawn at random, which are
+exchangeable, the test permuting images alarmed on 49 of 1,000 null streams (band 0.0322 to 0.0678).
+On the windows of whole coils above, the three layouts pooled, the test permuting coils alarmed on 72
+of 1,500 (band 0.0355 to 0.0645).
 
 **Novelty (H7) is not shown.** Six folds each held one defect class out of the head's training.
-On the A/B slice, the distance to the nearest training embedding (kNN with k = 1, the k the pilot
-chose on the pool) was compared with the maximum softmax probability (MSP) as a score of novelty.
+On the A/B slice, the distance to the nearest training embedding (kNN with k = 1, the k that H7's own
+pilot chose on the pool) was compared with the maximum softmax probability (MSP) as a score of novelty.
 The mean gain in AUROC of kNN over MSP is -0.0241, with a 95% interval by unit from -0.0569 to
 +0.0108: neither score is shown to be better. The design document's criterion for novelty, a
 lower bound above 0, is not met. Per fold, with 95% intervals not adjusted for six comparisons,
@@ -581,8 +604,9 @@ the gain lies below 0 for crazing (-0.0912, from -0.1476 to -0.0379), inclusion 
 (-0.0109, from -0.0426 to +0.0211) and rolled-in_scale (-0.0278, from -0.0661 to +0.0035) the
 interval holds 0. Weighted by unit, the AUROCs average 0.9635 for kNN and 0.9615 for MSP, a
 difference of the other sign (no interval computed). The protocol's notes give the share of known
-images flagged at 95% of novel ones and the scores' one tie. The pilot had expected a small gain (+0.0073 at the k it chose, optimistic by
-construction). Larger k did worse (-0.1158 at k = 50). An independent review recomputed H7 with
+images flagged at 95% of novel ones and the scores' one tie. H7's pilot had expected a small gain
+(+0.0073 at the k it chose, optimistic by construction). On the A/B slice, larger k did worse
+(-0.1158 at k = 50). An independent review recomputed H7 with
 code of its own and found the same numbers. The protocol's notes give the exploratory scores,
 among them the Mahalanobis distance and heads of 17 or 50 labels.
 
@@ -610,8 +634,9 @@ and on CPU. In the Databricks bundle, the seed, registry demo and daily OBT task
 17) run simplified stand-in notebooks rather than the tested package (the registry demo
 only registers two model versions and runs no A/B test); the header of `databricks.yml`
 explains why. The A/B decision job runs the tested gate; it has not been deployed, and
-no model of this repository writes the evaluation slice or the training manifests it reads
-(the CI fixture writes synthetic ones, to run the job on the local store and on Delta).
+no task of the bundle writes the evaluation slice or the training manifests it reads (the inspection
+loop writes them for its own heads and calls the same job; the CI fixture writes synthetic ones, to
+run the job on the local store and on Delta).
 The drift check, flatness, defect-regrouping and active-learning pool-build jobs run the
 tested package too, as does P3's cutting-plan job, which the demo notebook runs (the daily
 `cutting_plan` task is a stand-in that writes a severity summary to a table of its own,
@@ -686,7 +711,8 @@ scripts/               the headline figures
 
 The code is released under the [MIT License](LICENSE). The license covers the code in this
 repository, not datasets: the NEU-DET images are not redistributed here.
-[docs/results-neu.md](docs/results-neu.md#reproducing-the-numbers) says how to obtain them.
+[docs/results-neu.md](docs/results-neu.md#reproducing-the-numbers) says which archive to download and
+where to put its images.
 
 NEU-DET has no published license: cite the three
 works its authors list, K. Song and Y. Yan (Applied Surface Science, 2013), Y. He et al.
