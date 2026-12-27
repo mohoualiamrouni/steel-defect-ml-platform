@@ -5,11 +5,13 @@ The job wrote the piece's maximum severity into a column named mean_severity, 0.
 into the columns of an interval-aware grading that nothing computes, and the date as text.
 Its Spark write is tested in test_cutting_plan_spark.py.
 """
+import dataclasses
 import datetime as dt
 import importlib
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from steeldefect_platform.obt_schema import ddl_columns
 
@@ -29,8 +31,8 @@ def _defects(coils=("coil-1", "coil-2"), per_coil=12, seed=0):
 
 
 def test_each_coil_gets_a_plan_and_its_pieces_keyed_as_the_tables_declare():
-    plans, pieces, unscored = job.plan_coils(_defects(), "2026-12-01", "models:/m@champion", NOW)
-    assert unscored == [] and [p["coil_id"] for p in plans] == ["coil-1", "coil-2"]
+    plans, pieces, left_out = job.plan_coils(_defects(), "2026-12-01", "models:/m@champion", NOW)
+    assert left_out == [] and [p["coil_id"] for p in plans] == ["coil-1", "coil-2"]
     assert [p["plan_id"] for p in plans] == ["coil-1_2026-12-01", "coil-2_2026-12-01"]
     plan_columns = [name for name, _ in ddl_columns(job.PLANS_TABLE)]
     piece_columns = [name for name, _ in ddl_columns(job.PIECES_TABLE)]
@@ -63,10 +65,35 @@ def test_a_piece_reports_the_worst_severity_of_its_defects():
             assert piece["max_severity"] >= inside["severity"].max() - 1e-9
 
 
-def test_a_coil_with_an_unscored_defect_gets_no_plan():
+def test_the_configured_cost_of_a_cut_counts(monkeypatch):
+    import datamining.config as config
+
+    default = config.DataminingConfig()
+    monkeypatch.setattr(config, "DataminingConfig",
+                        lambda: dataclasses.replace(default, cut_cost=1000.0))
+    plans, _, _ = job.plan_coils(_defects(), "2026-12-01", "m", NOW)
+    assert [p["n_pieces"] for p in plans] == [1, 1]          # a coil is worth 90 at most
+
+
+def test_a_defect_on_the_far_edges_is_planned_with_its_coil():
+    # The generators clip a position to the coil's size, and round the two apart.
+    defects = _defects(coils=("coil-1",), per_coil=1)
+    defects[["pos_x_m", "pos_y_m", "severity"]] = [[60.004, 1.5004, 0.9]]
+    plans, pieces, left_out = job.plan_coils(defects, "2026-12-01", "m", NOW)
+    assert left_out == [] and len(plans) == 1
+    scrap = [p for p in pieces if p["grade"] == "scrap"]
+    assert [(p["x1_m"], p["y1_m"], p["max_severity"]) for p in scrap] == [(60.0, 1.5, 0.9)]
+
+
+@pytest.mark.parametrize("column, value", [("severity", np.nan), ("pos_x_m", np.nan),
+                                           ("pos_y_m", np.nan), ("pos_x_m", 60.1),
+                                           ("pos_y_m", -0.1)])
+def test_a_coil_with_a_defect_to_score_or_to_place_gets_no_plan(column, value):
+    # A defect without a position on its coil was in no piece, and the plan ignored it. The
+    # coils around it keep their plans.
     defects = _defects(coils=("coil-1", "coil-2", "coil-3"))
-    defects.loc[defects["coil_id"] == "coil-2", "severity"] = [np.nan] + [0.5] * 11
-    plans, pieces, unscored = job.plan_coils(defects, "2026-12-01", "m", NOW)
-    assert unscored == ["coil-2"]
+    defects.loc[defects.index[defects["coil_id"] == "coil-2"][0], column] = value
+    plans, pieces, left_out = job.plan_coils(defects, "2026-12-01", "m", NOW)
+    assert left_out == ["coil-2"]
     assert [p["coil_id"] for p in plans] == ["coil-1", "coil-3"]
     assert {p["coil_id"] for p in pieces} == {"coil-1", "coil-3"}

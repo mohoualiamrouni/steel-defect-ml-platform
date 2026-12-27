@@ -90,6 +90,7 @@ def _page_cover(pdf: PdfPages, coil_id: str, coil_length: float,
         f"Total defects: {n_defects}\n"
         f"Number of pieces: {cutting_plan.n_pieces}\n"
         f"Total value: {cutting_plan.total_value:.1f} EUR\n"
+        f"Cost of the cuts: {cutting_plan.cutting_cost:.1f} EUR ({cutting_plan.n_cuts} cuts)\n"
         f"Yield: {cutting_plan.yield_pct:.1f}%\n\n"
         f"Grade distribution:\n"
     )
@@ -175,11 +176,12 @@ def _page_cutting_plan(pdf: PdfPages, heatmap: np.ndarray,
         ax.axvline(x_cut, color="blue", linewidth=1.5, linestyle="-",
                    alpha=0.8)
 
-    # Draw longitudinal cuts
+    # Draw longitudinal cuts, each across its own sheet
+    sheet_bounds = [0.0, *cutting_plan.transversal_cuts, coil_length]
     for sheet_idx, l_cuts in cutting_plan.longitudinal_cuts.items():
         for y_cut in l_cuts:
-            ax.axhline(y_cut, color="green", linewidth=1.0,
-                       linestyle="--", alpha=0.7)
+            ax.plot(sheet_bounds[sheet_idx:sheet_idx + 2], [y_cut, y_cut], color="green",
+                    linewidth=1.0, linestyle="--", alpha=0.7)
 
     # Label pieces with grade + defect count
     for piece in cutting_plan.pieces:

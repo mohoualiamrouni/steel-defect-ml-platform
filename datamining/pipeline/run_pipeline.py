@@ -191,6 +191,16 @@ def run_pipeline(
         raise ValueError(f"grade_by must be 'mean' or 'upper', got {config.grade_by!r}")
     if not 0.0 < config.test_coil_fraction < 1.0:
         raise ValueError(f"test_coil_fraction must be in (0, 1), got {config.test_coil_fraction!r}")
+    # Refuses the cutting settings that make no sense here, not after the training.
+    from datamining.cutting.constraints import CuttingConstraints
+    constraints = CuttingConstraints(
+        min_piece_length=config.min_piece_length,
+        min_piece_width=config.min_piece_width,
+        quality_thresholds=config.quality_thresholds,
+        grade_values=config.grade_values,
+        grade_names=config.grade_names,
+        cut_cost=config.cut_cost,
+    )
 
     # Seed top-level RNGs so sklearn internals not reached by per-estimator
     # random_state are still reproducible across runs.
@@ -426,16 +436,7 @@ def run_pipeline(
         build_quality_heatmap,
     )
     from datamining.quality.change_points import detect_length_change_points
-    from datamining.cutting.constraints import CuttingConstraints
     from datamining.cutting.guillotine_optimizer import compute_cutting_plan
-
-    constraints = CuttingConstraints(
-        min_piece_length=config.min_piece_length,
-        min_piece_width=config.min_piece_width,
-        quality_thresholds=config.quality_thresholds,
-        grade_values=config.grade_values,
-        grade_names=config.grade_names,
-    )
 
     coil_results = []
     sample_plan = None
@@ -498,7 +499,9 @@ def run_pipeline(
             "width": width,
             "n_defects": len(coil_defects),
             "n_pieces": plan.n_pieces,
+            "n_cuts": plan.n_cuts,
             "total_value": plan.total_value,
+            "net_value": plan.net_value,        # total_value minus the cost of the cuts
             "max_value": plan.max_possible_value,
             "yield_pct": plan.yield_pct,
             **{f"n_{g}": plan.grade_distribution.get(g, 0)
@@ -566,6 +569,7 @@ def run_pipeline(
         "min_yield_pct": float(results_df["yield_pct"].min()),
         "max_yield_pct": float(results_df["yield_pct"].max()),
         "mean_n_pieces": float(results_df["n_pieces"].mean()),
+        "cut_cost": float(config.cut_cost),
         "grade_totals": {
             g: int(results_df[f"n_{g}"].sum())
             for g in constraints.grade_names
@@ -600,9 +604,12 @@ def main(argv=None) -> None:
     )
     parser.add_argument("--n-coils", type=int, default=50)
     parser.add_argument("--penalty", type=float, default=1.0,
-                        help="Change-point penalty (higher = fewer cuts)")
+                        help="Change-point penalty (higher = fewer change points; a cut at "
+                             "one is preferred to an equal cut elsewhere)")
     parser.add_argument("--min-piece-length", type=float, default=5.0)
     parser.add_argument("--min-piece-width", type=float, default=0.3)
+    parser.add_argument("--cut-cost", type=float, default=0.0,
+                        help="What a cut costs, in m² of grade A (default: cuts are free)")
     parser.add_argument("--xgb-estimators", type=int, default=200)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", type=str, default="datamining/outputs")
@@ -613,6 +620,7 @@ def main(argv=None) -> None:
         changepoint_penalty=args.penalty,
         min_piece_length=args.min_piece_length,
         min_piece_width=args.min_piece_width,
+        cut_cost=args.cut_cost,
         xgb_n_estimators=args.xgb_estimators,
         random_state=args.seed,
         output_dir=args.output_dir,
