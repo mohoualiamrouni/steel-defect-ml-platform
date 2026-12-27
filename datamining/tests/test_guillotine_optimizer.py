@@ -396,6 +396,23 @@ def test_the_chances_of_two_defects_multiply(x):
     assert cuts == [1, 0]
 
 
+def test_each_piece_of_a_plan_has_its_area_its_chances_and_its_worth():
+    # Two defects in the first sheet, one in a strip of the second, none in its other strip.
+    planner = CoilPlanner([5.0, 15.0, 25.0], [0.2, 0.7, 0.2], 40.0, 1.0,
+                          CuttingConstraints(cut_cost=2.0), 4, 2)
+    plan = ((0, 2, 0, 2), (2, 4, 0, 1), (2, 4, 1, 2))
+    chances = np.array([[0.9, 0.1, 0.0, 0.0], [0.8, 0.0, 0.2, 0.0], [0.0, 0.5, 0.0, 0.5]])
+    assert planner.areas(plan) == pytest.approx([20.0, 10.0, 10.0])
+    # of grade A, of B or better, of C or better, of any grade
+    assert planner.piece_chances(plan, chances) == pytest.approx(np.array([
+        [0.72, 0.8, 1.0, 1.0], [0.0, 0.5, 0.5, 1.0], [1.0, 1.0, 1.0, 1.0]]))
+    a, b, c, scrap = VALUES
+    worth = [20 * (0.72 * a + 0.08 * b + 0.2 * c), 10 * (0.5 * b + 0.5 * scrap), 10 * a]
+    assert planner.expected_piece_values(plan, chances) == pytest.approx(worth)
+    assert planner.expected_value(plan, chances) == pytest.approx(sum(worth) - 2 * 2.0)
+    assert planner.value(plan, [0, 2, 3]) == pytest.approx(20 * c + 10 * scrap + 10 * a - 2 * 2.0)
+
+
 def test_certain_grades_give_the_plan_of_those_grades():
     rng = np.random.default_rng(12)
     planner = CoilPlanner(rng.uniform(0, 900, 20), rng.uniform(0, 1.8, 20), 900.0, 1.8,
@@ -455,6 +472,40 @@ def test_the_rows_are_solved_in_blocks_that_bound_the_memory(monkeypatch):
         monkeypatch.undo()
         assert alone == together and len(alone) == 10
         assert little < 1.2 * one and much > 2.0 * one
+
+
+def test_the_strips_are_those_of_each_sheet_whatever_is_solved_together(monkeypatch):
+    rng = np.random.default_rng(16)
+    planner = CoilPlanner(rng.uniform(0, 1000, 30), rng.uniform(0, 1.5, 30), 1000.0, 1.5,
+                          CuttingConstraints(cut_cost=5.0))
+    chances = rng.dirichlet([0.5] * 4, size=(10, 30))
+    together = planner.expected_plans(chances)
+    strips = [sum(piece[0] == a for piece in plan) for plan in together
+              for a in sorted({piece[0] for piece in plan})]
+    assert len(strips) > 50 and set(strips) >= {1, 2, 3}
+    monkeypatch.setattr(guillotine_optimizer, "_STRIPS", 7 * 41 ** 2)         # seven sheets
+    assert planner.expected_plans(chances) == together
+    # what the strips take does not grow with the sheets
+    sheets = np.zeros((2000, 40), dtype=int), np.full(2000, 2, dtype=np.uint16)
+    tracemalloc.start()
+    try:
+        assert len(planner._strips(*sheets)) == 2000
+        assert tracemalloc.get_traced_memory()[1] < 2e6
+    finally:
+        tracemalloc.stop()
+
+
+def test_a_tie_does_not_depend_on_how_many_sheets_are_solved_together(monkeypatch):
+    """Defects that are alike make many plans equal: the same one is chosen every time."""
+    rng = np.random.default_rng(17)
+    planner = CoilPlanner(rng.uniform(0, 1000, 20), rng.uniform(0, 1.5, 20), 1000.0, 1.5,
+                          CuttingConstraints(), 100, 20)
+    kinds = rng.dirichlet([0.5] * 4, size=(30, 2))
+    chances = np.stack([of[rng.integers(0, 2, 20)] for of in kinds])
+    together = planner.expected_plans(chances)
+    assert [planner.expected_plans(row[None])[0] for row in chances] == together
+    monkeypatch.setattr(guillotine_optimizer, "_STRIPS", 1)                   # one sheet at a time
+    assert planner.expected_plans(chances) == together
 
 
 def test_a_block_takes_the_rows_that_fit_in_its_bound():

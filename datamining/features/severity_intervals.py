@@ -73,6 +73,11 @@ class ConformalSeverity:
         leaves at the extreme quantiles).
     random_state : int
         Seed for the underlying XGBoost calls.
+    n_jobs : int, optional
+        The threads that XGBoost fits with (default: all of them). The rows that ``subsample``
+        draws depend on their number: a model to be fitted again on another machine fixes it. The
+        columns that ``colsample_bytree`` draws still follow the C++ library XGBoost was built
+        with: a fit on Linux is not expected to give the trees of a fit on Windows.
     """
 
     def __init__(
@@ -80,11 +85,13 @@ class ConformalSeverity:
         alpha: float = 0.1,
         base_params: Optional[dict] = None,
         random_state: int = 42,
+        n_jobs: Optional[int] = None,
     ):
         if not 0 < alpha < 1:
             raise ValueError("alpha must lie in (0, 1)")
         self.alpha = float(alpha)
         self.random_state = int(random_state)
+        self.n_jobs = n_jobs
         self.base_params = base_params or {
             "n_estimators": 200,
             "max_depth": 4,
@@ -125,7 +132,7 @@ class ConformalSeverity:
         common = dict(
             objective="reg:quantileerror",
             random_state=self.random_state,
-            **self.base_params,
+            **{"n_jobs": self.n_jobs, **self.base_params},
         )
         self.q_lo = xgb.XGBRegressor(quantile_alpha=a_lo, **common).fit(X_train, y_train)
         self.q_hi = xgb.XGBRegressor(quantile_alpha=a_hi, **common).fit(X_train, y_train)

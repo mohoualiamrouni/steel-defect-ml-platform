@@ -21,6 +21,7 @@ profiles.
 | **Flatness clustering** | coil flatness profiles: statistical and ROCKET / MiniRocket features, k-means clustering (GMM, HDBSCAN and others as options); three Databricks jobs extract the features, train and register a model version, and assign new coils with the version the `@champion` alias points at, which only a person moves | `flatness_clustering/` |
 | **Platform** | OBT schema, jobs DAG, MLflow registry, ingestion, a drift check of one campaign against a reference | `steeldefect_platform/`, `databricks.yml` |
 | **Inspection loop** | the loop's perception (a frozen DINOv2 backbone and a calibrated head), the coil simulator that places NEU-DET's images on simulated coils, and the loop itself: annotation oracle, TypiClust, training node, A/B gate, champion moves | `steeldefect_perception/`, `steeldefect_simulator/`, `steeldefect_loop/` |
+| **Cutting decision** | from a head's class probabilities to the cutting plan of a coil, and what that plan loses to the best one under the coil simulator (the cutting regret; no result yet) | `steeldefect_decision/` |
 | **Serving** | the perception model exported to ONNX and served with ONNX Runtime: an inference API, a batch mode and a container | `steeldefect_serving/` |
 | **Monitoring** | a drift test that permutes whole coils, and novelty scores for a defect class the head never saw | `steeldefect_monitoring/` |
 
@@ -484,7 +485,12 @@ fixture, the coil simulator and the inspection loop are described in
 [docs/inspection-loop.md](docs/inspection-loop.md). The loop's experiment, H6, is reported with the
 results above.
 
-The cutting regret is not built yet. The monitoring has its own section below.
+The cutting regret, what the plan made from a head's predictions loses to the best plan had the
+severities been known, can be computed under the coil simulator (`steeldefect_decision`,
+[docs/inspection-loop.md](docs/inspection-loop.md#the-cutting-decision-and-its-regret)). A head that
+makes no error has one too: only the difference between two heads says what perception is worth. No
+result is published yet: the regret has only been explored on the pool's images, and the test has not
+been read for it. The loop does not make cutting plans. The monitoring has its own section below.
 
 ## Serving
 
@@ -696,6 +702,7 @@ steeldefect_platform/  OBT schema, data contract and stores, jobs DAG, MLflow re
 steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G analyses
 steeldefect_simulator/   near-duplicate search, frozen split and coil layouts on NEU-DET
 steeldefect_loop/        the loop: oracle, TypiClust, training node, gate, champion moves
+steeldefect_decision/    from class probabilities to cutting plans, and the cutting regret
 steeldefect_serving/     ONNX export, ONNX Runtime API and batch mode, container's checks
 steeldefect_monitoring/  drift test permuting whole coils, novelty scores
 Dockerfile             the serving container (runtime only, model mounted read-only)

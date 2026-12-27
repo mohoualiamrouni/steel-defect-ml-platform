@@ -246,3 +246,5 @@ fair null; it is not.
   path in `declared_in`: H6, H8 and the pilot record that file's SHA-256, and the runner still
   writes the same value, so a rebuild gives the same bytes. In the runner only paths changed:
   `docs/provenance/moves.json` lists each edited line and `tests/test_provenance.py` replays them.
+- **The analysis that permutes the bases (27/12/2026).** It comes with the pilot of the cutting
+  regret, after the pull request that adds the regret's computation (`docs/inspection-loop.md`).
