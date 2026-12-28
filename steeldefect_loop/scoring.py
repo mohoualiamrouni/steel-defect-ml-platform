@@ -8,7 +8,9 @@ later step reads them back from the store. :func:`score` sets, in the rows of th
 scored, and in no other column, the class the champion predicts (``defect_type``), its
 confidence, the champion's registry version (``classifier_model_version``; ``cnn_model_uri``
 names the backbone), and whether the image is labeled with the cycle it was labeled at
-(``is_labeled``, ``al_cycle``: NULL for an image not labeled).
+(``is_labeled``, ``al_cycle``: NULL for an image not labeled). It empties the severity
+(:data:`OF_THE_CLASS`): the decision step (:mod:`steeldefect_decision.step`) wrote there the
+severity of the class that the row named.
 
 The simulator has no clock. A row's ``event_ts`` is :data:`EPOCH`, plus, for each coil before
 its own in the order of the coil ids, as many whole minutes as the longest coil takes to pass
@@ -33,6 +35,8 @@ LINE_ID = "sim-line-1"
 EPOCH = _dt.datetime(2026, 1, 1, tzinfo=_dt.timezone.utc)
 LINE_SPEED_M_S = 2.0
 SEGMENTATION_SUFFIX = "-s0"
+#: The OBT's columns that hold a severity of the class that the row names, and its model.
+OF_THE_CLASS = ("severity", "severity_lo", "severity_hi", "severity_model_version")
 CANDIDATES_TABLE = "steeldefect.al_candidates"
 #: The tables a run writes, besides the labels, which only the oracle reads: a store that holds
 #: rows in one of them holds another run.
@@ -113,7 +117,7 @@ def score(store, world, head, classifier_version: str, image_ids: Sequence[str],
           labeled: Mapping[str, int]) -> Dict[str, Tuple[str, float]]:
     """Set in the OBT rows of ``image_ids`` the class ``head`` predicts, its confidence,
     ``classifier_version``, and the labeled images' cycles (``labeled``: image_id -> the
-    cycle it was labeled at). Returns image_id -> (class, confidence)."""
+    cycle it was labeled at), and no severity. Returns image_id -> (class, confidence)."""
     ids = list(image_ids)
     probs = head.predict_proba(embeddings(store, world, ids))
     pred = probs.argmax(axis=1)
@@ -122,6 +126,7 @@ def score(store, world, head, classifier_version: str, image_ids: Sequence[str],
     rows = [{"segmentation_id": segmentation_id(i), "defect_type": predictions[i][0],
              "steeldefect_class_conf": predictions[i][1],
              "classifier_model_version": classifier_version, "is_labeled": i in labeled,
-             "al_cycle": None if i not in labeled else int(labeled[i])} for i in ids]
+             "al_cycle": None if i not in labeled else int(labeled[i]),
+             **dict.fromkeys(OF_THE_CLASS)} for i in ids]
     store.update(OBT_TABLE, rows, keys=("segmentation_id",))
     return predictions

@@ -97,7 +97,7 @@ def local_registry(folder) -> Iterator[str]:
     import mlflow.tracking._model_registry.utils as registry_utils
     import mlflow.tracking._tracking_service.utils as tracking_utils
 
-    folder = Path(folder)
+    folder = Path(folder).resolve()                  # an artifact location is a full URI
     folder.mkdir(parents=True, exist_ok=True)
     uri = f"sqlite:///{(folder / 'mlflow.db').as_posix()}"
     environment = {name: os.environ.get(name) for name in _URI_VARIABLES}

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -323,6 +324,29 @@ def test_a_run_needs_the_world_s_layout_and_a_store_of_its_own(tmp_path, frames,
             s.close()
 
 
+def test_a_scored_row_loses_the_severity_of_the_class_it_named(tmp_path, frames, world):
+    from types import SimpleNamespace
+
+    from steeldefect_loop import scoring
+
+    head = SimpleNamespace(predict_proba=lambda X: np.eye(6)[np.full(len(X), 2)])
+    store = SQLiteStore(tmp_path / "store")
+    try:
+        manifest.write_layout(store, frames, world.alpha)
+        scoring.prepare(store, world, "r")
+        store.db.execute(f"UPDATE {OBT_TABLE} SET severity = 0.5, severity_lo = 0.4,"
+                         f" severity_hi = 0.6, severity_model_version = 'models:/severity/1'")
+        scored = world.ids("ab_slice")
+        scoring.score(store, world, head, "models:/head/2", scored, {})
+        obt = store.query(f"SELECT * FROM {OBT_TABLE}").set_index("image_id")
+    finally:
+        store.close()
+    assert set(obt.loc[scored, "defect_type"]) == {world.class_names[2]}
+    severity = obt[list(scoring.OF_THE_CLASS)]
+    assert severity.loc[scored].isna().all(axis=None)
+    assert severity.drop(index=scored).notna().all(axis=None)          # the rows not scored
+
+
 def test_a_run_refuses_a_store_that_holds_labels(tmp_path, frames, world, oracle):
     store = SQLiteStore(tmp_path / "store")
     try:
@@ -366,6 +390,15 @@ def test_the_registry_and_its_environment_are_put_back(tmp_path, monkeypatch):
     assert os.environ["MLFLOW_REGISTRY_URI"] == "sqlite:///elsewhere-registry.db"
     assert "MLFLOW_TRACKING_URI" not in os.environ
     assert (mlflow.get_tracking_uri(), mlflow.get_registry_uri()) == before
+
+
+def test_the_registry_s_folder_may_be_a_relative_path(tmp_path, monkeypatch):
+    import mlflow
+
+    monkeypatch.chdir(tmp_path)
+    with loop.local_registry("here") as experiment_id:
+        where = mlflow.get_experiment(experiment_id).artifact_location
+    assert where == (tmp_path / "here" / "artifacts").resolve().as_uri()
 
 
 def test_a_config_is_checked(world, oracle):
