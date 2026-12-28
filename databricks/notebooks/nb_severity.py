@@ -10,9 +10,12 @@
 
 from delta.tables import DeltaTable
 
-# train on local defects that already have a severity label
-train = (spark.table(TABLE).where("defect_kind='local' AND severity IS NOT NULL")
-         .select("severity", *MORPHO).toPandas())
+# Train on local defects that already have a severity label. A severity whose row names a model
+# is a registered model's prediction, not a label (an older OBT lacks the column).
+names_model = "severity_model_version" in spark.table(TABLE).columns
+labelled = ("defect_kind='local' AND severity IS NOT NULL"
+            + (" AND severity_model_version IS NULL" if names_model else ""))
+train = spark.table(TABLE).where(labelled).select("severity", *MORPHO).toPandas()
 Xtr = np.c_[np.ones(len(train)), train[MORPHO].fillna(0.0).values]
 beta, *_ = np.linalg.lstsq(Xtr, train["severity"].values.astype(float), rcond=None)
 
@@ -30,6 +33,9 @@ upd = spark.createDataFrame(
     .merge(upd.alias("s"), "t.segmentation_id = s.segmentation_id")
     .whenMatchedUpdate(set={"severity": "s.severity",
                             "severity_lo": "s.severity_lo",
-                            "severity_hi": "s.severity_hi"})
+                            "severity_hi": "s.severity_hi",
+                            # these are no registered model's: the row names none any more
+                            **({"severity_model_version": "CAST(NULL AS STRING)"}
+                               if names_model else {})})
     .execute())
 print("severity MERGE upserted", len(recs), "local defects")

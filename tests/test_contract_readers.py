@@ -23,9 +23,9 @@ from steeldefect_platform.contract import (
 
 ROOT = Path(__file__).resolve().parents[1]
 DECLARES = {"steeldefect_platform/obt_schema.py"}
-#: What hands out the simulator's truth: the drawn severities, the coils they were placed on, and
-#: the rule's base severity of each class.
-GIVES_TRUTH = re.compile(r"^steeldefect_decision\.(truth|regret)\b|\bBASE_SEVERITY$")
+#: What hands out the simulator's truth: the drawn severities, the coils they were placed on, what
+#: the plans are worth, and the rule's base severity of each class.
+GIVES_TRUTH = re.compile(r"^steeldefect_decision\.(truth|regret|evaluation)\b|\bBASE_SEVERITY$")
 
 
 def _python_files():
@@ -76,7 +76,7 @@ def test_only_the_allowed_modules_name_the_labels_table():
 def test_only_the_allowed_modules_name_the_simulator_truth():
     names = [re.escape(t) + r"\b" for t in TRUTH_TABLES]
     names += [r"\bSIM_COILS_TABLE\b", r"\bSIM_IMAGES_TABLE\b", r"\bSIM_FLATNESS_TABLE\b",
-              r"\bTRUTH_TABLES\b"]
+              r"\bSIM_PLAN_VALUES_TABLE\b", r"\bTRUTH_TABLES\b"]
     # what each coil is made of, by the columns or by the functions that give it
     names += [r"\bseverity_(?:true|rule|noise|outlier|draws)\b", r"\bin_scrap_band\b",
               r"\bhas_scrap_band\b", r"\bscrap_band_(?:start|end|length)_m\b",
@@ -90,6 +90,7 @@ def test_only_the_allowed_modules_name_the_simulator_truth():
     "from steeldefect_decision import truth",
     "import steeldefect_decision.truth as t",
     "from steeldefect_decision.truth import images_of",
+    "from steeldefect_decision import evaluation, planning",
     "from steeldefect_decision import (\n    planning,\n    regret,\n)",
     "def plan():\n    from . import truth",
     "from .truth import images_of",
@@ -105,7 +106,7 @@ def test_the_truth_is_seen_however_a_module_reaches_it(code):
 
 
 @pytest.mark.parametrize("code", [
-    "from steeldefect_decision import inference, planning, severity",
+    "from steeldefect_decision import campaign, inference, planning, severity, step",
     "from . import severity\nseverity.fit(classes, area, measured, groups, names)",
     "import steeldefect_decision\nsteeldefect_decision.planning.plans(planner, believed)",
     "importlib.import_module('steeldefect_decision.severity')",

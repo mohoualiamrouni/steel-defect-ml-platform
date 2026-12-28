@@ -89,7 +89,8 @@ display(spark.sql("""
 # COMMAND ----------
 # MAGIC %md ### 3. Run the real cutting optimiser → live **H3 metrics**  → **screenshot this**
 # MAGIC `cutting_plan` is self-contained: it reads the severity the MERGE wrote and
-# MAGIC produces area-weighted grade fractions + yield per coil.
+# MAGIC produces area-weighted grade fractions + yield per coil. The table also holds the plans of
+# MAGIC other runs, if any: the two queries read this job's, by its run.
 
 # COMMAND ----------
 try:
@@ -109,6 +110,7 @@ display(spark.sql("""
          round(scrap_frac, 4)   AS scrap,
          round(yield_frac, 3)   AS yield_frac
   FROM steeldefect.cutting_plans
+  WHERE run_id = 'cutting-plan-2026-01-01'
   ORDER BY coil_id
   LIMIT 20
 """))
@@ -124,6 +126,7 @@ display(spark.sql("""
          round(max(scrap_frac), 4)      AS worst_coil_scrap,
          round(avg(yield_frac), 3)      AS mean_yield
   FROM steeldefect.cutting_plans
+  WHERE run_id = 'cutting-plan-2026-01-01'
 """))
 
 # COMMAND ----------

@@ -1,6 +1,6 @@
 # The stores, the coil simulator and the inspection loop
 
-The data contract's five invariants are in the [README](../README.md#data-contract); the loop's
+The data contract's six invariants are in the [README](../README.md#data-contract); the loop's
 experiment, H6, is with its [results on NEU-DET](../README.md#results-on-public-real-data-neu-det). This file holds the rest: the stores and the CI's fixture, the coil simulator, the
 loop, and the cutting decision with its regret.
 
@@ -10,7 +10,8 @@ One storage interface (`steeldefect_platform/storage.py`) gives a job the data c
 OBT (the One Big Table, `steeldefect.obt_segmentations`) among them, with two implementations: Spark
 and Delta on Databricks, SQLite and Parquet on a laptop and in the CI. A job appends rows, merges them by key, or updates some of their columns by key.
 The SQLite store checks each value against its column's type, as Spark checks a DataFrame
-against its schema, and keeps embeddings in Parquet, one file per model. A job's
+against its schema, and keeps embeddings in Parquet, one file per model. Replacing the rows of a
+whole, such as the pieces of a plan, is one transaction on both. A job's
 SQL is written once and runs on both, with named parameters (`:name`).
 `steeldefect_platform/fixture.py` writes a small seeded run (`source_version` `ci-fixture`):
 coils split into training, validation and test coils, images, defects with embeddings,
@@ -18,8 +19,8 @@ labels, two training manifests and an evaluation slice of one image per test coi
 runs the A/B decision job on that run twice: on SQLite in the `test` job, and on Delta in
 the `spark` job. The contract holds after both runs.
 
-So far the A/B decision job, the drift check and the loop (below) go through the store; the
-other jobs still take a SparkSession. The perception is built (`steeldefect_perception`: the frozen DINOv2
+So far the A/B decision job, the drift check, P3's cutting-plan job, the loop and its decision step
+(below) go through the store; the other jobs still take a SparkSession. The perception is built (`steeldefect_perception`: the frozen DINOv2
 backbone with its checked weights, the calibrated head, its registered model
 `steeldefect_perception`; the OBT names the head in `classifier_model_version`), and
 compared on NEU-DET in the README.
@@ -96,10 +97,11 @@ pass.
 ## The cutting decision and its regret
 
 `steeldefect_decision` takes the class probabilities that a head gives to the defects of a coil,
-makes a cutting plan of them, and values that plan under the coil simulator. It only computes: it
-writes to no store, and the loop does not call it. Its pilot ran on the pool alone
-([plan and results](protocols/h9-pilot.md)), then H9 on the test
-([protocol and notes](protocols/h9-cutting-regret.md); the result is in the
+makes a cutting plan of them, and values that plan under the coil simulator. The five parts below
+only compute. The [decision step](#the-decision-step) applies the first three to the loop's store,
+where a plan's regret is `best_drawn_value` minus `drawn_value` in `sim_plan_values`, without its
+error. The pilot of its experiment ran on the pool alone ([plan and results](protocols/h9-pilot.md)),
+then H9 on the test ([protocol and notes](protocols/h9-cutting-regret.md); the result is in the
 [README](../README.md#results-on-public-real-data-neu-det)).
 
 1. **From the class to the grade** (`severity.py`). A defect's severity depends on its class and
@@ -140,8 +142,9 @@ writes to no store, and the loop does not call it. Its pilot ran on the pool alo
 The severity model learns from the pool's images only, without those that a scrap band covers on
 the stored layout: 1,067 of 1,080 at α = 1. It knows the class and the severity of each, when a
 head knows a few labels: it stands for a severity model that an earlier campaign has taught, and
-it is the same for every head. No group of images both teaches it and is planned, since it has
-learned their severities: a study on the pool teaches it on other groups than those it plans.
+it is the same for every head. In a study of the regret, no group of images both teaches it and is
+planned, since it has learned their severities: a study on the pool teaches it on other groups than
+those it plans. The decision step below does plan the pool's coils with it.
 
 The caller sets the price of a cut (`cut_cost`, in m² of grade A; 0 by default). With free cuts the
 plan of highest expected value cuts out nearly every group of near-duplicate defects, whatever its
@@ -155,3 +158,48 @@ the declared order, one of the most favourable, gives 2.0 on the same coils. Wit
 of the declared order left in place, the last champions made worse plans than the first in 47 orders
 of the 50. On average over the coils, a better head helps when the severity model that follows it is
 right; on a coil with a scrap band, which no plan foresees, it loses even then.
+
+### The decision step
+
+`python -m steeldefect_decision FOLDER --cut-cost C --grid L W` plans the coils of a finished run of
+the CI's loop. The cost of a cut and the grid of cut positions have no default: with free cuts the
+class is worth almost nothing, so whoever plans has to name the price. It goes in three steps.
+
+1. **The severity model** (`campaign.py`) is taught by the severities that the simulator drew for the
+   pool's images, which stand for the measurements of an earlier campaign, and registered in MLflow.
+   The images that taught it go to `steeldefect.model_training_images`, as a head's do: the contract
+   reports a severity model that has learned from an image of the test or of the A/B subset, and the
+   step refuses one whose images are not on record.
+2. **The plans** (`step.py`). A registered head, the version at `@champion` unless another is named,
+   gives the class probabilities of the defects from their stored embeddings. Each coil with a defect
+   gets a plan (`cutting_plans`), its pieces (`cutting_plan_pieces`) and one row for each defect
+   (`cutting_plan_defects`): its class probabilities, its severity with its interval, the chance of
+   each grade, and the piece that holds it. A plan names the two registered models, the policy, the
+   whole configuration with its SHA-256, and the source of its coil beside that of its images: a
+   simulated coil is named as one. It can be made again from its rows, and a piece traced to its
+   images.
+3. **What the plans are worth** (`evaluation.py`), under the simulator's rule, beside the plan that
+   knows the rule's chances (`sim_plan_values`, a table of the simulator's truth). It makes each plan
+   again from its rows first, and refuses one whose pieces are not those that are stored. That other
+   plan knows the chance of each grade without a band, not where a band may fall: with the band, a
+   plan can be worth a little more than it.
+
+What makes a plan reads no label and no true severity: the severity model was taught before, and the
+caller gives the area of each defect. In this command that is the area of its annotated boxes, which
+a plant would have to measure, and the severity depends on it as on the class. With this model a
+severity's interval is wider than a grade, so every piece that holds a defect is marked
+`grade_uncertain`: what tells the pieces apart is `grade_chance`.
+
+The severities go to the OBT too, but only in the rows that name the head that planned, so that no
+row holds the class of one head and the severity of another; when the loop scores an image again, its
+severity is emptied, and P3's severity job writes the name of its own model beside its severities. A
+run plans with one head, one severity model and one configuration: its name is refused to any other.
+A run that stopped on its way is completed by the same call. Until then the contract reports the
+plans that lack their pieces or their defects, but not a run stopped before its last write, which
+leaves the OBT without the severities. Plans made again are to be valued again: the contract reports
+values that are older than their plan.
+
+No coil of the test is planned in a store: only a registered evaluation reads the test. The plans of
+the pool's coils are made for the images that taught the models, and those of the A/B subset for the
+images on which the champion was chosen: `sim_plan_values` describes a run, and is no estimate of
+what a head is worth on new coils. In the CI the vectors are synthetic too.

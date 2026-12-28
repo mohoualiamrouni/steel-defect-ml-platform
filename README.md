@@ -534,8 +534,8 @@ that the installed versions are the lock's and no other. When `test` fails and `
 passes, the cause is a new upstream release; the Monday run shows one even without a push.
 The job `spark` runs the Databricks jobs of the flatness and P2 pipelines, P1's pool build,
 P3's cutting plan, P4's write of novelty candidates, the data contract's Spark store
-with the A/B decision job on its CI fixture, and the drift check, on a local Spark session
-with Delta Lake
+with the A/B decision job on its CI fixture, the loop with its decision step, and the drift check,
+on a local Spark session with Delta Lake
 (pyspark 3.5.5 and delta-spark 3.2.1, pinned because pyspark 3.5.6 and later break Delta's
 table overwrite).
 A fourth job executes the six notebooks, on Mondays and on demand. GitHub disables
@@ -548,7 +548,7 @@ contract (`steeldefect_platform/contract.py`). The contract's entities are coils
 placed on their coils, defects (the OBT), labels (appended, never updated) and drift
 checks, beside the tables of the A/B gate. Most tables have a key
 (`contract.KEYS`). Where a table has the column, a row names its source (`source_version`) and
-the run that wrote it (`run_id`, which the seeded OBT leaves empty). Five invariants hold after a run, and `contract.violations(store)` lists any that does not:
+the run that wrote it (`run_id`, which the seeded OBT leaves empty). Six invariants hold after a run, and `contract.violations(store)` lists any that does not:
 
 - **keys**: no key is shared or left partly NULL, and an image points to a coil of the
   store, a defect to an image and to that image's coil, a label to an image;
@@ -557,13 +557,16 @@ the run that wrote it (`run_id`, which the seeded OBT leaves empty). Five invari
   dimension;
 - **provenance**: every row of a table that has a `source_version` fills it, and outside
   production none carries the production prefix (the active-learning candidates, the A/B slices,
-  training manifests and decisions, the regrouping, the cutting plans, and a drift check's coils
-  and rows have no such column);
+  training manifests and decisions, the regrouping, a cutting plan's pieces and defects, and a drift
+  check's coils and rows have no such column);
 - **no label leakage**: no image or coil of an evaluation slice is in a training manifest,
   nor any image of the test or of the A/B subset, and only the modules listed in
   `LABEL_READERS` name the labels table (a test reads the code);
 - **determinism**: `contract.checksums` digests each table without its volatile columns
-  (write times, random ids), and two runs with the same seed give the same digests.
+  (write times, random ids), and two runs with the same seed give the same digests;
+- **plans**: the pieces of a cutting plan tile its coil and add up to its value, every defect of a
+  coil that the decision step planned lies in the piece that its row names, the store says which
+  images taught that step's severity model, and no coil of the test has a plan.
 
 The stores (Spark and Delta on Databricks, SQLite and Parquet on a laptop and in the CI), the CI's
 fixture, the coil simulator and the inspection loop are described in
@@ -575,7 +578,9 @@ severities been known, can be computed under the coil simulator (`steeldefect_de
 [docs/inspection-loop.md](docs/inspection-loop.md#the-cutting-decision-and-its-regret)). A head that
 makes no error has one too: only the difference between two heads says what perception is worth, and
 H9, reported with the results above, measures it for the loop's first and last champions. The loop
-does not make cutting plans. The monitoring has its own section below.
+does not call the optimiser: `python -m steeldefect_decision` plans the coils of a finished run
+([the decision step](docs/inspection-loop.md#the-decision-step)). The monitoring has its own section
+below.
 
 ## Serving
 

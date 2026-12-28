@@ -210,20 +210,28 @@ def ingest_steeldefect_stream(spark, landing_table: str = "steeldefect_landing.s
     q.awaitTermination()
 
 
-def upsert_severity(spark, severity_df, obt_table: str = OBT_TABLE) -> int:
-    """MERGE predicted severity[,_lo,_hi] back into the OBT on segmentation_id.
+def upsert_severity(spark, severity_df, obt_table: str = OBT_TABLE,
+                    model_uri: Optional[str] = None) -> int:
+    """MERGE predicted severity[,_lo,_hi] back into the OBT on segmentation_id, with the model
+    that gave them.
 
     *severity_df* is a Spark DataFrame with columns
-    ``segmentation_id, severity[, severity_lo, severity_hi]``.
+    ``segmentation_id, severity[, severity_lo, severity_hi]``, and *model_uri* the registry
+    version of its model (``models:/name/3``). A row keeps nothing of the severity that it had:
+    an interval that is not given is emptied, and so is the name of the former model. An OBT
+    from before one of these columns is written without it.
     """
+    from pyspark.sql import functions as F
 
-    severity_df.createOrReplaceTempView("_sev_updates")
-    cols = set(severity_df.columns)
-    set_clause = ["t.severity = s.severity"]
-    if "severity_lo" in cols:
-        set_clause.append("t.severity_lo = s.severity_lo")
-    if "severity_hi" in cols:
-        set_clause.append("t.severity_hi = s.severity_hi")
+    updates = severity_df.withColumn("severity_model_version", F.lit(model_uri).cast("string"))
+    for end in ("severity_lo", "severity_hi"):
+        if end not in severity_df.columns:
+            updates = updates.withColumn(end, F.lit(None).cast("float"))
+    updates.createOrReplaceTempView("_sev_updates")
+    have = set(spark.table(obt_table).columns)
+    set_clause = [f"t.{name} = s.{name}" for name in
+                  ("severity", "severity_lo", "severity_hi", "severity_model_version")
+                  if name in have]
     spark.sql(
         f"MERGE INTO {obt_table} t USING _sev_updates s "
         f"ON t.segmentation_id = s.segmentation_id "

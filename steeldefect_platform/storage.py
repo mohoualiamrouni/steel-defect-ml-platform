@@ -3,9 +3,9 @@ SQLite and Parquet on a laptop and in the CI.
 
 A job reaches its tables through a :class:`Store` and nothing else: create a table from the
 contract's DDL, add the columns an older table lacks, read its columns, run a query, append
-rows, merge rows by key, register a temporary relation, write and read embeddings. A job
-that receives a SparkSession wraps it with :func:`as_store`, so the Databricks entry points
-do not change.
+rows, merge rows by key, replace the rows of a whole (a plan's pieces), register a temporary
+relation, write and read embeddings. A job that receives a SparkSession wraps it with
+:func:`as_store`, so the Databricks entry points do not change.
 
 The SQL a job runs through :meth:`Store.query` is written once. Spark SQL and SQLite both
 read named parameters (``:name``), and the queries keep to what both dialects share: joins,
@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 from steeldefect_platform.obt_schema import (
-    COMPANION_DDL, OBT_DDL, OBT_TABLE, ddl_schema, not_null_columns, table_columns,
+    COMPANION_DDL, OBT_DDL, OBT_TABLE, not_null_columns, table_columns,
 )
 
 #: The Spark SQL types of the contract and the SQLite type each is stored as.
@@ -66,6 +66,12 @@ class Store(Protocol):
     def merge(self, table: str, rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
         """Write rows by key: a row replaces the table's row with the same key, if any."""
 
+    def replace(self, table: str, column: str, values: Sequence[Any],
+                rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
+        """Make ``rows`` the table's only rows whose ``column``, a part of the key, is one of
+        ``values``, in one step: the pieces of a plan made again replace those it had, however
+        many they were."""
+
     def update(self, table: str, rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
         """Set, in the table's row with each row's key, the columns the row carries and no
         other. Every row carries the same columns; a key the table lacks raises, and nothing
@@ -90,6 +96,31 @@ class Store(Protocol):
 def _native(value: Any) -> Any:
     """A numpy scalar as the Python value it holds; anything else as it is."""
     return value.item() if isinstance(value, np.generic) else value
+
+
+def _check_keys(rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
+    """Raise unless every row has a key of its own."""
+    held = [tuple(_native(row.get(k)) for k in keys) for row in rows]
+    if any(None in key for key in held):
+        raise ValueError(f"a row has no value for the key {list(keys)}")
+    if len(set(held)) != len(held):
+        raise ValueError(f"two rows share a key {list(keys)}")
+
+
+def _whole(column: str, values: Sequence[Any], rows: Sequence[Dict[str, Any]],
+           keys: Sequence[str]) -> List[Any]:
+    """The values whose rows a replacement writes; raise if it writes a row of another one, or if
+    a row that stays could share the key of a new one."""
+    if column not in keys:
+        raise ValueError(f"{column} is not part of the key {list(keys)}: a row that stays could "
+                         f"share the key of a new one")
+    values = sorted({_native(v) for v in values})
+    others = {_native(row.get(column)) for row in rows} - set(values)
+    if others:
+        raise ValueError(f"a row of the replacement has a {column} that is not replaced, e.g. "
+                         f"{sorted(map(str, others))[0]!r}")
+    _check_keys(rows, keys)
+    return values
 
 
 def _update_columns(rows: Sequence[Dict[str, Any]], keys: Sequence[str]
@@ -236,7 +267,9 @@ class SQLiteStore:
 
     def add_columns(self, table: str, columns: Sequence[Tuple[str, str]]) -> None:
         for name, kind in columns:
-            self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {SQLITE_TYPES[kind.upper()]}")
+            if not kind.upper().startswith("ARRAY"):              # not stored here: see above
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name}"
+                                f" {SQLITE_TYPES[kind.upper()]}")
         self.db.commit()
 
     def query(self, sql: str, params: Optional[Dict[str, Any]] = None) -> pd.DataFrame:
@@ -292,6 +325,15 @@ class SQLiteStore:
             self.db.executemany(f"DELETE FROM {table} WHERE {where}", key_values)
             self.db.executemany(f"INSERT INTO {table} ({', '.join(names)}) "
                                 f"VALUES ({', '.join('?' * len(names))})", values)
+
+    def replace(self, table: str, column: str, values: Sequence[Any],
+                rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
+        values = _whole(column, values, rows, keys)
+        names, new = self._rows(table, rows)
+        with self.db:      # one transaction: the old rows go only if the new ones arrive
+            self.db.executemany(f"DELETE FROM {table} WHERE {column} = ?", [(v,) for v in values])
+            self.db.executemany(f"INSERT INTO {table} ({', '.join(names)}) "
+                                f"VALUES ({', '.join('?' * len(names))})", new)
 
     def update(self, table: str, rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
         if not rows:
@@ -426,6 +468,16 @@ def _uri_of(path: Path) -> str:
 # Spark and Delta
 # ---------------------------------------------------------------------------
 
+def _spark_value(value: Any, kind: str) -> Any:
+    """``value`` as Spark's schema check takes it in a column of type ``kind``, where the SQLite
+    store takes more: a numpy scalar is unboxed, and a whole number for a DOUBLE is a float."""
+    value = _native(value)
+    if kind.upper() in ("DOUBLE", "FLOAT") and isinstance(value, int) \
+            and not isinstance(value, bool):
+        return float(value)
+    return value
+
+
 class SparkStore:
     """The contract's tables in Delta, through a SparkSession."""
 
@@ -459,34 +511,35 @@ class SparkStore:
         """``rows`` as a DataFrame with the table's own schema: Spark does not infer the type
         of a column that is None on every row, and a TIMESTAMP column takes a datetime.
 
+        A value for a column that the table lacks (one written before its DDL had it) raises, as
+        on SQLite: a merge on Delta drops such a column without a word.
+
         With ``columns``, the frame holds those columns only: an update leaves the others,
         the OBT's NOT NULL ones among them, out of its rows."""
-        if table == OBT_TABLE:
-            from steeldefect_platform.obt_schema import obt_struct_type
-            schema = obt_struct_type()
-            names = schema.fieldNames()
-        else:
-            schema = ddl_schema(table)
-            names = [name for name, _ in table_columns(table)]
-        unknown = sorted({key for row in rows for key in row} - set(names))
+        kinds = dict(table_columns(table))
+        unknown = sorted({key for row in rows for key in row} - set(kinds))
         if unknown:
             raise ValueError(f"{table} has no column {unknown}")
-        if columns is not None:
-            names = list(columns)
-            if table == OBT_TABLE:
-                from pyspark.sql.types import StructType
-                schema = StructType([schema[name] for name in names])
-            else:
-                kind = dict(table_columns(table))
-                schema = ", ".join(f"{name} {kind[name]}" for name in names)
+        have = set(self.columns(table))
+        absent = sorted({key for row in rows for key in row
+                         if key not in have and row[key] is not None})
+        if absent:
+            raise ValueError(f"{table} has no column {absent} yet: add them with add_columns")
+        names = [name for name in (kinds if columns is None else columns) if name in have]
+        if table == OBT_TABLE:
+            from pyspark.sql.types import StructType
+
+            from steeldefect_platform.obt_schema import obt_struct_type
+            fields = obt_struct_type()
+            schema = StructType([fields[name] for name in names])
+        else:
+            schema = ", ".join(f"{name} {kinds[name]}" for name in names)
         if table == OBT_TABLE:
             # The OBT's StructType carries date_key as text ('YYYY-MM-DD'), its DDL as DATE:
             # the frame is built with the text and cast, as seed_obt does.
             rows = [{**row, "date_key": row["date_key"].isoformat()}
                     if isinstance(row.get("date_key"), _dt.date) else row for row in rows]
-        # numpy scalars, which the SQLite store takes, are unboxed: Spark's schema check
-        # refuses an np.int64 for an INT
-        data = [tuple(_native(row.get(name)) for name in names) for row in rows]
+        data = [tuple(_spark_value(row.get(name), kinds[name]) for name in names) for row in rows]
         frame = self.spark.createDataFrame(data, schema=schema)
         if table == OBT_TABLE and "date_key" in names:
             from pyspark.sql import functions as F
@@ -502,12 +555,32 @@ class SparkStore:
             return
         if not keys:
             raise ValueError("a merge needs a key")
+        _check_keys(rows, keys)
+        merge, new = self._merge(table, rows, " AND ".join(f"t.{k} = s.{k}" for k in keys))
+        # a column that the DDL no longer has is emptied, as when the row is written again
+        gone = {name: "NULL" for name in self.columns(table) if name not in new}
+        merge.whenMatchedUpdate(set={**new, **gone}).whenNotMatchedInsert(values=new).execute()
+
+    def _merge(self, table: str, rows: Sequence[Dict[str, Any]], on: str):
+        """A merge of ``rows`` (``s``) into the table (``t``) to be completed, and the value of
+        each column that they fill. The columns are named: ``updateAll`` and ``insertAll`` fail on
+        a table that has a column more than its DDL."""
         from delta.tables import DeltaTable
 
-        on = " AND ".join(f"t.{k} = s.{k}" for k in keys)
-        (DeltaTable.forName(self.spark, table).alias("t")
-         .merge(self._frame(table, rows).alias("s"), on)
-         .whenMatchedUpdateAll().whenNotMatchedInsertAll().execute())
+        frame = self._frame(table, rows)
+        return (DeltaTable.forName(self.spark, table).alias("t").merge(frame.alias("s"), on),
+                {name: f"s.{name}" for name in frame.columns})
+
+    def replace(self, table: str, column: str, values: Sequence[Any],
+                rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
+        values = _whole(column, values, rows, keys)
+        from pyspark.sql import functions as F
+
+        # One commit. No row matches: every new one is inserted and every old one of these values
+        # deleted, so that a key that the table held twice is held once.
+        merge, new = self._merge(table, rows, "false")
+        (merge.whenNotMatchedInsert(values=new)
+         .whenNotMatchedBySourceDelete(F.col(f"t.{column}").isin(values)).execute())
 
     def update(self, table: str, rows: Sequence[Dict[str, Any]], keys: Sequence[str]) -> None:
         if not rows:

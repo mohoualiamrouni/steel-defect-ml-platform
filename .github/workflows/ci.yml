@@ -123,9 +123,11 @@ jobs:
           # support truncate in batch mode" (delta-io/delta#4671); the fix is in no Delta
           # release yet. pandas 2 and pyarrow < 18: what PySpark 3.5 converts from and to.
           # seaborn and statsmodels: the A/B metrics that the decision job computes.
+          # xgboost-cpu: the decision step's severity model, without the NVIDIA library that the
+          # full package pulls on Linux.
           pip install "pyspark==3.5.5" "delta-spark==3.2.1" "pandas>=2.0,<2.3" "numpy<2.3" \
             "pyarrow>=11,<18" scipy scikit-learn matplotlib seaborn statsmodels tqdm mlflow \
-            pyyaml pytest
+            xgboost-cpu pyyaml pytest
 
       - name: Record the resolved versions
         run: pip freeze
@@ -152,6 +154,7 @@ jobs:
             datamining/tests/test_cutting_plan_spark.py \
             steeldefect_platform/tests/test_storage_spark.py \
             steeldefect_loop/tests/test_loop_spark.py \
+            steeldefect_decision/tests/test_step_spark.py \
             steeldefect_monitoring/tests/test_drift_check_spark.py
 
   # The serving container (Dockerfile): packaged with the CI's stand-in model (DINOv2's

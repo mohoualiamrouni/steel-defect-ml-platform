@@ -108,6 +108,54 @@ def test_the_spark_store_creates_appends_merges_and_queries(spark):
     assert store.columns(COILS)[-1] == "note"
 
 
+def test_a_whole_is_replaced_in_one_commit_and_an_older_table_loses_no_column(spark):
+    _drop_contract_tables(spark)
+    store, table, keys = SparkStore(spark), "steeldefect.cutting_plan_pieces", ["plan_id",
+                                                                               "piece_idx"]
+    store.create_table(table)
+
+    def pieces(plan, *grades):
+        return [{"plan_id": plan, "piece_idx": k, "grade": g} for k, g in enumerate(grades)]
+
+    def held():
+        return store.query(f"SELECT plan_id, piece_idx, grade FROM {table}"
+                           f" ORDER BY plan_id, piece_idx").values.tolist()
+
+    store.append(table, pieces("p1", "A", "B", "C") + pieces("p2", "A", "B") + pieces("p3", "A"))
+    commits = spark.sql(f"DESCRIBE HISTORY {table}").count()
+    store.replace(table, "plan_id", ["p1", "p2", "p4"], pieces("p1", "B") + pieces("p4", "C"), keys)
+    assert held() == [["p1", 0, "B"], ["p3", 0, "A"], ["p4", 0, "C"]]
+    assert spark.sql(f"DESCRIBE HISTORY {table}").count() == commits + 1
+    # a key that the table held twice is held once, as on SQLite
+    store.append(table, pieces("p1", "C"))
+    store.replace(table, "plan_id", ["p1"], pieces("p1", "B", "A"), keys)
+    assert held() == [["p1", 0, "B"], ["p1", 1, "A"], ["p3", 0, "A"], ["p4", 0, "C"]]
+    store.replace(table, "plan_id", ["p1", "p3"], [], keys)
+    assert held() == [["p4", 0, "C"]]
+    # A table that has kept a column that its DDL gave up: it is written all the same, and what the
+    # column held of a row that is written again goes.
+    store.add_columns(table, [("mean_severity", "DOUBLE")])
+    spark.sql(f"UPDATE {table} SET mean_severity = 0.5")
+    store.append(table, pieces("p5", "A"))
+    store.replace(table, "plan_id", ["p5"], pieces("p5", "B"), keys)
+    store.merge(table, [*pieces("p4", "A"), *pieces("p6", "C")], keys)
+    assert held() == [["p4", 0, "A"], ["p5", 0, "B"], ["p6", 0, "C"]]
+    assert store.query(f"SELECT COUNT(mean_severity) AS n FROM {table}")["n"].iloc[0] == 0
+    store.merge(table, [{"plan_id": "p6", "piece_idx": 0, "area_m2": 7}], keys)
+    assert store.query(f"SELECT area_m2 FROM {table} WHERE plan_id = 'p6'").iloc[0, 0] == 7.0
+    # A table written before its DDL had a column: a merge would drop the column's values.
+    spark.sql(f"DROP TABLE {COILS}") if store.has_table(COILS) else None
+    spark.sql(f"CREATE TABLE {COILS} (coil_id STRING, length_m DOUBLE) USING DELTA")
+    row = {"coil_id": "c1", "length_m": 1.0, "source_version": "ci-fixture"}
+    with pytest.raises(ValueError, match="add_columns"):
+        store.merge(COILS, [row], keys=["coil_id"])
+    store.append(COILS, [{**row, "source_version": None}])
+    contract.ensure_table(store, COILS)
+    store.merge(COILS, [row], keys=["coil_id"])
+    assert store.query(f"SELECT coil_id, source_version FROM {COILS}").values.tolist() == [
+        ["c1", "ci-fixture"]]
+
+
 def test_an_update_sets_its_columns_and_keeps_the_vector_on_delta(spark):
     # On Delta a vector is a column of its OBT row: a merge of the row would empty it.
     _drop_contract_tables(spark)

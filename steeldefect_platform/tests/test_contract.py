@@ -10,7 +10,8 @@ import pytest
 
 from steeldefect_platform import contract
 from steeldefect_platform.contract import (
-    COILS_TABLE, IMAGES_TABLE, LABELS_TABLE, MANIFEST_TABLE, SLICES_TABLE,
+    COILS_TABLE, IMAGES_TABLE, LABELS_TABLE, MANIFEST_TABLE, PLAN_DEFECTS_TABLE, PLAN_PIECES_TABLE,
+    PLANS_TABLE, SIM_PLAN_VALUES_TABLE, SLICES_TABLE,
 )
 from steeldefect_platform.fixture import FIXTURE_BACKBONE, build_fixture
 from steeldefect_platform.obt_schema import OBT_TABLE, SOURCE_PROD_PREFIX
@@ -155,6 +156,232 @@ def test_an_image_of_a_held_out_split_in_a_training_manifest_is_found(store, spl
     expected = "leakage: 1 image(s) of a held-out split (test, ab_slice) are in a training manifest"
     assert expected in found
     assert contract.HELD_OUT_SPLITS == ("test", "ab_slice")
+
+
+# --- the cutting plans ----------------------------------------------------------------------------
+HEAD, SEVERITY = "models:/head/1", "models:/severity/1"
+
+
+@pytest.fixture
+def planned(store):
+    """The fixture's store with a plan of the decision step for a training coil, cut in two at the
+    middle of its length (grades A and B), the images that taught its severity model, and what the
+    plan is worth; with the names that the tests need."""
+    coil = _one(store, COILS_TABLE, coil_id=_one(store, IMAGES_TABLE, split="train")["coil_id"])
+    length, width, name = coil["length_m"], coil["width_m"], coil["coil_id"]
+    mine = store.query(f"SELECT segmentation_id, pos_x_m FROM {OBT_TABLE} WHERE coil_id = :c"
+                       f" ORDER BY pos_x_m", {"c": name})
+    half, value = length / 2, 0.85 * length * width
+    assert mine["pos_x_m"].iloc[0] < half < mine["pos_x_m"].iloc[-1]          # one in each piece
+    known = {"classifier_model_version": HEAD, "severity_model_version": SEVERITY}
+    taught = _one(store, IMAGES_TABLE, split="train")
+    rows = {
+        PLANS_TABLE: [{"plan_id": "p", "coil_id": name, "n_pieces": 2, "total_value": value,
+                       "grade_A_frac": 0.5, "grade_B_frac": 0.5, "grade_C_frac": 0.0,
+                       "scrap_frac": 0.0, "n_cuts": 1, "cut_cost": 10.0, "net_value": value - 10.0,
+                       "expected_value": 1.0, "policy": "expected", "config_json": "{}",
+                       "config_sha256": "0", "run_id": "r", "source_version": "ci-fixture",
+                       "created_ts": NOW, **known}],
+        PLAN_PIECES_TABLE: [{"plan_id": "p", "coil_id": name, "piece_idx": k, "x0_m": k * half,
+                             "x1_m": (k + 1) * half, "y0_m": 0.0, "y1_m": width,
+                             "area_m2": half * width, "grade": grade,
+                             "piece_value": worth * half * width}
+                            for k, (grade, worth) in enumerate((("A", 1.0), ("B", 0.7)))],
+        PLAN_DEFECTS_TABLE: [{"plan_id": "p", "segmentation_id": s, "piece_idx": int(x > half),
+                              "area_frac": 0.1, "class_probabilities": "{}", "severity": 0.3,
+                              "severity_lo": 0.1, "severity_hi": 0.5, "p_grade_a": 0.5,
+                              "p_grade_b": 0.25, "p_grade_c": 0.125, "p_scrap": 0.125}
+                             for s, x in zip(mine["segmentation_id"], mine["pos_x_m"])],
+        MANIFEST_TABLE: [{"model_name": "severity", "model_version": 1,
+                          "image_id": taught["image_id"], "coil_id": taught["coil_id"]}],
+        SIM_PLAN_VALUES_TABLE: [{"plan_id": "p", "coil_id": name, "value": 2.0, "oracle_value": 1.0,
+                                 "value_without_band": 1.0, "oracle_value_without_band": 1.0,
+                                 "drawn_value": 1.0, "best_drawn_value": 1.0,
+                                 "source_version": "ci-fixture", "created_ts": NOW}]}
+    for table, its_rows in rows.items():
+        store.create_table(table)
+        store.append(table, its_rows)
+    store.update(OBT_TABLE, [{"segmentation_id": s, "severity": 0.3, **known}
+                             for s in mine["segmentation_id"]], keys=("segmentation_id",))
+    assert contract.violations(store) == []
+    other = _one(store, OBT_TABLE, coil_id=next(
+        c for c in store.query(f"SELECT coil_id FROM {COILS_TABLE}")["coil_id"] if c != name))
+    return store, {"first": mine["segmentation_id"].iloc[0], "coil": name, "half": half,
+                   "last": mine["segmentation_id"].iloc[-1], "elsewhere": other["segmentation_id"]}
+
+
+def _changed(planned, change):
+    """The store after the statements of ``change``, separated by a semicolon."""
+    store, names = planned
+    for statement in change.format(
+            plans=PLANS_TABLE, pieces=PLAN_PIECES_TABLE, defects=PLAN_DEFECTS_TABLE,
+            obt=OBT_TABLE, images=IMAGES_TABLE, values=SIM_PLAN_VALUES_TABLE,
+            taught=MANIFEST_TABLE, **names).split(";"):
+        store.db.execute(statement)
+    return store
+
+
+PIECES_COUNTED = "plan(s) do not have the pieces they count, or are not worth their sum"
+SHARES = "plan(s) state shares of the grades that are not their pieces'"
+COVERED = "plan(s) have pieces that do not cover their coil"
+RECTANGLE = "piece(s) are not a rectangle of their plan's coil, or not of the area they state"
+OVERLAP = "pair(s) of pieces of one plan overlap"
+CUTS = "plan(s) state cuts or a net value that do not follow from their pieces"
+MISSING = "defect(s) of a coil are missing from its plan"
+IN_ITS_PIECE = "defect(s) do not lie in the piece that their row names"
+TAUGHT = "plan(s) name a severity model, and no row says which images taught it"
+CHANCES = "defect(s) have chances of the grades that are negative, or do not sum to 1"
+SAME_SEVERITY = "defect(s) of the OBT hold a severity that no plan of the same two models gives"
+BEST = "plan(s) are worth more than the best one"
+OLDER = "value(s) are older than their plan"
+
+
+@pytest.mark.parametrize("change, expected", [
+    ("UPDATE {plans} SET n_pieces = 3, n_cuts = 2, net_value = total_value - 20.0",
+     [(1, PIECES_COUNTED)]),
+    ("UPDATE {plans} SET total_value = total_value + 1.0, net_value = net_value + 1.0",
+     [(1, PIECES_COUNTED)]),
+    ("DELETE FROM {pieces}", [(1, PIECES_COUNTED), (3, IN_ITS_PIECE)]),
+    ("UPDATE {pieces} SET area_m2 = area_m2 / 2.0 WHERE piece_idx = 0",
+     [(1, SHARES), (1, COVERED), (1, RECTANGLE)]),
+    *((f"UPDATE {{plans}} SET {share} = {share} + 0.1", [(1, SHARES)])
+      for share in ("grade_A_frac", "grade_B_frac", "grade_C_frac", "scrap_frac")),
+    ("UPDATE {plans} SET grade_A_frac = 0.0, scrap_frac = 0.5;"
+     " UPDATE {pieces} SET grade = 'C' WHERE piece_idx = 0", [(1, SHARES)]),
+    # the pieces add up to the coil's area, and yet they do not tile it: the second is the first
+    ("UPDATE {pieces} SET x0_m = 0.0, x1_m = {half} WHERE piece_idx = 1",
+     [(1, OVERLAP), (1, IN_ITS_PIECE)]),
+    ("UPDATE {pieces} SET x0_m = x0_m + 9e3, x1_m = x1_m + 9e3 WHERE piece_idx = 1",
+     [(1, RECTANGLE), (1, IN_ITS_PIECE)]),
+    ("UPDATE {pieces} SET x0_m = x0_m - 0.5, x1_m = x1_m - 0.5 WHERE piece_idx = 0",
+     [(1, RECTANGLE)]),
+    ("UPDATE {pieces} SET y0_m = y0_m + 0.005, y1_m = y1_m + 0.005", [(2, RECTANGLE)]),
+    ("UPDATE {pieces} SET y0_m = y0_m - 0.005, y1_m = y1_m - 0.005", [(2, RECTANGLE)]),
+    ("UPDATE {pieces} SET x1_m = x1_m + 0.5 WHERE piece_idx = 0", [(1, RECTANGLE), (1, OVERLAP)]),
+    # turned over, a rectangle has two negative sides and the area that it states
+    ("UPDATE {pieces} SET x0_m = x1_m, x1_m = x0_m, y0_m = y1_m, y1_m = y0_m WHERE piece_idx = 1",
+     [(1, RECTANGLE), (1, IN_ITS_PIECE)]),
+    # a third piece of no length, or of no width, and of the area that it states
+    *(("UPDATE {plans} SET n_pieces = 3, n_cuts = 2, net_value = total_value - 20.0;"
+       " INSERT INTO {pieces} (plan_id, coil_id, piece_idx, x0_m, x1_m, y0_m, y1_m, area_m2, grade,"
+       f" piece_value) SELECT plan_id, coil_id, 2, x0_m, {x1}, y0_m, {y1}, 0.0, grade, 0.0"
+       " FROM {pieces} WHERE piece_idx = 0", [(1, RECTANGLE)])
+      for x1, y1 in (("x0_m", "y1_m"), ("x1_m", "y0_m"))),
+    *((f"UPDATE {{pieces}} SET {column} = NULL WHERE piece_idx = 0", [(1, RECTANGLE)])
+      for column in ("coil_id", "x0_m", "x1_m", "y0_m", "y1_m")),
+    ("UPDATE {pieces} SET coil_id = 'another' WHERE piece_idx = 1", [(1, RECTANGLE)]),
+    ("UPDATE {plans} SET n_cuts = 0, net_value = total_value", [(1, CUTS)]),
+    ("UPDATE {plans} SET net_value = total_value", [(1, CUTS)]),
+    ("UPDATE {images} SET split = 'test' WHERE coil_id = '{coil}'",
+     [(1, "plan(s) are made for a coil of the test")]),
+    ("DELETE FROM {defects} WHERE segmentation_id = '{first}'", [(1, MISSING)]),
+    ("UPDATE {defects} SET piece_idx = 1 WHERE segmentation_id = '{first}'", [(1, IN_ITS_PIECE)]),
+    ("UPDATE {defects} SET piece_idx = 0 WHERE segmentation_id = '{last}'", [(1, IN_ITS_PIECE)]),
+    ("UPDATE {defects} SET piece_idx = 7 WHERE segmentation_id = '{first}'", [(1, IN_ITS_PIECE)]),
+    # a defect of another coil, where the first piece of this one is
+    ("UPDATE {obt} SET pos_x_m = 1.0, pos_y_m = 0.5 WHERE segmentation_id = '{elsewhere}';"
+     " UPDATE {defects} SET segmentation_id = '{elsewhere}' WHERE segmentation_id = '{first}'",
+     [(1, MISSING), (1, IN_ITS_PIECE)]),
+    ("UPDATE {obt} SET pos_y_m = -0.02 WHERE segmentation_id = '{first}'", [(1, IN_ITS_PIECE)]),
+    ("UPDATE {obt} SET pos_y_m = 9.0 WHERE segmentation_id = '{first}'", [(1, IN_ITS_PIECE)]),
+    ("DELETE FROM {taught}", [(1, TAUGHT)]),
+    ("UPDATE {taught} SET model_version = 2", [(1, TAUGHT)]),
+    ("UPDATE {taught} SET model_name = 'head'", [(1, TAUGHT)]),
+    ("UPDATE {defects} SET p_scrap = 0.2 WHERE segmentation_id = '{first}'", [(1, CHANCES)]),
+    # one chance is negative, and the four sum to 1
+    *((f"UPDATE {{defects}} SET p_grade_a = 0.35, p_grade_b = 0.35, p_grade_c = 0.35,"
+       f" p_scrap = 0.35, {chance} = -0.05 WHERE segmentation_id = '{{first}}'", [(1, CHANCES)])
+      for chance in ("p_grade_a", "p_grade_b", "p_grade_c", "p_scrap")),
+    ("UPDATE {obt} SET severity = 0.4 WHERE segmentation_id = '{first}'", [(1, SAME_SEVERITY)]),
+    ("UPDATE {values} SET value_without_band = 1.1", [(1, BEST)]),
+    ("UPDATE {values} SET drawn_value = 1.1", [(1, BEST)]),
+    ("UPDATE {plans} SET created_ts = '2099-01-01T00:00:00+00:00'", [(1, OLDER)]),
+])
+def test_a_plan_whose_rows_do_not_agree_is_found(planned, change, expected):
+    store = _changed(planned, change)
+    found = [f"plans: {n} {what}" for n, what in expected]
+    assert contract.plan_violations(store) == found
+    assert set(found) <= set(contract.violations(store))
+
+
+def _emptied(store, table, column):
+    """The violations of the plans once a column of a table is emptied; the table as it was after."""
+    held = store.query(f"SELECT rowid AS r, {column} AS v FROM {table}")
+    store.db.execute(f"UPDATE {table} SET {column} = NULL")
+    found = contract.plan_violations(store)
+    store.db.executemany(f"UPDATE {table} SET {column} = ? WHERE rowid = ?",
+                         [(v, int(r)) for r, v in zip(held["r"], held["v"].tolist())])
+    assert contract.plan_violations(store) == []
+    return found
+
+
+def test_a_plan_of_the_decision_step_states_all_that_the_step_writes(planned):
+    store, _ = planned
+    for column in ("severity_model_version", "n_pieces", "total_value", "n_cuts", "cut_cost",
+                   "net_value", "expected_value", "policy", "config_json", "config_sha256",
+                   "run_id"):
+        assert ("plans: 1 plan(s) of the decision step lack a value that it always writes"
+                in _emptied(store, PLANS_TABLE, column)), column
+    n = len(store.query(f"SELECT 1 FROM {PLAN_DEFECTS_TABLE}"))
+    for column in ("area_frac", "class_probabilities", "severity", "severity_lo", "severity_hi",
+                   "p_grade_a", "p_grade_b", "p_grade_c", "p_scrap"):
+        assert (f"plans: {n} defect(s) of a plan lack a value that the decision step always writes"
+                in _emptied(store, PLAN_DEFECTS_TABLE, column)), column
+
+
+@pytest.mark.parametrize("table, lacks", [
+    (PLAN_PIECES_TABLE, "pieces"), (PLAN_DEFECTS_TABLE, "defects"),
+    (MANIFEST_TABLE, "record of the images that taught their severity model")])
+def test_a_plan_without_a_table_that_it_needs_is_found(planned, table, lacks):
+    store, _ = planned
+    store.db.execute(f"DROP TABLE {table}")
+    assert contract.plan_violations(store) == [
+        f"plans: 1 plan(s) have no {lacks}: {table} does not exist"]
+
+
+def test_the_obt_holds_the_severity_of_one_of_the_plans_of_its_two_models(planned):
+    """A second run of the same two models, for which the areas were measured again."""
+    store, names = planned
+    for table, changed in ((PLANS_TABLE, {"run_id": "again"}), (PLAN_PIECES_TABLE, {}),
+                           (PLAN_DEFECTS_TABLE, {"severity": 0.4})):
+        columns = store.columns(table)
+        store.db.execute(
+            f"INSERT INTO {table} ({', '.join(columns)}) SELECT "
+            + ", ".join({"plan_id": "'q'", **{c: repr(v) for c, v in changed.items()}}.get(c, c)
+                        for c in columns) + f" FROM {table}")
+    assert contract.violations(store) == []                               # the first run's
+    store.db.execute(f"UPDATE {OBT_TABLE} SET severity = 0.4"
+                     f" WHERE segmentation_id = '{names['first']}'")
+    assert contract.violations(store) == []                               # the second's
+    store.db.execute(f"UPDATE {OBT_TABLE} SET severity = 0.35"
+                     f" WHERE segmentation_id = '{names['first']}'")
+    assert contract.plan_violations(store) == [f"plans: 1 {SAME_SEVERITY}"]
+
+
+@pytest.mark.parametrize("change", [
+    # P3's plan names no head and no defect; an older one states no cost of a cut
+    "UPDATE {plans} SET classifier_model_version = NULL, severity_model_version = NULL,"
+    " expected_value = NULL; DELETE FROM {defects}; DELETE FROM {taught}",
+    "UPDATE {plans} SET classifier_model_version = NULL; DROP TABLE {defects}; DROP TABLE {taught}",
+    "UPDATE {plans} SET classifier_model_version = NULL, cut_cost = NULL, net_value = NULL,"
+    " config_json = NULL, config_sha256 = NULL, run_id = NULL, created_ts = NULL,"
+    " grade_A_frac = NULL",
+    # a cluster of defects is no single defect to plan around
+    "UPDATE {obt} SET defect_kind = 'group' WHERE segmentation_id = '{first}';"
+    " DELETE FROM {defects} WHERE segmentation_id = '{first}'",
+    # the optimiser takes a defect up to a centimetre off its coil for one on the edge
+    "UPDATE {obt} SET pos_x_m = -0.01, pos_y_m = -0.01 WHERE segmentation_id = '{first}'",
+    # another model gave this severity, or another head this class
+    "UPDATE {obt} SET severity = 0.4, severity_model_version = 'models:/severity/2'"
+    " WHERE segmentation_id = '{first}'",
+    "UPDATE {obt} SET severity = 0.4, classifier_model_version = 'models:/head/2'"
+    " WHERE segmentation_id = '{first}'",
+    "DROP TABLE {values}",
+    # a table from before the decision step: ensure_table has not been run on it
+    "UPDATE {plans} SET n_pieces = 3; ALTER TABLE {plans} DROP COLUMN policy",
+])
+def test_what_a_plan_may_leave_out_is_no_violation(planned, change):
+    assert contract.plan_violations(_changed(planned, change)) == []
 
 
 def test_the_same_seed_gives_the_same_checksums_and_another_seed_others(tmp_path, store):

@@ -1,13 +1,14 @@
 """The data contract of the inspection loop: its tables, how their rows tie together, and
 the invariants a run keeps.
 
-The pipelines exchange rows, not files: coils, images, defects (the OBT), labels, and the
-tables of the promotion gate and of the monitors. Each table has a key; each derived row
-names where it comes from (``source_version``) and the run that wrote it (``run_id``). Five
-invariants hold after every run, and :func:`violations` lists the ones that do not:
+The pipelines exchange rows, not files: coils, images, defects (the OBT), labels, cutting
+plans, and the tables of the promotion gate and of the monitors. Each table has a key; each
+derived row names where it comes from (``source_version``) and the run that wrote it
+(``run_id``). Six invariants hold after every run, and :func:`violations` lists the ones that do
+not:
 
 1. **Keys.** No two rows share a key; an image belongs to a coil of the store, a defect to
-   an image (and to that image's coil), a label to an image.
+   an image (and to that image's coil), a label to an image, a plan to a coil, a piece to a plan.
 2. **One embedding space per read.** The vectors of one read come from one model and have
    that model's dimension (:func:`steeldefect_platform.storage.one_embedding_space`); every
    stored vector belongs to a defect of the OBT.
@@ -20,8 +21,12 @@ invariants hold after every run, and :func:`violations` lists the ones that do n
    (``tests/test_contract_readers.py`` checks the code).
 5. **Determinism.** :func:`checksums` digests each table without its volatile columns
    (:data:`VOLATILE`: times, random ids): two runs with the same seed give the same digests.
+6. **Plans.** The pieces of a cutting plan tile its coil, and its value and its shares of the
+   grades are theirs; every defect of a coil that the decision step planned lies in the piece that
+   its row names; the store says which images taught that step's severity model; no coil of the
+   test is planned.
 
-Schema evolution adds columns and never removes or renames one (``Store.add_columns``).
+Schema evolution adds columns and never removes or renames one (:func:`ensure_table`).
 """
 from __future__ import annotations
 
@@ -32,7 +37,9 @@ from typing import Any, Dict, List, Sequence, Tuple
 
 import numpy as np
 
-from steeldefect_platform.obt_schema import COMPANION_DDL, OBT_TABLE, SOURCE_PROD_PREFIX
+from steeldefect_platform.obt_schema import (
+    COMPANION_DDL, OBT_TABLE, SOURCE_PROD_PREFIX, table_columns,
+)
 
 COILS_TABLE = "steeldefect.coils"
 IMAGES_TABLE = "steeldefect.images"
@@ -45,18 +52,26 @@ MANIFEST_TABLE = "steeldefect.model_training_images"
 DECISIONS_TABLE = "steeldefect.ab_decisions"
 DECISION_IMAGES_TABLE = "steeldefect.ab_decision_images"
 CHAMPION_MOVES_TABLE = "steeldefect.champion_moves"
+PLANS_TABLE = "steeldefect.cutting_plans"
+PLAN_PIECES_TABLE = "steeldefect.cutting_plan_pieces"
+PLAN_DEFECTS_TABLE = "steeldefect.cutting_plan_defects"
 SIM_COILS_TABLE = "steeldefect.sim_coils"
 SIM_IMAGES_TABLE = "steeldefect.sim_images"
 SIM_FLATNESS_TABLE = "steeldefect.sim_flatness"
+SIM_PLAN_VALUES_TABLE = "steeldefect.sim_plan_values"
 #: The coil simulator's truth: what the coils are made of, the true severities, the
-#: flatness profiles. Read only by the modules of TRUTH_READERS.
-TRUTH_TABLES: Tuple[str, ...] = (SIM_COILS_TABLE, SIM_IMAGES_TABLE, SIM_FLATNESS_TABLE)
+#: flatness profiles, what the plans are worth. Read only by the modules of TRUTH_READERS.
+TRUTH_TABLES: Tuple[str, ...] = (SIM_COILS_TABLE, SIM_IMAGES_TABLE, SIM_FLATNESS_TABLE,
+                                 SIM_PLAN_VALUES_TABLE)
 
 #: The source_version of rows a CI fixture writes: never a production prefix.
 SOURCE_CI_FIXTURE = "ci-fixture"
 #: The splits of steeldefect.images whose images no training manifest may hold: the test,
 #: and the A/B subset (the coil simulator's), scored by the gate or kept out of everything.
 HELD_OUT_SPLITS: Tuple[str, ...] = ("test", "ab_slice")
+#: The split of steeldefect.images whose coils no plan of the store is made for: only a
+#: registered evaluation reads the test.
+TEST_SPLIT = "test"
 
 #: Each table's key: no two rows share it, and no row leaves part of it NULL.
 KEYS: Dict[str, Tuple[str, ...]] = {
@@ -72,11 +87,13 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     DECISION_IMAGES_TABLE: ("decision_id", "image_id"),
     CHAMPION_MOVES_TABLE: ("move_id",),
     "steeldefect.al_candidates": ("al_cycle", "segmentation_id"),
-    "steeldefect.cutting_plans": ("plan_id",),
-    "steeldefect.cutting_plan_pieces": ("plan_id", "piece_idx"),
+    PLANS_TABLE: ("plan_id",),
+    PLAN_PIECES_TABLE: ("plan_id", "piece_idx"),
+    PLAN_DEFECTS_TABLE: ("plan_id", "segmentation_id"),
     SIM_COILS_TABLE: ("coil_id",),
     SIM_IMAGES_TABLE: ("image_id",),
     SIM_FLATNESS_TABLE: ("coil_id",),
+    SIM_PLAN_VALUES_TABLE: ("plan_id",),
 }
 
 #: (table, column) -> (table, column): every non-NULL value of the first is in the second.
@@ -91,6 +108,11 @@ REFERENCES: Tuple[Tuple[str, str, str, str], ...] = (
     (SIM_FLATNESS_TABLE, "coil_id", COILS_TABLE, "coil_id"),
     (DRIFT_COILS_TABLE, "coil_id", COILS_TABLE, "coil_id"),
     (DRIFT_ROWS_TABLE, "segmentation_id", OBT_TABLE, "segmentation_id"),
+    (PLANS_TABLE, "coil_id", COILS_TABLE, "coil_id"),
+    (PLAN_PIECES_TABLE, "plan_id", PLANS_TABLE, "plan_id"),
+    (PLAN_DEFECTS_TABLE, "plan_id", PLANS_TABLE, "plan_id"),
+    (PLAN_DEFECTS_TABLE, "segmentation_id", OBT_TABLE, "segmentation_id"),
+    (SIM_PLAN_VALUES_TABLE, "plan_id", PLANS_TABLE, "plan_id"),
 )
 
 #: Columns that differ between two runs with the same seed: left out of the checksums.
@@ -105,19 +127,20 @@ VOLATILE: Dict[str, Tuple[str, ...]] = {
     DECISION_IMAGES_TABLE: ("decision_id",),
     CHAMPION_MOVES_TABLE: ("moved_ts",),
     "steeldefect.al_candidates": ("created_ts",),
-    "steeldefect.cutting_plans": ("created_ts",),
+    PLANS_TABLE: ("created_ts",),
     "steeldefect.novelty_candidates": ("created_ts",),
     "steeldefect.defect_regrouping": ("created_ts",),
     SIM_COILS_TABLE: ("created_ts",),
     SIM_IMAGES_TABLE: ("created_ts",),
     SIM_FLATNESS_TABLE: ("created_ts",),
+    SIM_PLAN_VALUES_TABLE: ("created_ts",),
 }
 
 #: The tables :func:`checksums` digests by default.
 CHECKSUM_TABLES: Tuple[str, ...] = (
     COILS_TABLE, IMAGES_TABLE, OBT_TABLE, LABELS_TABLE, DRIFT_TABLE, DRIFT_COILS_TABLE,
     DRIFT_ROWS_TABLE, SLICES_TABLE, MANIFEST_TABLE, DECISIONS_TABLE, DECISION_IMAGES_TABLE,
-    CHAMPION_MOVES_TABLE, *TRUTH_TABLES,
+    CHAMPION_MOVES_TABLE, PLANS_TABLE, PLAN_PIECES_TABLE, PLAN_DEFECTS_TABLE, *TRUTH_TABLES,
 )
 
 #: The only modules that read steeldefect.labels: the contract itself, the CI fixture, which
@@ -130,8 +153,9 @@ LABEL_READERS: Tuple[str, ...] = (
 )
 
 #: The only modules that read the simulator's truth, in TRUTH_TABLES, in its manifest or through
-#: steeldefect_decision.truth: the contract, the simulator, which writes it, and what scores
-#: against it, the cutting regret.
+#: steeldefect_decision.truth: the contract, the simulator, which writes it, the campaign that
+#: teaches the severity model with it, and what scores against it: the cutting regret, the
+#: evaluation of the stored plans, and the command that prints it.
 TRUTH_READERS: Tuple[str, ...] = (
     "steeldefect_platform/contract.py",
     "steeldefect_simulator/coils.py",
@@ -144,7 +168,25 @@ TRUTH_READERS: Tuple[str, ...] = (
     "experiments/neu/run_regret_pilot_neu.py",
     "experiments/neu/run_regret_pilot_after_neu.py",
     "experiments/neu/run_regret_neu.py",
+    "steeldefect_decision/campaign.py",
+    "steeldefect_decision/evaluation.py",
+    "steeldefect_decision/__main__.py",
 )
+
+
+def ensure_table(store, table: str) -> None:
+    """Create ``table`` when it is absent, and add to an older one the columns it lacks (its rows
+    keep NULL there)."""
+    store.create_table(table)
+    have = {c.lower() for c in store.columns(table)}
+    missing = [(name, kind) for name, kind in table_columns(table) if name.lower() not in have]
+    if missing:
+        store.add_columns(table, missing)
+
+
+#: How far out of its piece a defect's position may lie (m): the optimiser takes a defect up to a
+#: centimetre off its coil for one on the edge.
+_PLACE_M = 0.010001
 
 
 def _count(store, sql: str, params: Dict[str, Any] = None) -> int:
@@ -297,11 +339,144 @@ def embedding_violations(store) -> List[str]:
     return out
 
 
+def _plan_checks() -> List[Tuple[str, Tuple[str, ...], str]]:
+    """What must not be found among the plans: what to say of it, the tables it is read from, and
+    the query that counts it. An older plan states no cost, and P3's plans name no head and no
+    defect: a NULL counts only where the decision step always writes a value. ``:eps`` allows for
+    the rounding of a sum."""
+    plans, pieces, defects = PLANS_TABLE, PLAN_PIECES_TABLE, PLAN_DEFECTS_TABLE
+    share = "SUM(CASE WHEN grade = '{}' THEN area_m2 ELSE 0.0 END) AS {}"
+    of_pieces = (f"(SELECT plan_id, COUNT(*) AS n, SUM(area_m2) AS area, SUM(piece_value) AS value,"
+                 f" {share.format('A', 'in_a')}, {share.format('B', 'in_b')},"
+                 f" {share.format('C', 'in_c')}, {share.format('scrap', 'in_scrap')}"
+                 f" FROM {pieces} GROUP BY plan_id)")
+    return [
+        ("plan(s) do not have the pieces they count, or are not worth their sum",
+         (plans, pieces),
+         f"SELECT COUNT(*) FROM {plans} p LEFT JOIN {of_pieces} k ON k.plan_id = p.plan_id"
+         f" WHERE k.n IS NULL OR k.n <> p.n_pieces"
+         f" OR ABS(k.value - p.total_value) > :eps * (1.0 + ABS(p.total_value))"),
+        ("plan(s) state shares of the grades that are not their pieces'", (plans, pieces),
+         f"SELECT COUNT(*) FROM {plans} p JOIN {of_pieces} k ON k.plan_id = p.plan_id"
+         f" WHERE ABS(k.in_a - p.grade_A_frac * k.area) > :eps * k.area"
+         f" OR ABS(k.in_b - p.grade_B_frac * k.area) > :eps * k.area"
+         f" OR ABS(k.in_c - p.grade_C_frac * k.area) > :eps * k.area"
+         f" OR ABS(k.in_scrap - p.scrap_frac * k.area) > :eps * k.area"),
+        # the three that follow say that the pieces tile the coil: rectangles in it, of which no
+        # two overlap, and which cover its area
+        ("plan(s) have pieces that do not cover their coil", (plans, pieces, COILS_TABLE),
+         f"SELECT COUNT(*) FROM {plans} p JOIN {of_pieces} k ON k.plan_id = p.plan_id"
+         f" JOIN {COILS_TABLE} c ON c.coil_id = p.coil_id"
+         f" WHERE ABS(k.area - c.length_m * c.width_m) > :eps * c.length_m * c.width_m"),
+        ("piece(s) are not a rectangle of their plan's coil, or not of the area they state",
+         (plans, pieces, COILS_TABLE),
+         f"SELECT COUNT(*) FROM {pieces} k JOIN {plans} p ON p.plan_id = k.plan_id"
+         f" JOIN {COILS_TABLE} c ON c.coil_id = p.coil_id"
+         f" WHERE k.coil_id IS NULL OR k.coil_id <> p.coil_id OR k.x0_m IS NULL OR k.x1_m IS NULL"
+         f" OR k.y0_m IS NULL OR k.y1_m IS NULL OR k.area_m2 IS NULL"
+         f" OR k.x0_m < 0.0 OR k.x1_m <= k.x0_m OR k.x1_m > c.length_m + :eps"
+         f" OR k.y0_m < 0.0 OR k.y1_m <= k.y0_m OR k.y1_m > c.width_m + :eps"
+         f" OR ABS((k.x1_m - k.x0_m) * (k.y1_m - k.y0_m) - k.area_m2) > :eps * (1.0 + k.area_m2)"),
+        ("pair(s) of pieces of one plan overlap", (pieces,),
+         f"SELECT COUNT(*) FROM {pieces} a JOIN {pieces} b ON b.plan_id = a.plan_id"
+         f" AND b.piece_idx > a.piece_idx"
+         f" WHERE a.x0_m < b.x1_m - :eps AND b.x0_m < a.x1_m - :eps"
+         f" AND a.y0_m < b.y1_m - :eps AND b.y0_m < a.y1_m - :eps"),
+        ("plan(s) state cuts or a net value that do not follow from their pieces", (plans,),
+         f"SELECT COUNT(*) FROM {plans} WHERE n_cuts <> n_pieces - 1"
+         f" OR ABS(net_value - total_value + cut_cost * n_cuts) > :eps * (1.0 + ABS(total_value))"),
+        ("plan(s) are made for a coil of the test", (plans, IMAGES_TABLE),
+         f"SELECT COUNT(DISTINCT p.plan_id) FROM {plans} p JOIN {IMAGES_TABLE} i"
+         f" ON i.coil_id = p.coil_id WHERE i.split = '{TEST_SPLIT}'"),
+        ("defect(s) of a coil are missing from its plan", (plans, defects, OBT_TABLE),
+         f"SELECT COUNT(*) FROM {plans} p JOIN {OBT_TABLE} o ON o.coil_id = p.coil_id"
+         f" LEFT JOIN {defects} d ON d.plan_id = p.plan_id"
+         f" AND d.segmentation_id = o.segmentation_id"
+         f" WHERE p.classifier_model_version IS NOT NULL AND o.defect_kind = 'local'"
+         f" AND d.segmentation_id IS NULL"),
+        ("defect(s) do not lie in the piece that their row names",
+         (plans, pieces, defects, OBT_TABLE),
+         f"SELECT COUNT(*) FROM {defects} d JOIN {plans} p ON p.plan_id = d.plan_id"
+         f" JOIN {OBT_TABLE} o ON o.segmentation_id = d.segmentation_id"
+         f" LEFT JOIN {pieces} k ON k.plan_id = d.plan_id AND k.piece_idx = d.piece_idx"
+         f" WHERE k.plan_id IS NULL OR o.coil_id <> p.coil_id"
+         f" OR o.pos_x_m < k.x0_m - {_PLACE_M} OR o.pos_x_m > k.x1_m + {_PLACE_M}"
+         f" OR o.pos_y_m < k.y0_m - {_PLACE_M} OR o.pos_y_m > k.y1_m + {_PLACE_M}"),
+        ("plan(s) of the decision step lack a value that it always writes", (plans,),
+         f"SELECT COUNT(*) FROM {plans} WHERE classifier_model_version IS NOT NULL"
+         f" AND (severity_model_version IS NULL OR n_pieces IS NULL OR total_value IS NULL"
+         f" OR n_cuts IS NULL OR cut_cost IS NULL OR net_value IS NULL OR expected_value IS NULL"
+         f" OR policy IS NULL OR config_json IS NULL OR config_sha256 IS NULL OR run_id IS NULL)"),
+        ("plan(s) name a severity model, and no row says which images taught it",
+         (plans, MANIFEST_TABLE),
+         f"SELECT COUNT(*) FROM {plans} p LEFT JOIN (SELECT DISTINCT"
+         f" 'models:/' || model_name || '/' || model_version AS uri FROM {MANIFEST_TABLE}) m"
+         f" ON m.uri = p.severity_model_version"
+         f" WHERE p.classifier_model_version IS NOT NULL AND m.uri IS NULL"),
+        ("defect(s) of a plan lack a value that the decision step always writes", (defects,),
+         f"SELECT COUNT(*) FROM {defects} WHERE area_frac IS NULL OR class_probabilities IS NULL"
+         f" OR severity IS NULL OR severity_lo IS NULL OR severity_hi IS NULL"
+         f" OR p_grade_a IS NULL OR p_grade_b IS NULL OR p_grade_c IS NULL OR p_scrap IS NULL"),
+        ("defect(s) have chances of the grades that are negative, or do not sum to 1", (defects,),
+         f"SELECT COUNT(*) FROM {defects}"
+         f" WHERE p_grade_a < -:eps OR p_grade_b < -:eps OR p_grade_c < -:eps OR p_scrap < -:eps"
+         f" OR ABS(p_grade_a + p_grade_b + p_grade_c + p_scrap - 1.0) > :eps"),
+        # two runs of the same two models may measure the areas again: the OBT holds the severity
+        # of one of them
+        ("defect(s) of the OBT hold a severity that no plan of the same two models gives",
+         (plans, defects, OBT_TABLE),
+         f"SELECT COUNT(*) FROM (SELECT o.segmentation_id FROM {defects} d"
+         f" JOIN {plans} p ON p.plan_id = d.plan_id"
+         f" JOIN {OBT_TABLE} o ON o.segmentation_id = d.segmentation_id"
+         f" WHERE o.classifier_model_version = p.classifier_model_version"
+         f" AND o.severity_model_version = p.severity_model_version"
+         f" GROUP BY o.segmentation_id HAVING MIN(ABS(o.severity - d.severity)) > :eps) x"),
+        ("plan(s) are worth more than the best one", (SIM_PLAN_VALUES_TABLE,),
+         f"SELECT COUNT(*) FROM {SIM_PLAN_VALUES_TABLE}"
+         f" WHERE value_without_band > oracle_value_without_band + :eps"
+         f" OR drawn_value > best_drawn_value + :eps"),
+        ("value(s) are older than their plan", (SIM_PLAN_VALUES_TABLE, plans),
+         f"SELECT COUNT(*) FROM {SIM_PLAN_VALUES_TABLE} v JOIN {plans} p ON p.plan_id = v.plan_id"
+         f" WHERE v.created_ts < p.created_ts"),
+    ]
+
+
+#: The tables that a plan cannot do without: what to say when plans exist and the table does not,
+#: and which plans need it.
+_PLANS_NEED: Tuple[Tuple[str, str, str], ...] = (
+    (PLAN_PIECES_TABLE, "pieces", ""),
+    (PLAN_DEFECTS_TABLE, "defects", " WHERE classifier_model_version IS NOT NULL"),
+    (MANIFEST_TABLE, "record of the images that taught their severity model",
+     " WHERE classifier_model_version IS NOT NULL"),
+)
+
+
+def plan_violations(store) -> List[str]:
+    """Plans whose pieces, defects and numbers do not agree, plans of the test's coils, and plans
+    that the simulator's truth values above the best one. A plans table from before the decision
+    step is not checked: :func:`ensure_table` gives it the columns."""
+    if not store.has_table(PLANS_TABLE) or \
+            {name for name, _ in table_columns(PLANS_TABLE)} - set(store.columns(PLANS_TABLE)):
+        return []
+    out = []
+    for table, what, which in _PLANS_NEED:
+        n = 0 if store.has_table(table) else _count(store, f"SELECT COUNT(*) FROM {PLANS_TABLE}"
+                                                           f"{which}")
+        if n:
+            out.append(f"plans: {n} plan(s) have no {what}: {table} does not exist")
+    for what, tables, sql in _plan_checks():
+        if all(store.has_table(t) for t in tables):
+            n = _count(store, sql, {"eps": 1e-6} if ":eps" in sql else {})
+            if n:
+                out.append(f"plans: {n} {what}")
+    return out
+
+
 def violations(store, production: bool = False) -> List[str]:
     """Every broken invariant of the store (an empty list when the contract holds)."""
     return (key_violations(store) + reference_violations(store)
             + provenance_violations(store, production) + leakage_violations(store)
-            + embedding_violations(store))
+            + embedding_violations(store) + plan_violations(store))
 
 
 def _canonical(value: Any) -> Any:
