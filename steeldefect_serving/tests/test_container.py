@@ -80,6 +80,8 @@ def test_the_ci_job_runs_the_container_hardened():
                  "127.0.0.1:8000:8000"):
         assert flag in run, flag
     assert "check-freeze" in job and "pip check" in job and "--threads 2" in job
+    # the base image is pulled before the build, by the name that the Dockerfile gives
+    assert "sed -n 's/^FROM //p' Dockerfile" in job.split("docker build", 1)[0]
     assert "docker push" not in job
 
 
