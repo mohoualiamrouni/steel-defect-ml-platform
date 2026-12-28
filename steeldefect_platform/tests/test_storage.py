@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from steeldefect_platform import contract
 from steeldefect_platform.obt_schema import (
     COMPANION_DDL, OBT_DDL, OBT_TABLE, ddl_schema, not_null_columns, table_columns,
 )
@@ -152,6 +153,16 @@ def test_a_whole_is_replaced_at_once_whatever_the_number_of_its_rows(store):
     assert held() == after
     store.replace(table, "plan_id", ["p1", "p3"], [], keys)
     assert held() == [["p4", 0, "C"]]
+
+
+def test_an_older_table_is_brought_to_the_columns_of_its_ddl(store):
+    """The OBT's vector is not a column here: it is neither missing nor added."""
+    store.db.execute(f"CREATE TABLE {OBT_TABLE} (segmentation_id TEXT)")
+    contract.ensure_table(store, OBT_TABLE)
+    whole = [name for name, _ in table_columns(OBT_TABLE) if name != "cnn_vector"]
+    assert store.columns(OBT_TABLE) == whole
+    contract.ensure_table(store, OBT_TABLE)
+    assert store.columns(OBT_TABLE) == whole
 
 
 @pytest.mark.parametrize("value, kind, taken", [

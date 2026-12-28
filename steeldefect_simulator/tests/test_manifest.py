@@ -1,5 +1,5 @@
 """The frozen manifest: built twice the same, read back only as written, checked, and turned
-into contract rows that keep the five invariants on SQLite."""
+into contract rows that keep the contract's invariants on SQLite."""
 import io
 import json
 import warnings

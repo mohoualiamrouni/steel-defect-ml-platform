@@ -66,10 +66,33 @@ def _types(spark, table):
     return [(f.name, f.dataType.simpleString()) for f in spark.table(table).schema.fields]
 
 
+def test_a_severity_comes_with_its_model_and_leaves_nothing_of_the_one_before(spark):
+    """A row does not keep the interval, or the model's name, of the severity that it had; an OBT
+    from before the model's name is written without it."""
+    kinds = "segmentation_id STRING, severity FLOAT, severity_lo FLOAT, severity_hi FLOAT"
+    whole = spark.createDataFrame([("a", 0.5, 0.25, 0.75)], kinds)
+    alone = spark.createDataFrame([("a", 0.5)], "segmentation_id STRING, severity FLOAT")
+    for table, more, name in (("steeldefect.obt_now", ", severity_model_version STRING",
+                               ", 'models:/severity/3'"), ("steeldefect.obt_before", "", "")):
+        for frame, model, now in (
+                (whole, "models:/severity/4", (0.5, 0.25, 0.75, "models:/severity/4")),
+                (alone, "models:/severity/4", (0.5, None, None, "models:/severity/4")),
+                (alone, None, (0.5, None, None, None))):
+            spark.sql(f"DROP TABLE IF EXISTS {table}")
+            spark.sql(f"CREATE TABLE {table} ({kinds}{more}) USING DELTA")
+            spark.sql(f"INSERT INTO {table} VALUES ('a', 0.125, 0.0, 0.25{name}),"
+                      f" ('b', 1.0, 0.875, 1.0{name})")
+            assert upsert_severity(spark, frame, table, model) == 1
+            rows = {row[0]: tuple(row)[1:] for row in spark.table(table).collect()}
+            had = (1.0, 0.875, 1.0, "models:/severity/3")
+            width = 4 if more else 3
+            assert rows == {"a": now[:width], "b": had[:width]}
+
+
 def test_the_job_plans_the_scored_coils_once_with_the_table_types(spark):
     rows = seed_obt._generate_rows(4, 5)
     seed_obt._to_obt_df(spark, rows).write.format("delta").mode("append").saveAsTable(OBT)
-    upsert_severity(spark, seed_obt._severity_updates_df(spark, rows), OBT)
+    upsert_severity(spark, seed_obt._severity_updates_df(spark, rows), OBT, "models:/severity/4")
     local = [r for r in rows if r["defect_kind"] == "local"]
     unscored = local[0]["coil_id"]
     spark.sql(f"UPDATE {OBT} SET severity = NULL "
@@ -88,6 +111,7 @@ def test_the_job_plans_the_scored_coils_once_with_the_table_types(spark):
     assert plans[["n_uncertain_pieces", "cqr_coverage"]].isna().all().all()
     assert pieces[["sev_lo", "sev_hi", "grade_uncertain"]].isna().all().all()
     assert pieces["max_severity"].between(0, 1).all()
+    assert set(plans["severity_model_version"]) == {"models:/severity/4"} == set(plans["model_uri"])
 
     # A second run replaces the plans it computes again, rather than adding them twice.
     assert job.main(spark, since="2020-01-01") == len(coils)

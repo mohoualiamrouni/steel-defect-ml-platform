@@ -308,6 +308,20 @@ COMPANION_DDL: Dict[str, str] = {
         " width_points INT, length_points INT, source_version STRING, run_id STRING,"
         " created_ts TIMESTAMP) USING DELTA"
     ),
+    # What a plan of the decision step is worth under the simulator's rule
+    # (steeldefect_decision.evaluation), in m² of grade A: on average over the rule's noise and
+    # scrap band, and for a coil without a band, each with the plan that knows the rule's own
+    # chances (the oracle: they leave out the bands, so that with one a plan can be worth a little
+    # more); for the severities of the coil, with the best plan had they been known. A part of the
+    # simulator's truth: only the modules of contract.TRUTH_READERS read it.
+    "steeldefect.sim_plan_values": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.sim_plan_values ("
+        " plan_id STRING, coil_id STRING, value DOUBLE, oracle_value DOUBLE,"
+        " value_without_band DOUBLE, oracle_value_without_band DOUBLE,"
+        " drawn_value DOUBLE, best_drawn_value DOUBLE, failing_area_m2 DOUBLE,"
+        " severities_covered DOUBLE, source_version STRING, run_id STRING,"
+        " created_ts TIMESTAMP) USING DELTA"
+    ),
     "steeldefect.al_candidates": (
         "CREATE TABLE IF NOT EXISTS steeldefect.al_candidates ("
         " segmentation_id STRING, image_id STRING, al_cycle INT, strategy STRING,"
@@ -386,20 +400,49 @@ COMPANION_DDL: Dict[str, str] = {
         " source STRING, created_ts TIMESTAMP)"
         " USING DELTA PARTITIONED BY (run_id)"
     ),
+    # One row per plan of a coil. policy names what it takes the defects' grades to be, and
+    # config_json holds, as strict JSON with its SHA-256, all that it was made with (the
+    # constraints, the grid, the policy and the chance that a promised grade must have).
+    # total_value is what the pieces are worth at their grades, the grades' fractions and the
+    # yield follow from it, and net_value takes off the n_cuts cuts at cut_cost each.
+    # expected_value is the net value that the models expect, not what the coil turns out to be
+    # worth: two heads are not compared by it. The columns from policy on came with the decision
+    # step (steeldefect_decision): a table written before it gets them, and what is known of its
+    # rows, from datamining.cutting.plan_rows.bring_up_to_date.
     "steeldefect.cutting_plans": (
         "CREATE TABLE IF NOT EXISTS steeldefect.cutting_plans ("
         " plan_id STRING, coil_id STRING, n_pieces INT, total_value DOUBLE,"
         " grade_A_frac DOUBLE, grade_B_frac DOUBLE, grade_C_frac DOUBLE,"
         " scrap_frac DOUBLE, yield_frac DOUBLE, n_uncertain_pieces INT,"
         " cqr_coverage DOUBLE, solver STRING, model_uri STRING,"
-        " created_ts TIMESTAMP) USING DELTA"
+        " created_ts TIMESTAMP, policy STRING, cut_cost DOUBLE, n_cuts INT,"
+        " net_value DOUBLE, expected_value DOUBLE, classifier_model_version STRING,"
+        " severity_model_version STRING, config_json STRING, config_sha256 STRING,"
+        " source_version STRING, run_id STRING) USING DELTA"
     ),
+    # One row per piece. grade is that of its worst predicted severity in P3's plans. In the
+    # decision step's, under the policy 'expected', it is the best grade that the piece holds with
+    # the chance its plan's config asks for, and under the two others that of its worst defect;
+    # grade_chance is the chance, as the models see it, that the piece is at least that good.
     "steeldefect.cutting_plan_pieces": (
         "CREATE TABLE IF NOT EXISTS steeldefect.cutting_plan_pieces ("
         " plan_id STRING, coil_id STRING, piece_idx INT,"
         " x0_m DOUBLE, x1_m DOUBLE, y0_m DOUBLE, y1_m DOUBLE, area_m2 DOUBLE,"
         " grade STRING, piece_value DOUBLE, max_severity DOUBLE,"
-        " sev_lo DOUBLE, sev_hi DOUBLE, grade_uncertain BOOLEAN) USING DELTA"
+        " sev_lo DOUBLE, sev_hi DOUBLE, grade_uncertain BOOLEAN,"
+        " grade_chance DOUBLE, expected_value DOUBLE) USING DELTA"
+    ),
+    # What a plan of the decision step was made from, one row per defect of its coil: the piece
+    # that holds it, its annotated area (a share of its image's), the head's probability of each
+    # class (a JSON object), the severity and its interval at the likeliest class, and the chance
+    # of each grade. With the plan's config and the defects' places in the OBT, it makes the plan
+    # again; it traces a piece to its defects and their images.
+    "steeldefect.cutting_plan_defects": (
+        "CREATE TABLE IF NOT EXISTS steeldefect.cutting_plan_defects ("
+        " plan_id STRING, segmentation_id STRING, piece_idx INT, area_frac DOUBLE,"
+        " class_probabilities STRING, severity DOUBLE, severity_lo DOUBLE,"
+        " severity_hi DOUBLE, p_grade_a DOUBLE, p_grade_b DOUBLE, p_grade_c DOUBLE,"
+        " p_scrap DOUBLE) USING DELTA"
     ),
     "steeldefect.novelty_candidates": (
         "CREATE TABLE IF NOT EXISTS steeldefect.novelty_candidates ("

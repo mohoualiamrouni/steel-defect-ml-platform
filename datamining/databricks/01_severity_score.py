@@ -43,11 +43,14 @@ def main(spark, since: str = "2026-01-01",
          use_cqr: bool = True, cqr_alpha: float = 0.1) -> int:
     _bootstrap_path()
     import numpy as np
+    from steeldefect_active_learning.ab_testing.promotion import version_uri
     from steeldefect_platform import mlflow_registry
     from steeldefect_platform.ingestion import upsert_severity
     from steeldefect_platform.obt_schema import MORPHO_NAMES
     from datamining.features.severity_model import predict_severity
 
+    # None before the alias migration: the severities then name no model
+    version = mlflow_registry.alias_version(model_name)
     bundle = mlflow_registry.load_production(model_name)
     model = getattr(bundle, "model", bundle)
     encoder = getattr(bundle, "group_encoder", None)
@@ -70,6 +73,7 @@ def main(spark, since: str = "2026-01-01",
         out["severity_lo"] = np.asarray(lo, np.float32)
         out["severity_hi"] = np.asarray(hi, np.float32)
 
-    n = upsert_severity(spark, spark.createDataFrame(out), OBT_TABLE)
+    n = upsert_severity(spark, spark.createDataFrame(out), OBT_TABLE,
+                        None if version is None else version_uri(model_name, version))
     print(f"[severity_score] scored + merged severity for {n} defects")
     return n
