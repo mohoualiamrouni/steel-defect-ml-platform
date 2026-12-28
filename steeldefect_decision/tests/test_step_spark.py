@@ -6,6 +6,7 @@ module; elsewhere it is skipped unless ``STEELDEFECT_REQUIRE_SPARK=1``, as in
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import shutil
 
@@ -27,7 +28,7 @@ if shutil.which("java") is None and not os.environ.get("JAVA_HOME"):
         raise RuntimeError("STEELDEFECT_REQUIRE_SPARK is set, but Java is missing")
     pytest.skip("Spark needs Java", allow_module_level=True)
 
-from steeldefect_decision import campaign, evaluation, step  # noqa: E402
+from steeldefect_decision import campaign, case, case_facts, evaluation, step  # noqa: E402
 from steeldefect_loop import ci_embeddings, loop  # noqa: E402
 from steeldefect_loop.oracle import Oracle  # noqa: E402
 from steeldefect_loop.scoring import segmentation_id  # noqa: E402
@@ -150,3 +151,19 @@ def test_the_step_plans_on_delta_beside_the_plans_of_an_older_schema(spark, tmp_
                              f" AND severity_model_version = 'models:/{config.severity_name}/1'")
     assert severities["n"].iloc[0] == summary["severities_written"] == summary["defects"]
     assert contract.violations(store) == []
+
+    # the case file of a complaint, on the coil that the older plan is of
+    image = world.ids("pool")[0]
+    coil, place = world.coil_of[image], world.position[image]
+    found = case_facts.case_file(store, case_facts.Complaint(
+        "whole", coil, *place, tolerance_m=0.01))
+    assert image in {d["place"]["image_id"] for d in found["D2"]["defects_at_the_place"]}
+    assert found["D4"]["plan"]["created_ts"].endswith("+00:00")
+    assert found["D4"]["other_plans_of_the_coil"] == ["older", f"stopped-{coil}"]
+    assert found["D4"]["champion_on_record_at_the_plan"]["champion_after"] == 1
+    assert sum(s["pieces"] for s in found["D3"]["sold_in_the_run"]) == \
+        (whole[1]["grade"] != "scrap").sum()
+    assert 0 < sum(s["pieces"] for s in found["D3"]["sold_to_the_customer"])
+    assert not any(d["judged_the_promotion"] for d in found["D2"]["defects_at_the_place"])
+    assert f"`models:/{config.severity_name}/1`" in case.render(found)
+    assert json.loads(case.as_json(found))["D2"]["coil"]["key"] == {"coil_id": coil}
