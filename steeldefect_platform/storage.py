@@ -26,7 +26,7 @@ import hashlib
 import math
 import numbers
 import sqlite3
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
 
 import numpy as np
@@ -218,16 +218,46 @@ def _sqlite_value(value: Any, kind: str, column: str) -> Any:
     raise TypeError(f"{column}: type {kind} has no SQLite column")
 
 
+def time_zone(store: Any) -> Optional[str]:
+    """The time zone of the times that a store reads back without one: that of a Spark session.
+    None for SQLite, whose times say theirs."""
+    spark = getattr(store, "spark", None)
+    return None if spark is None else spark.conf.get("spark.sql.session.timeZone")
+
+
+def in_utc(value: Any, zone: Optional[str] = None) -> Optional[pd.Timestamp]:
+    """A time read back from either store, in UTC; None for NULL. SQLite returns text with its UTC
+    offset; Spark returns a naive Timestamp in its session's time zone (``zone``)."""
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return None
+    stamp = pd.Timestamp(value)
+    return (stamp.tz_localize(zone or "UTC") if stamp.tzinfo is None else stamp).tz_convert("UTC")
+
+
+def read_only_address(path: PurePath) -> str:
+    """The address at which SQLite opens a file to read it only. It takes no server there: that of a
+    Windows share goes into the path."""
+    address = path.as_uri()
+    if not address.startswith("file:///"):
+        address = address.replace("file://", "file:////", 1)
+    return f"{address}?mode=ro"
+
+
 class SQLiteStore:
     """The contract's tables in SQLite, their embeddings in Parquet, under one folder."""
 
-    def __init__(self, root: Any):
-        self.root = Path(root)
-        (self.root / "embeddings").mkdir(parents=True, exist_ok=True)
+    def __init__(self, root: Any, read_only: bool = False):
+        """``read_only`` opens a store that exists: nothing can be written to it, and no folder is
+        made."""
+        self.root, self.read_only = Path(root), read_only
+        held = self.root / f"{SCHEMA}.sqlite"
+        if not read_only:
+            (self.root / "embeddings").mkdir(parents=True, exist_ok=True)
         # The tables live in steeldefect.sqlite; the main database, in memory, holds only
         # the temporary relations of the session.
-        self.db = sqlite3.connect(":memory:")
-        self.db.execute("ATTACH DATABASE ? AS " + SCHEMA, (str(self.root / f"{SCHEMA}.sqlite"),))
+        self.db = sqlite3.connect(":memory:", uri=read_only)
+        self.db.execute("ATTACH DATABASE ? AS " + SCHEMA,
+                        (read_only_address(held.absolute()) if read_only else str(held),))
 
     def close(self) -> None:
         self.db.close()
@@ -381,6 +411,8 @@ class SQLiteStore:
         import pyarrow as pa
         import pyarrow.parquet as pq
 
+        if self.read_only:          # as SQLite refuses a row
+            raise sqlite3.OperationalError("attempt to write a readonly store")
         if not isinstance(model_uri, str) or not model_uri:
             raise ValueError("an embedding needs its model URI")
         vectors = np.asarray(vectors, dtype=np.float32)

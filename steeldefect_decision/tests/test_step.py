@@ -13,7 +13,9 @@ pytest.importorskip("xgboost")
 
 from datamining.cutting.constraints import CuttingConstraints, severity_grades  # noqa: E402
 from datamining.cutting.guillotine_optimizer import n_cuts  # noqa: E402
-from steeldefect_decision import campaign, evaluation, planning, regret, step, truth  # noqa: E402
+from steeldefect_decision import (  # noqa: E402
+    campaign, case, case_facts, evaluation, planning, regret, severity, step, truth,
+)
 from steeldefect_loop import ci_embeddings, loop  # noqa: E402
 from steeldefect_loop import world as world_module  # noqa: E402
 from steeldefect_loop.oracle import Oracle  # noqa: E402
@@ -222,6 +224,75 @@ def test_a_piece_s_row_follows_from_its_defects(looped, world):
     assert 0 < unsure == plans["n_uncertain_pieces"].sum()
     of_plan = pieces.groupby("plan_id")["expected_value"].sum() - 20.0 * plans["n_cuts"]
     assert np.allclose(plans["expected_value"], of_plan.loc[plans.index])
+
+
+def test_a_complaint_at_a_defect_finds_its_piece_and_what_taught_the_models(looped, world):
+    """The case file of a run of the loop, asked for at the places of its defects."""
+    defects, pieces = looped.rows(DEFECTS), looped.rows(PIECES)
+    manifest, decided, of_a_decision, coils = (
+        looped.store.query(f"SELECT * FROM {table}") for table in (
+            contract.MANIFEST_TABLE, contract.DECISIONS_TABLE, contract.DECISION_IMAGES_TABLE,
+            contract.COILS_TABLE))
+    taught = manifest.groupby(["model_name", "model_version"])["image_id"].agg(set)
+    promoted = decided[decided["model_b_version"] == CHAMPION]["decision_id"]
+    judged = set(of_a_decision[of_a_decision["decision_id"].isin(promoted)]["image_id"])
+    seen = set()
+    for d in defects.iloc[::25].itertuples():
+        image = d.segmentation_id[: -len("-s0")]
+        coil, place = world.coil_of[image], world.position[image]
+        found = case_facts.case_file(looped.store, case_facts.Complaint(
+            RUN, coil, *place, tolerance_m=0.01))
+        near = {e["known"]["segmentation_id"]: e for e in found["D2"]["defects_at_the_place"]}
+        mine = near[d.segmentation_id]
+        assert mine["distance_m"] == pytest.approx(0, abs=1e-3)
+        assert mine["place"]["image_id"] == image and mine["known"]["piece_idx"] == d.piece_idx
+        assert found["D2"]["nearest_defect"]["distance_m"] <= mine["distance_m"]
+        its_piece = {p["piece"]["piece_idx"]: p for p in found["D2"]["pieces"]}[d.piece_idx]
+        assert its_piece["distance_m"] == pytest.approx(0, abs=1e-3)
+        assert mine["taught"] == {
+            "classifier": image in taught[MODEL, CHAMPION],
+            "severity_model": image in taught[SEVERITY, looped.severity_version]}
+        assert mine["judged_the_promotion"] == (image in judged)
+        seen.add((*mine["taught"].values(), mine["judged_the_promotion"]))
+        assert found["D4"]["drift_checks"] == []
+        assert [m["champion_after"] for m in found["D4"]["champion_moves"]] == [FIRST, CHAMPION]
+        assert found["D4"]["champion_on_record_at_the_plan"]["champion_after"] == CHAMPION
+    assert seen == {(True, True, False), (False, True, False), (False, False, True),
+                    (False, False, False)}
+    assert f"severity if of that class (nominal {1 - severity.ALPHA:.0%} interval)" in \
+        case.render(found)
+    marked = pieces.merge(defects.groupby(["plan_id", "piece_idx"]).size().rename("n"),
+                          on=["plan_id", "piece_idx"], how="left")
+    sold = marked[marked["grade"] != "scrap"].merge(coils[["coil_id", "customer"]], on="coil_id")
+    theirs = sold[sold["customer"] == found["D2"]["coil"]["customer"]]
+    assert 0 < len(theirs) < len(sold)
+    for told, of in (("sold_in_the_run", sold), ("sold_to_the_customer", theirs)):
+        assert {s["quality"]: (s["pieces"], s["with_a_recorded_defect"], s["expected_worse"])
+                for s in found["D3"][told]} == {
+            grade: (len(p), p["n"].count(), pytest.approx((1 - p["grade_chance"]).sum())
+                    if p["n"].count() else None)
+            for grade, p in of.groupby("grade")}
+
+
+def test_a_case_file_gives_the_chances_that_the_plan_was_made_with(looped):
+    """For every piece of the run with a recorded defect; and the plan's 1 for the others is no
+    chance that a model gave."""
+    defects = looped.rows(DEFECTS)
+    of_piece = {key: [case_facts.Row(DEFECTS, {}, d) for d in its.to_dict("records")]
+                for key, its in defects.groupby(["plan_id", "piece_idx"])}
+    told = 0
+    for p in looped.rows(PIECES).itertuples():
+        chances = case_facts.chances(of_piece.get((p.plan_id, p.piece_idx), []))
+        if chances is None:
+            assert (p.grade, p.grade_chance) == ("A", 1.0)
+        elif p.grade != "scrap":
+            assert chances[p.grade] == pytest.approx(p.grade_chance, abs=1e-12)
+            better = [chances[q] for q in "ABC" if q < p.grade]
+            assert all(c < planning.PROMISE <= chances[p.grade] for c in better)
+            told += 1
+        else:
+            assert chances["C"] < planning.PROMISE
+    assert told > 100
 
 
 def test_the_obt_holds_the_severity_of_the_class_that_its_row_names(looped, world):

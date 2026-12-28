@@ -7,6 +7,8 @@ against its schema, so that a job that passes locally does not fail on Delta for
 """
 import datetime as dt
 import sqlite3
+from pathlib import PurePosixPath, PureWindowsPath
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -17,7 +19,8 @@ from steeldefect_platform.obt_schema import (
     COMPANION_DDL, OBT_DDL, OBT_TABLE, ddl_schema, not_null_columns, table_columns,
 )
 from steeldefect_platform.storage import (
-    SparkStore, SQLiteStore, _spark_value, as_store, one_embedding_space,
+    SparkStore, SQLiteStore, _spark_value, as_store, in_utc, one_embedding_space,
+    read_only_address, time_zone,
 )
 
 COILS = "steeldefect.coils"
@@ -81,6 +84,69 @@ def test_values_come_back_as_written(store):
     assert label["labeled_ts"] == "2026-12-16T09:30:00+00:00"      # the instant, in UTC
     check = store.query("SELECT * FROM steeldefect.drift_checks").iloc[0]
     assert check["value"] == 0.5 and pd.isna(check["p_value"]) and check["drift"] == 1
+
+
+def test_a_store_opened_to_be_read_is_not_changed(store, tmp_path):
+    store.create_table(COILS)
+    store.append(COILS, [{"coil_id": "c1", "length_m": 9.5}])
+    (tmp_path / "store" / "embeddings").rmdir()
+    read = SQLiteStore(tmp_path / "store", read_only=True)
+    assert read.query(f"SELECT length_m FROM {COILS}")["length_m"].tolist() == [9.5]
+    assert read.has_table(COILS) and "length_m" in read.columns(COILS)
+    read.temp_view("asked", [("c1",), ("c2",)], "coil_id STRING")        # held beside the store
+    assert len(read.query(f"SELECT c.coil_id FROM {COILS} c JOIN asked USING (coil_id)")) == 1
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        read.append(COILS, [{"coil_id": "c2"}])
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        read.create_table(contract.IMAGES_TABLE)
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        read.write_embeddings("models:/m/1", ["s1"], np.ones((1, 3)))
+    read.close()
+    assert [p.name for p in (tmp_path / "store").iterdir()] == ["steeldefect.sqlite"]
+    assert store.query(f"SELECT coil_id FROM {COILS}")["coil_id"].tolist() == ["c1"]
+
+
+@pytest.mark.parametrize("path, address", [
+    (PurePosixPath("/runs/a #1/x"), "file:///runs/a%20%231/x?mode=ro"),
+    (PureWindowsPath("C:/runs/50%/x"), "file:///C:/runs/50%25/x?mode=ro"),
+    (PureWindowsPath("//server/share/a #1/x"), "file:////server/share/a%20%231/x?mode=ro")])
+def test_the_address_of_a_store_to_be_read_names_no_server(path, address):
+    assert read_only_address(path) == address
+
+
+@pytest.mark.parametrize("name", ["store", "a #1 50% run", "%41", "é & b=c"])
+def test_a_store_is_read_whatever_its_folder_is_called(tmp_path, monkeypatch, name):
+    held = SQLiteStore(tmp_path / name)
+    held.create_table(COILS)
+    held.append(COILS, [{"coil_id": "c1"}])
+    held.close()
+    monkeypatch.chdir(tmp_path)
+    for folder in (tmp_path / name, name):                  # a relative folder too
+        read = SQLiteStore(folder, read_only=True)
+        assert read.query(f"SELECT coil_id FROM {COILS}")["coil_id"].tolist() == ["c1"]
+        read.close()
+
+
+def test_a_store_that_is_not_there_is_not_made_by_reading_it(tmp_path):
+    with pytest.raises(sqlite3.OperationalError, match="unable to open"):
+        SQLiteStore(tmp_path / "nowhere", read_only=True)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("value, zone, utc", [
+    ("2026-03-02T07:00:00+01:00", None, "2026-03-02T06:00:00+00:00"),              # SQLite
+    (pd.Timestamp("2026-03-02 07:00:00"), "Europe/Paris", "2026-03-02T06:00:00+00:00"),   # Spark
+    (pd.Timestamp("2026-07-02 08:00:00"), "Europe/Paris", "2026-07-02T06:00:00+00:00"),
+    (pd.Timestamp("2026-03-02 06:00:00"), None, "2026-03-02T06:00:00+00:00"),
+    (None, None, None), (pd.NaT, "Europe/Paris", None), (float("nan"), None, None)])
+def test_a_time_of_either_store_is_read_in_utc(value, zone, utc):
+    read = in_utc(value, zone)
+    assert (read if read is None else read.isoformat()) == utc
+
+
+def test_the_time_zone_of_a_store_is_that_of_its_spark_session(store):
+    session = SimpleNamespace(conf={"spark.sql.session.timeZone": "Europe/Paris"})
+    assert time_zone(SparkStore(session)) == "Europe/Paris" and time_zone(store) is None
 
 
 def test_an_older_table_takes_new_columns_only_once_they_are_added(store):
