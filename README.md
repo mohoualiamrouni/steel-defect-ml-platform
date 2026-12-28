@@ -579,8 +579,10 @@ severities been known, can be computed under the coil simulator (`steeldefect_de
 makes no error has one too: only the difference between two heads says what perception is worth, and
 H9, reported with the results above, measures it for the loop's first and last champions. The loop
 does not call the optimiser: `python -m steeldefect_decision` plans the coils of a finished run
-([the decision step](docs/inspection-loop.md#the-decision-step)). The monitoring has its own section
-below.
+([the decision step](docs/inspection-loop.md#the-decision-step)). For a complaint about a place on a
+coil, `python -m steeldefect_decision.case` writes what the store holds for an 8D report ([the case
+file](docs/inspection-loop.md#the-case-file-of-a-complaint)): facts that can be checked against its
+rows, and no cause. The monitoring has its own section below.
 
 ## Serving
 

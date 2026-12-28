@@ -255,3 +255,56 @@ No coil of the test is planned in a store: only a registered evaluation reads th
 the pool's coils are made for the images that taught the models, and those of the A/B subset for the
 images on which the champion was chosen: `sim_plan_values` describes a run, and is no estimate of
 what a head is worth on new coils. In the CI the vectors are synthetic too.
+
+### The case file of a complaint
+
+A customer complains about a place on a coil. Steelmakers answer with an 8D report, in eight parts
+from the team (D1) to the closure (D8). `python -m steeldefect_decision.case FOLDER --run RUN --coil
+COIL --x X --y Y` writes what the store holds for three of them and leaves the others to people
+(`case_facts.py` gathers the facts, `case.py` writes them). X and Y are metres, from the head of the
+coil and across it. The place is known to within `--tolerance` (1 m by default), `--words` keeps
+what the customer wrote, and `--output FILE` writes the file there, in UTF-8. The command opens the
+store to read it, and changes nothing there.
+
+- **The problem (D2)**: the coil, the pieces that the tolerance reaches and what became of them, and
+  the defects recorded there and elsewhere on these pieces, as the plan knew them: their likeliest
+  class, their severity with its interval, and whether their image taught either model or served
+  the A/B gate to judge the promotion of the classifier. Where nothing is recorded, the file says so
+  and names the nearest defect that is.
+- **What else was sold (D3)**: the coil's other pieces one by one; then, by quality, those of all
+  the customer's coils in the run and those of the whole run, with how many of them the models
+  expected to be worse than they were sold for.
+- **Why the inspection promised this quality (D4)**: the policy, the chance that it asked for, the
+  chances that the models gave the piece, the versions of the two models, what the store had last
+  recorded of `@champion` when the plan was made, its moves in the platform's own words, the other
+  plans of the coil, and the drift checks of its campaigns.
+
+For instance, run the loop with its defaults, then `python -m steeldefect_decision FOLDER --cut-cost
+10 --grid 40 10 --run-id champion`. A complaint 2 cm from a cut of that plan, `--run champion --coil
+sim-pool-0007 --x 1000.06 --y 1.05`, finds (with the versions of `requirements-lock.txt`):
+
+```
+| piece | in the plan | recorded defects | chance of A | of B or better | of C or better |
+| --- | --- | --- | --- | --- | --- |
+| 17 | B | 2 | 0.065 | 0.953 | 0.999 |
+| 18 | scrap | 1 | 0.000 | 0.000 | 0.706 |
+```
+
+The plan asks for a chance of 0.9: piece 17 is sold as B because A had 0.065, and piece 18 was
+scrapped because even C had 0.706. A piece without a recorded defect is sold as A. The plan writes a
+chance of 1 for it, but no model was asked, and the file says so.
+
+The file starts from the run that made the plan, since a later classifier may have scored the images
+again. It refuses a plan that does not say which defects it was made from (P3's), or that a stopped
+run left without some of its rows: it would find no defect where one is recorded. Each row that it
+quotes carries its table and its key, and it names the tables behind what it computes. `--json`
+gives the same facts and the same warnings to a program, so whatever is written from the file can be
+checked against the store. A rollback made by hand in the registry leaves no row there: the file
+says what the store had last recorded of `@champion`, not what it was.
+
+No model is loaded, and no label nor table of the simulator's truth is read. One thing shows
+through: on a coil of the pool, an image that did not teach the severity model lies under a scrap
+band. **The file names no cause**: the store says what the inspection knew when it promised a
+quality, not why a defect was made. Nor does it say what was delivered; every piece that is not
+scrap is taken as sold. The coils, the customers, the severities and the complaints are simulated,
+and the file says so at its head.
