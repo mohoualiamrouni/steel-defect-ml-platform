@@ -16,7 +16,7 @@ from steeldefect_platform.obt_schema import (
     COMPANION_DDL, OBT_DDL, OBT_TABLE, ddl_schema, not_null_columns, table_columns,
 )
 from steeldefect_platform.storage import (
-    SparkStore, SQLiteStore, as_store, one_embedding_space,
+    SparkStore, SQLiteStore, _spark_value, as_store, one_embedding_space,
 )
 
 COILS = "steeldefect.coils"
@@ -109,6 +109,60 @@ def test_a_merge_replaces_rows_by_key_and_is_all_or_nothing(store):
     with pytest.raises(ValueError, match="no value for the key"):
         store.merge(COILS, [{"length_m": 1.0}], keys=["coil_id"])
     assert store.query(f"SELECT coil_id, length_m FROM {COILS} ORDER BY coil_id").equals(got)
+
+
+def test_a_whole_is_replaced_at_once_whatever_the_number_of_its_rows(store):
+    table, keys = "steeldefect.cutting_plan_pieces", ["plan_id", "piece_idx"]
+    store.create_table(table)
+
+    def pieces(plan, *grades):
+        return [{"plan_id": plan, "piece_idx": k, "grade": g} for k, g in enumerate(grades)]
+
+    def held():
+        return store.query(f"SELECT plan_id, piece_idx, grade FROM {table}"
+                           f" ORDER BY plan_id, piece_idx").values.tolist()
+
+    store.append(table, pieces("p1", "A", "B", "C") + pieces("p2", "A", "B") + pieces("p3", "A"))
+    # p1 has now one piece, p2 none, p4 comes, and p3, which is not named, stays
+    store.replace(table, "plan_id", ["p1", "p2", "p4"], pieces("p1", "B") + pieces("p4", "C"), keys)
+    after = [["p1", 0, "B"], ["p3", 0, "A"], ["p4", 0, "C"]]
+    assert held() == after
+    for rows, error, message in (
+            (pieces("p1", "A", 7), TypeError, "STRING"),       # the second row is wrong
+            (pieces("p1", "A") + pieces("p3", "B"), ValueError, "'p3'"),
+            (2 * pieces("p1", "A"), ValueError, "share a key"),
+            ([{"plan_id": "p1", "grade": "A"}], ValueError, "no value for the key")):
+        with pytest.raises(error, match=message):
+            store.replace(table, "plan_id", ["p1"], rows, keys)
+        assert held() == after                                 # nothing was taken away
+    # by a column outside the key, a row that stays could have the key of a new one
+    with pytest.raises(ValueError, match="grade is not part of the key"):
+        store.replace(table, "grade", ["B"], [{"plan_id": "p3", "piece_idx": 0, "grade": "B"}],
+                      keys)
+    # the disk fills up between the two halves of the replacement: the old rows are still there
+    store.db.execute("CREATE TRIGGER steeldefect.full BEFORE INSERT ON cutting_plan_pieces"
+                     " WHEN NEW.piece_idx = 1 BEGIN SELECT RAISE(ABORT, 'the disk is full'); END")
+    with pytest.raises(sqlite3.IntegrityError, match="the disk is full"):
+        store.replace(table, "plan_id", ["p1"], pieces("p1", "A", "A"), keys)
+    store.db.execute("DROP TRIGGER steeldefect.full")
+    assert held() == after
+    # a key that the table held twice is held once
+    store.append(table, pieces("p1", "C"))
+    store.replace(table, "plan_id", ["p1"], pieces("p1", "B"), keys)
+    assert held() == after
+    store.replace(table, "plan_id", ["p1", "p3"], [], keys)
+    assert held() == [["p4", 0, "C"]]
+
+
+@pytest.mark.parametrize("value, kind, taken", [
+    (5, "DOUBLE", 5.0), (np.int64(5), "FLOAT", 5.0), (np.float32(0.5), "DOUBLE", 0.5),
+    (np.int64(5), "INT", 5), (5, "BIGINT", 5), (True, "DOUBLE", True), (None, "DOUBLE", None),
+    ("5", "DOUBLE", "5")])
+def test_what_the_two_stores_take_alike_is_what_spark_checks(value, kind, taken):
+    """Spark's check of a schema refuses an int for a DOUBLE, and a numpy scalar; a bool and a text
+    stay as they are for it to refuse."""
+    found = _spark_value(value, kind)
+    assert found == taken and type(found) is type(taken)
 
 
 def test_an_update_sets_the_columns_it_carries_and_no_other(store):
@@ -209,17 +263,19 @@ def test_one_embedding_space_refuses_mixed_vectors(uris, dims, lengths, message)
 
 
 class _Recorder:
-    """The calls a SparkStore makes to its session."""
+    """The calls a SparkStore makes to its session, whose tables have the columns of their DDL
+    but those ``lacking``."""
 
-    def __init__(self):
-        self.calls = []
+    def __init__(self, lacking=()):
+        self.calls, self.lacking = [], lacking
 
     def sql(self, statement, args=None):
         self.calls.append(("sql", statement, args))
         return type("Frame", (), {"toPandas": lambda _: pd.DataFrame({"n": [1]})})()
 
     def table(self, name):
-        return type("Table", (), {"columns": ["a", "b"]})()
+        columns = [n for n, _ in table_columns(name) if n not in self.lacking]
+        return type("Table", (), {"columns": columns})()
 
     def createDataFrame(self, data, schema):
         self.calls.append(("frame", list(data), schema))
@@ -270,6 +326,35 @@ def test_the_spark_store_makes_the_calls_the_jobs_made():
         store.append(COILS, [{"nope": 1}])
     with pytest.raises(KeyError):
         store.create_table("steeldefect.unknown")
+
+
+def test_the_spark_store_loses_no_column_that_an_older_table_lacks():
+    # A merge on Delta drops, without a word, the columns that its target has not.
+    spark = _Recorder(lacking=("source_version", "run_id"))
+    store = SparkStore(spark)
+    row = {"coil_id": "c1", "source_version": "ci-fixture"}
+    with pytest.raises(ValueError, match="add_columns"):
+        store.append(COILS, [row])
+    assert spark.calls == []
+    store.append(COILS, [{"coil_id": "c1", "source_version": None}])       # nothing is lost
+    [(_, [values], schema)] = [c for c in spark.calls if c[0] == "frame"]
+    assert "source_version" not in schema and "run_id" not in schema and values[0] == "c1"
+    assert len(values) == len(schema.split(", ")) == len(table_columns(COILS)) - 2
+
+
+def test_the_spark_store_refuses_rows_without_a_key_of_their_own():
+    # On Delta a merge would insert both of two new rows that share a key.
+    spark, table, keys = _Recorder(), "steeldefect.cutting_plan_pieces", ["plan_id", "piece_idx"]
+    store, piece = SparkStore(spark), {"plan_id": "p1", "piece_idx": 0}
+    for write in (lambda rows: store.merge(table, rows, keys),
+                  lambda rows: store.replace(table, "plan_id", ["p1"], rows, keys)):
+        for rows, message in (([piece, piece], "share a key"),
+                              ([{"plan_id": "p1"}], "no value for the key")):
+            with pytest.raises(ValueError, match=message):
+                write(rows)
+    with pytest.raises(ValueError, match="'p1'"):
+        store.replace(table, "plan_id", ["p2"], [piece], keys)
+    assert spark.calls == []
 
 
 def test_a_sqlite_store_is_its_own_store(tmp_path):
