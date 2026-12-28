@@ -21,7 +21,7 @@ profiles.
 | **Flatness clustering** | coil flatness profiles: statistical and ROCKET / MiniRocket features, k-means clustering (GMM, HDBSCAN and others as options); three Databricks jobs extract the features, train and register a model version, and assign new coils with the version the `@champion` alias points at, which only a person moves | `flatness_clustering/` |
 | **Platform** | OBT schema, jobs DAG, MLflow registry, ingestion, a drift check of one campaign against a reference | `steeldefect_platform/`, `databricks.yml` |
 | **Inspection loop** | the loop's perception (a frozen DINOv2 backbone and a calibrated head), the coil simulator that places NEU-DET's images on simulated coils, and the loop itself: annotation oracle, TypiClust, training node, A/B gate, champion moves | `steeldefect_perception/`, `steeldefect_simulator/`, `steeldefect_loop/` |
-| **Cutting decision** | from a head's class probabilities to the cutting plan of a coil, and what that plan loses to the best one under the coil simulator (the cutting regret: a pilot on the pool, and no plan made yet for an image of the test) | `steeldefect_decision/` |
+| **Cutting decision** | from a head's class probabilities to the cutting plan of a coil, and what that plan loses to the best one under the coil simulator (the cutting regret: a pilot on the pool, then H9 on the test) | `steeldefect_decision/` |
 | **Serving** | the perception model exported to ONNX and served with ONNX Runtime: an inference API, a batch mode and a container | `steeldefect_serving/` |
 | **Monitoring** | a drift test that permutes whole coils, and novelty scores for a defect class the head never saw | `steeldefect_monitoring/` |
 
@@ -66,9 +66,10 @@ registered result.
 | H5-G: the same, on a split that no near-duplicate group crosses | the simulator's 360 test images, in 208 units | 0.9699 against 0.9534 | +0.0164, -0.0013 to +0.0383 | does not hold: the gain is not shown on 208 groups | [H5-G](docs/protocols/h5g-perception-by-group.md) |
 | H8: morphology fused with DINOv2, against DINOv2 alone; unit-weighted NMI of k-means, k = 6, 20 seeds | 1,440 non-test images, in 777 units | 0.9798 against 0.8990 | +0.0807, -0.0743 to +0.0917 | inconclusive: the interval holds 0 and 0.03 | [H8](docs/protocols/h8-clustering-dinov2.md) |
 | H6: TypiClust against uniform draws in the loop, at 17 labels; macro-F1, 20 seeds | the simulator's 360 test images, in 208 units | 0.9679 against 0.8729 | +0.0950, +0.0664 to +0.1319 | holds | [H6](docs/protocols/h6-inspection-loop.md) |
+| H9: the cutting plans made with the loop's last champion, against those made with its first, under the coil simulator; worth of a coil in m² of grade A, 20 seeds | the simulator's 360 test images, in 208 units, laid on 3,513 coils | 1,279.19 against 1,277.44 | +1.76, +1.23 to +2.28 | holds: 0.14% of a coil's worth, with a sign that was expected | [H9](docs/protocols/h9-cutting-regret.md) |
 | H7: kNN distance (k = 1) against the maximum softmax probability as a novelty score; AUROC, six held-out classes | the A/B slice's 360 images, in 188 units | 0.9388 against 0.9629 | -0.0241, -0.0569 to +0.0108 | not shown: neither score is shown to be better | [H7](docs/protocols/h7-monitoring.md) |
 
-The readings of H5 to H8 were fixed in their protocols before each run; P1 and P2 had no protocol.
+The readings of H5 to H9 were fixed in their protocols before each run; P1 and P2 had no protocol.
 An interval that holds 0 shows neither a gain nor an equality. P1's splits are by image, as H5's:
 NEU-DET is made mostly of overlapping crops (1,091 of the 1,800 images, 61%, in 276 groups), so a
 split by image puts crops of one region on both sides. P2 clusters all 1,800 images, and its NMI
@@ -320,6 +321,78 @@ and with it the move from the design document's 50 labels to 17: H5-G's 0.9699 a
   (nominal 2.5%), a little above it when each seed's own effect dominates the seeds' spread, as
   the protocol states.
 
+H9 asks what the loop's labels are worth to a cutting plan, under the coil simulator. It followed a
+pilot on the pool alone ([plan and results](docs/protocols/h9-pilot.md)) and a protocol pushed
+before the run (`docs/protocols/h9-cutting-regret.md`; `experiments/neu/run_regret_neu.py`, summary
+in `results/neu/outputs_regret_neu_summary.json`). The simulator lays the 360 test images on coils,
+200 times over: 3,513 coils. Each coil is cut into pieces, and a piece has the grade of its worst
+defect. A severity model, taught by measured defects, gives the chance of each grade from a defect's
+class and area; a head gives the class probabilities; the plan is the one of highest expected worth
+under the two ([how a plan is made and
+valued](docs/inspection-loop.md#the-cutting-decision-and-its-regret)). In each of H6's 20 TypiClust
+runs, the plans of the last champion, the head that the gate left in place (17 to 50 labels), are
+compared with those of the first (6 labels); in one run they are the same head. Worth is in m² of
+grade A, the best one: a square metre of B counts for 0.7, of C for 0.4, of scrap for 0.05, and a
+cut costs 10.
+
+- **H9 holds.** The last champions' plans are worth more than the first's: the gain is +1.76 m² of
+  grade A a coil, with a 95% interval from +1.23 to +2.28, or 0.14% of what a coil is worth with the
+  first champions' plans. The labels take away 89% (80% to 99%) of the loss due to the class, that
+  is, of what the first champions' plans lose to those made with the true classes. Both values fall
+  inside the intervals that the pilot had announced, 1.06 to 2.32 m² and 68% to 92%. The interval
+  counts the 20 runs, the test's 208 near-duplicate units and their placements on the coils; it
+  takes the severity model as given, and covers neither another pool nor another slice for the gate.
+  The estimate has the other sign on coils with a scrap band, a stretch where the simulator raises
+  every defect to scrap and which no plan foresees. Had every coil one (15% do), the gain would be
+  -0.49 (-0.82 to -0.15), after -0.80 on the pool. Its interval also lies below 0 with a cut at 20
+  m², -1.71 (-2.62 to -0.81), and at 40, -4.98 (-6.26 to -3.69), and, with a cut at 10, for the two
+  other ways of mixing the classes: -1.33 (-1.74 to -0.93) with about two of the six classes on a
+  coil (α = 0.1) and -0.33 (-0.66 to -0.003) with about four (α = 10), against about three and a
+  half at the declared α = 1. These gains on coils with a band are described, not tested, and their
+  intervals, not adjusted for their number, are rough: the noise of the coils that was taken off
+  them is larger than the part that comes from the images. With this noise left in, the first and
+  the last would hold 0 (-1.05 to +0.07, and -0.87 to +0.21).
+  - This is a simulator, and no plant is described. Its rule links a defect's severity to its class
+    by hand, and the price of a cut, the grade values and the smallest piece are assumptions.
+  - The sign was close to a foregone conclusion: the simulator makes a defect's severity depend on
+    its class, the severity model has learned that rule, and the plans use the class probabilities.
+    On the pool the gain was above 0 on each of the three folds. The way a plan is made was also
+    chosen after explorations on the pool, with a cut at 20 m²: it gave a gain in 60 cases of 60,
+    and the plan first designed, which trusts the likeliest severity, in 37. What the test adds is
+    the size on these images.
+  - Two things are given to the plans for free: a severity model taught by 1,067 measured defects
+    with their true classes, and the annotated area of every defect, each being found, at its true
+    place. H9 does not say that a few labels are enough for cutting: on the pool, to have 120
+    measured defects only, or no area, cost the plans more than the labels brought them.
+  - The size rests on the order of the six base severities, one a class, set by hand: on the pool,
+    with the same severities dealt to the classes in 50 other orders, the gain goes from 0.3 to 2.1
+    m² (median 1.2), against 2.0 in the simulator's order. It rests on a severity model that is
+    right: with the model of the simulator's order left in place, the gain is below 0 in 47 of the
+    50. It rests on the first champion's lack of confidence, since a temperature cannot be fitted on
+    6 labels: over surer first champions, the gain on the test is +1.13 (+0.73 to +1.54; described,
+    not tested). And it rests on coils closed at 20 images, about 12 near-duplicate units, and on a
+    test that holds as many images of each class.
+  - H9 compares two heads of the same runs, the second taught by more labels. It does not say that
+    the labels TypiClust chose are worth more to the plans than as many drawn at random.
+  - It is the third pre-registered hypothesis read on these images as a test, after H5-G and H6, and
+    the second on H6's heads.
+- At the other prices of a cut, tested because H9 holds, the gain is +1.05 (+0.77 to +1.34) at 5 m²,
+  +3.17 (+2.27 to +4.07) at 20 and +5.23 (+3.84 to +6.62) at 40, with Holm's adjusted p-values all
+  below 0.000001: a gain is shown at each.
+- The other gains are described, not tested, each interval taken by itself. From 6 labels to 17 the
+  plans gain +1.65 (+1.19 to +2.10), from 17 to 28 +0.26 (+0.06 to +0.46), from 28 to 39 +0.04
+  (-0.02 to +0.09) and from 39 to 50 +0.01 (-0.01 to +0.03). With the plan first designed, on the
+  likeliest severity, the gain is +1.68 with an interval that holds 0 (-1.07 to +4.43): with it, H9
+  would not have held.
+- The severity model's 90% intervals pass the design's criterion, to hold between 87% and 93% of the
+  severities that the simulator drew for the 360 images: they hold 91.1% with the true classes and
+  91.0% with those that the last champions name.
+- The other readings are in the notes at the end of the
+  [protocol](docs/protocols/h9-cutting-regret.md). The gains at the two other values of α, had no
+  coil a band, with the severities drawn once and with a cautious plan have intervals above 0. The
+  better the classes, the more area is expected to fall short of the grade that its piece was
+  promised: 8.9 m² a coil with the last champions' plans, against 5.8 with the first's.
+
 Reads of the 360 test images of the simulator's split, in time order, each with its protocol when it
 had one:
 
@@ -363,6 +436,18 @@ had one:
   came back each time. The runner read nothing else of these images
   (`docs/protocols/h8-clustering-dinov2.md`). The check modes of H5-G's and H8's runners compute
   H5's and H2's published numbers again from the caches, whenever they are run, and give nothing new.
+- H9 read the class probabilities that H6's TypiClust heads had given to these images, from the
+  predictions that H6 saved: no head scored them again. It planned the coils on which the simulator
+  lays these images from these probabilities, and valued the plans from the true classes and the
+  annotated areas, on average over the simulator's noise and scrap bands; one secondary reading and
+  the severity criterion used the severities that it drew. The reference plans were made with the
+  true classes, with the class unknown, or with the rule's own chances
+  (`docs/protocols/h9-cutting-regret.md`). Before it was registered, its tests and a review had laid
+  these images on coils with invented probabilities, and had planned with the true classes too: the
+  review's trial printed a first figure of the severity criterion with the true classes and of the
+  reference plans, and no setting or rule was changed because of them. The review of its results
+  recomputed the reported numbers from the saved predictions (its looks are listed at the end of
+  that protocol).
 
 No result per image is published.
 
@@ -488,40 +573,9 @@ results above.
 The cutting regret, what the plan made from a head's predictions loses to the best plan had the
 severities been known, can be computed under the coil simulator (`steeldefect_decision`,
 [docs/inspection-loop.md](docs/inspection-loop.md#the-cutting-decision-and-its-regret)). A head that
-makes no error has one too: only the difference between two heads says what perception is worth.
-
-A pilot on the pool alone, made before the test of this question (H9, still to be registered), put a
-size on that difference ([its plan and its results](docs/protocols/h9-pilot.md)). Values are in m²
-of grade A, the best one: a square metre of B counts for 0.7, of C for 0.4, of scrap for 0.05. With
-a cut priced at 10, the plans made with the loop's last champion (17 to 50 labels; in one run of 20,
-still the first) are worth 1.86 m² a coil more than those made with its first (6 labels): 0.15% of
-what a coil is worth, and 81% of what the first champion's plans lose to those made with the true
-classes. The 95% interval, 1.55 to 2.18, counts the runs, the images and their random placements on
-the coils, and nothing else. The sign was expected, since the simulator makes a defect's severity
-depend on its class. The size rests on choices:
-
-- **The simulator's rule**, set by hand, gives each class a severity. With the same six severities
-  dealt to the classes in 50 other orders, and the severity model taught again by each, the gain
-  goes from 0.3 to 2.1 m² (median 1.2), against 2.0 in the simulator's own order on the same coils.
-- **The price of a cut**: the gain is 1.1 m² at half the price and 3.3 at twice.
-- **How a plan is made**: here, for the highest expected value. The rule first designed trusts the
-  likeliest severity. It gives 2.7 m² (0.3 to 5.0), without a gain shown on any of the pool's three
-  folds alone, and it was replaced after explorations on these same images.
-
-A better head does not always make a better plan:
-
-- **On a coil with a scrap band**, a stretch of 8 to 25 m where the simulator raises every defect to
-  scrap, the last champion's plans are worth 0.80 m² less than the first's (95% interval 0.58 to
-  1.02, a rough one: 0.40 to 1.20 with the noise of the coils left in). No plan foresees a band. The
-  gain above counts these coils for the 15% that they are.
-- **With a severity model that is wrong.** This model gives the chance of each grade from a defect's
-  class and area; about 790 defects whose class and severity are known taught it. When the
-  severities are dealt otherwise and it is not taught again, the last champion's plans are worth
-  less than the first's in 47 of the 50 orders.
-
-No plan has been made yet for an image of the test: of the test, the pilot used the sizes of the
-near-duplicate units alone. The loop does not make cutting plans. The monitoring has its own section
-below.
+makes no error has one too: only the difference between two heads says what perception is worth, and
+H9, reported with the results above, measures it for the loop's first and last champions. The loop
+does not make cutting plans. The monitoring has its own section below.
 
 ## Serving
 
@@ -738,8 +792,8 @@ steeldefect_serving/     ONNX export, ONNX Runtime API and batch mode, container
 steeldefect_monitoring/  drift test permuting whole coils, novelty scores
 Dockerfile             the serving container (runtime only, model mounted read-only)
 databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
-experiments/neu/       the runners of the NEU-DET runs: P1 and P2, H5 to H8, the served model, the
-                       pilot of H9
+experiments/neu/       the runners of the NEU-DET runs: P1 and P2, H5 to H9 with H9's
+                       pilot, the served model
 results/neu/           their summaries, tracked; checks/: the calibration records
 docs/                  deploy runbook, model card, the simulator's rules, and the details of
                        the NEU-DET runs, the loop, serving and monitoring
