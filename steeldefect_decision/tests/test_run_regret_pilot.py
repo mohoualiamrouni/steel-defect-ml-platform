@@ -230,8 +230,6 @@ def test_the_plan_freezes_every_module_that_a_task_executes():
     assert executed <= set(runner.PLAN.code), sorted(executed - set(runner.PLAN.code))
 
 
-@pytest.mark.skipif(not os.path.exists(registered_run.path_of(runner.SUMMARY_FILE)),
-                    reason="the pilot has not run yet")
 def test_the_tracked_summary_follows_the_plan():
     plan = runner.read_json(runner.SUMMARY_FILE)["plan"]
     assert plan == {"file": runner.PLAN.protocol, "sha256": runner.PLAN.protocol_sha256()}
