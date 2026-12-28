@@ -13,13 +13,14 @@ import sys
 
 import numpy as np
 import pytest
+from scipy import stats
 
 import registered_run
 import run_regret_neu as runner
-from steeldefect_decision import h9, study, truth
+from steeldefect_decision import h9, inference, study, truth
 from steeldefect_loop import h6
 from steeldefect_platform import provenance
-from steeldefect_simulator import manifest
+from steeldefect_simulator import coils, manifest
 
 K = len(truth.CLASSES)
 PILOT = {
@@ -357,12 +358,120 @@ FROZEN = ("experiments/neu/run_regret_neu.py",
               "h9", "study", "inference", "regret", "planning", "severity", "truth")))
 
 
-@pytest.mark.skipif(not os.path.exists(registered_run.path_of(runner.SUMMARY_FILE)),
-                    reason="H9 has not run yet")
-def test_the_tracked_summary_follows_the_protocol_and_the_frozen_code():
-    summary = runner.pilot_run.read_json(runner.SUMMARY_FILE)
-    assert summary["protocol"] == {"file": runner.PROTOCOL.protocol,
+@pytest.fixture(scope="module")
+def tracked():
+    return runner.pilot_run.read_json(runner.SUMMARY_FILE)
+
+
+def test_the_tracked_summary_follows_the_protocol_and_the_frozen_code(tracked):
+    assert tracked["protocol"] == {"file": runner.PROTOCOL.protocol,
                                    "sha256": runner.PROTOCOL.protocol_sha256()}
     for name in FROZEN:
-        key, digest = provenance.lookup(summary["code"]["files"], name)
+        key, digest = provenance.lookup(tracked["code"]["files"], name)
         assert digest == provenance.expected_digest(key), f"{name} changed since the run"
+
+
+def test_the_run_read_the_predictions_and_the_manifest_of_h6(tracked):
+    of_h6 = runner.pilot_run.read_json(runner.pilot_run.H6_FILE)
+    assert tracked["predictions"]["sha256"] == of_h6["test_read"]["predictions"]["sha256"]
+    assert len(tracked["manifest_files"]) == 4
+    assert tracked["manifest_files"].items() <= of_h6["manifest_files"].items()
+
+
+def _said(value, decimals=2):
+    return f"{value:.{decimals}f}".replace("-", "−")
+
+
+def _with_interval(of, half=None, by=1):
+    """An estimate and its interval, as the notes write them."""
+    low, high = (of["low"], of["high"]) if half is None else (of["mean"] - half, of["mean"] + half)
+    low, high = (_said(by * v, 2 if abs(by * v) >= 0.005 else 3) for v in (low, high))
+    return f"{_said(by * of['mean'])} [{low}, {high}]"
+
+
+def test_the_notes_of_the_protocol_give_the_tracked_values(tracked):
+    with open(registered_run.path_of(runner.PROTOCOL.protocol), encoding="utf-8") as fh:
+        notes = fh.read().split("## Notes after the run")[1]
+    rows = [tuple(cell.strip() for cell in line.strip("|").split("|"))
+            for line in notes.splitlines() if line.startswith("| ")]
+    for cost, alpha in study.settings():
+        of = tracked["studies"][study.name(cost, alpha)]
+        here, worth, short = (f"{cost:g}", f"{alpha:g}"), of["worth"], of["failing_m2"]
+        for row in (
+                here + tuple(_with_interval(of[k]) for k in ("gain", "share"))
+                + (_said(100 * of["relative_gain"]["mean"]),)
+                + tuple(_with_interval(of[k]) for k in ("gain_without_band", "gain_with_band",
+                                                        "gain_drawn", "gain_over_a_warm_first")),
+                here + tuple(_said(worth[k] - worth["6"]) for k in (
+                    "unknown", "17", "28", "39", "50", "last", "true", "rule")),
+                here + tuple(_said(short[k], 1) for k in ("first", "last", "true"))):
+            assert rows.count(row) == 1, row
+    main = study.name(*study.settings()[0])
+    test, pilot = tracked["studies"][main], runner.pilot_run.read_json(
+        runner.pilot_run.SUMMARY_FILE)["studies"][main]
+    t = stats.t.ppf(0.975, h9.RUNS - 1)
+    for label, name, by in (
+            ("Δ", "gain", 1), ("ρ", "share", 1), ("Δ, % of W(first)", "relative_gain", 100),
+            ("Δ, no coil a band", "gain_without_band", 1),
+            ("Δ, every coil a band", "gain_with_band", 1),
+            ("Δ, severities drawn once", "gain_drawn", 1),
+            ("Δ over a surer first champion", "gain_over_a_warm_first", 1)):
+        row = (label, _with_interval(test[name], by=by),
+               _with_interval(pilot[name], t * pilot[name]["se"], by))
+        assert rows.count(row) == 1, row
+    text = " ".join(notes.split())
+    assert f"Δ̂ = {_with_interval(test['gain'])}, which is " in text
+    assert f"ρ̂ = {_with_interval(test['share'])}. " in text
+
+
+def _estimates(found):
+    """The readings of a setting with the estimates that they were described from."""
+    if not isinstance(found, dict):
+        return found
+    if "se" in found:
+        of = [found[f"se_{part}"] ** 2 for part in study.PARTS]
+        return inference.ErrorOfMean(found["mean"], *of, dof=h9.RUNS - 1)
+    return {name: _estimates(value) for name, value in found.items()}
+
+
+def _leaves(value, path=""):
+    if not isinstance(value, (dict, list)):
+        return {path: value}
+    of = value.items() if isinstance(value, dict) else enumerate(value)
+    return {p: v for name, one in of for p, v in _leaves(one, f"{path}/{name}").items()}
+
+
+def test_the_tracked_readings_are_the_protocol_s_for_the_tracked_estimates(tracked, monkeypatch):
+    monkeypatch.setattr(study, "coverage", lambda of: None)
+    monkeypatch.setattr(h9, "severity_criterion", lambda coverage: tracked["severity_intervals"])
+    studies = {s: _estimates(tracked["studies"][study.name(*s)]) for s in study.settings()}
+    again = h9.read(studies, None)
+    again, said = _leaves(again), _leaves({name: tracked[name] for name in again})
+    assert again.keys() == said.keys()
+    for path, value in again.items():
+        if isinstance(value, float):
+            value = pytest.approx(value, rel=1e-9, abs=1e-15)
+        assert said[path] == value, path
+    low, high = study.COVERAGE
+    for of in tracked["severity_intervals"].values():
+        assert of["passed"] == (low <= of["drawn"] <= high)
+
+
+def test_the_tracked_estimates_agree_with_one_another(tracked):
+    never = [labels == study.BUDGETS[0] for labels in tracked["design"]["last_labels"]]
+    assert sum(never) == 1 and len(tracked["studies"]) == len(list(study.settings()))
+    for name, of in tracked["studies"].items():
+        worth, gain = of["worth"], of["gain"]["mean"]
+        budgets = [worth[str(b)] for b in study.BUDGETS]
+        assert gain == pytest.approx(worth["last"] - worth["6"]), name
+        assert of["share"]["mean"] == pytest.approx(gain / (worth["true"] - worth["6"])), name
+        assert of["relative_gain"]["mean"] == pytest.approx(gain / worth["6"]), name
+        steps = [step["mean"] for step in of["steps"].values()]
+        assert steps == pytest.approx(list(np.diff(budgets))), name
+        band = coils.SCRAP_BAND_P
+        assert gain == pytest.approx((1 - band) * of["gain_without_band"]["mean"]
+                                     + band * of["gain_with_band"]["mean"]), name
+        assert gain == pytest.approx(np.mean(of["gain_by_run"])), name
+        assert [run == 0 for run in of["gain_by_run"]] == never, name
+        assert of["loss_of_the_class_unknown"]["mean"] == pytest.approx(
+            worth["true"] - worth["unknown"]), name
