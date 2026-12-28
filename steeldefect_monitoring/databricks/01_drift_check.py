@@ -496,32 +496,22 @@ def provenance(versions: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def _utc_text(value: Any, zone: Optional[str] = None) -> Optional[str]:
-    """A time read back from either store as ISO 8601 text in UTC, without its offset; None for
-    NULL. SQLite returns text with its UTC offset; Spark returns a naive Timestamp in the
-    session's time zone (``zone``)."""
-    import pandas as pd
+    """A time read back from either store (``zone``: a Spark session's) as ISO 8601 text in UTC,
+    without its offset; None for NULL."""
+    from steeldefect_platform.storage import in_utc
 
-    if value is None or (not isinstance(value, str) and pd.isna(value)):
-        return None
-    stamp = pd.Timestamp(value)
-    if stamp.tzinfo is None:
-        stamp = stamp.tz_localize(zone or "UTC")
-    return stamp.tz_convert("UTC").tz_localize(None).isoformat()
-
-
-def _session_zone(store) -> Optional[str]:
-    """The Spark session's time zone, for a store over a SparkSession (None otherwise)."""
-    spark = getattr(store, "spark", None)
-    return None if spark is None else spark.conf.get("spark.sql.session.timeZone")
+    stamp = in_utc(value, zone)
+    return None if stamp is None else stamp.tz_localize(None).isoformat()
 
 
 def context(store, campaign: str) -> Dict[str, Any]:
     """What the campaign is made of, to read an alarm: its rows and coils, its first and last
     event, its coils by line and by grade, its rows by defect kind."""
     from steeldefect_platform.obt_schema import OBT_TABLE
+    from steeldefect_platform.storage import time_zone
 
     args = {"campaign": campaign}
-    zone = _session_zone(store)
+    zone = time_zone(store)
     span = store.query(f"SELECT COUNT(*) AS n_rows, COUNT(DISTINCT coil_id) AS n_coils,"
                        f" MIN(event_ts) AS first_ts, MAX(event_ts) AS last_ts FROM {OBT_TABLE}"
                        f" WHERE campaign_id = :campaign", args).iloc[0]
