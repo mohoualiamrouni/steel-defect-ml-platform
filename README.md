@@ -490,11 +490,12 @@ severities been known, can be computed under the coil simulator (`steeldefect_de
 [docs/inspection-loop.md](docs/inspection-loop.md#the-cutting-decision-and-its-regret)). A head that
 makes no error has one too: only the difference between two heads says what perception is worth.
 
-A pilot on the pool alone, made before the test of this question (H9, still to be registered), put a
-size on that difference ([its plan and its results](docs/protocols/h9-pilot.md)). Values are in m²
-of grade A, the best one: a square metre of B counts for 0.7, of C for 0.4, of scrap for 0.05. With
-a cut priced at 10, the plans made with the loop's last champion (17 to 50 labels; in one run of 20,
-still the first) are worth 1.86 m² a coil more than those made with its first (6 labels): 0.15% of
+A pilot on the pool alone, made before the test of this question
+([H9](docs/protocols/h9-cutting-regret.md), registered and not run yet), put a size on that
+difference ([its plan and its results](docs/protocols/h9-pilot.md)). Values are in m² of grade A,
+the best one: a square metre of B counts for 0.7, of C for 0.4, of scrap for 0.05. With a cut priced
+at 10, the plans made with the loop's last champion (17 to 50 labels; in one run of 20, still the
+first) are worth 1.86 m² a coil more than those made with its first (6 labels): 0.15% of
 what a coil is worth, and 81% of what the first champion's plans lose to those made with the true
 classes. The 95% interval, 1.55 to 2.18, counts the runs, the images and their random placements on
 the coils, and nothing else. The sign was expected, since the simulator makes a defect's severity

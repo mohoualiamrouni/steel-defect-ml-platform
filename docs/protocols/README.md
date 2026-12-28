@@ -18,6 +18,7 @@ protocols' own text cites the old paths: this table gives where each file is now
 | [h7-monitoring.md](h7-monitoring.md) (H7) | `steeldefect_monitoring/PROTOCOL_MONITORING.md` | `run_monitoring_neu.py` | `outputs_monitoring_neu_summary.json` | `outputs_monitoring_check.json` |
 | [h8-clustering-dinov2.md](h8-clustering-dinov2.md) (H8) | `defect_clustering/PROTOCOL_H8.md` | `run_clustering_dinov2_neu.py` | `outputs_clustering_dinov2_neu_summary.json` | `outputs_clustering_h8_check.json` |
 | [h9-pilot.md](h9-pilot.md) (the pilot of H9) | written here | `run_regret_pilot_neu.py`; exploratory: `run_regret_pilot_after_neu.py` | `outputs_regret_pilot_neu_summary.json`; exploratory: `outputs_regret_pilot_after_neu_summary.json` | |
+| [h9-cutting-regret.md](h9-cutting-regret.md) (H9) | written here | `run_regret_neu.py` | `outputs_regret_neu_summary.json` | |
 | [../simulator.md](../simulator.md) (the simulator's rules) | `steeldefect_simulator/SIMULATOR.md` | `run_simulator_neu.py` | `outputs_simulator_neu_summary.json` | |
 
 P1 and P2 on NEU-DET have no protocol: their runner is `experiments/neu/run_neu_p1p2.py`, their
