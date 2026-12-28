@@ -97,7 +97,8 @@ pass.
 
 `steeldefect_decision` takes the class probabilities that a head gives to the defects of a coil,
 makes a cutting plan of them, and values that plan under the coil simulator. It only computes: it
-writes to no store, the loop does not call it, and no result of it is published yet.
+writes to no store, and the loop does not call it. Its pilot has run, on the pool alone
+([plan and results](protocols/h9-pilot.md)).
 
 1. **From the class to the grade** (`severity.py`). A defect's severity depends on its class and
    on its area. Only the class is predicted: each defect is taken as found, at its true place, with
@@ -121,10 +122,11 @@ writes to no store, the loop does not call it, and no result of it is published 
 4. **The regret** of a head on a coil is the value of the best plan, had the severities been
    known, minus the value of the plan made from the head's predictions. Most of it is no head's
    fault: no plan can foresee the noise and the bands, and a head that knows every class has a
-   regret too. What a head's errors cost is the loss against the plan made with the true classes
-   (on one coil it can be negative), and two heads are compared by the difference of their regrets.
-   In both the best plan cancels, and the averages of step 3 serve: the one draw of the severities
-   would hide what separates two heads, and more layouts would not average it out.
+   regret too. What a head's errors and its lack of confidence cost is the loss against the plan
+   made with the true classes (on one coil it can be negative), and two heads are compared by the
+   difference of their regrets. In both the best plan cancels, and the averages of step 3 serve: the
+   one draw of the severities adds an error that more layouts would not average out. It made the
+   error of the pilot's gain 2.3 times larger.
 5. **Its error** (`inference.py`). The runs of the loop, the images and the layouts are three
    samples. The variance that each gives to a mean over coils is read from the coils already
    planned, by an infinitesimal jackknife for the images. That part takes many layouts: a study
@@ -143,6 +145,11 @@ The caller sets the price of a cut (`cut_cost`, in m² of grade A; 0 by default)
 plan of highest expected value cuts out nearly every group of near-duplicate defects, whatever its
 class, and to know the class is worth almost nothing. Whatever is measured holds under the
 simulator's rule, P3's grade values and this price; it is no fact about a plant. The base severity
-of each class was set by hand, and it largely decides what the class is worth: the analysis that
-permutes the bases, which [the simulator's declaration](simulator.md) announces, comes with the
-pilot of the regret.
+of each class was set by hand, and it largely decides what the class is worth. The pilot dealt the
+six bases to the classes in 50 other orders, the analysis that
+[the simulator's declaration](simulator.md) announces. With a severity model taught again by each
+order, the gain of the last champions over the first went from 0.3 to 2.1 m² a coil (median 1.2);
+the declared order, one of the most favourable, gives 2.0 on the same coils. With the severity model
+of the declared order left in place, the last champions made worse plans than the first in 47 orders
+of the 50. On average over the coils, a better head helps when the severity model that follows it is
+right; on a coil with a scrap band, which no plan foresees, it loses even then.

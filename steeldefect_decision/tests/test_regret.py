@@ -104,35 +104,18 @@ def test_a_layout_with_other_bases_draws_the_severities_of_that_rule(images):
         assert (a.severity[out] != b.severity[out]).any()
 
 
-def test_a_unit_drawn_twice_is_two_units_placed_apart(images):
-    units = np.array([0, 0, 5] + list(range(10, 50)))
-    coils = regret.layout(images, "test", 1.0, disposition=9, units=units)
-    drawn = np.concatenate([c.defects for c in coils])
-    assert np.bincount(drawn, minlength=120)[[0, 1, 2, 10, 11]].tolist() == [2, 2, 0, 1, 1]
-    # each copy is a unit of its own, whole on one coil
-    for copy in (0, 1):
-        (coil,) = [c for c in coils if copy in c.unit]
-        assert sorted(coil.defects[coil.unit == copy]) == [0, 1]
-        assert np.ptp(coil.x[coil.unit == copy]) <= 2 * sim.GROUP_SPREAD_M + 1e-9
-    # and the copies are placed apart: they do not share a coil in every layout
-    on = [sum(0 in c.defects for c in regret.layout(images, "test", 1.0, d, units))
-          for d in range(12)]
-    assert set(on) == {1, 2}
-
-
 def test_the_design_says_what_each_coil_holds(images):
-    units = np.array([0, 0, 5] + list(range(10, 50)))
-    layouts = [regret.layout(images, "test", 1.0, disposition=d, units=units) for d in range(3)]
+    layouts = [regret.layout(images, "test", 1.0, disposition=d) for d in range(3)]
     design = regret.design(images, layouts)
     coils = [c for of_layout in layouts for c in of_layout]
     assert design.layout.tolist() == [k for k, of_layout in enumerate(layouts) for _ in of_layout]
     assert design.area.tolist() == [c.length_m * c.width_m for c in coils]
     for held, coil in zip(design.holds, coils):
         assert np.flatnonzero(held).tolist() == sorted(set(coil.unit))
-    assert design.size.tolist() == [2] * len(units)
-    assert [CLASSES[s] for s in design.stratum] == [images.class_name[2 * u] for u in units]
-    # units drawn again for each layout: the same number would name two groups
-    others = regret.layout(images, "test", 1.0, disposition=3, units=units[::-1])
+    assert design.size.tolist() == [2] * 60
+    assert [CLASSES[s] for s in design.stratum] == images.class_name[::2].tolist()
+    # other units for another layout: the same number would name two groups
+    others = regret.layout(replace(images, group=images.group[::-1]), "test", 1.0, disposition=3)
     with pytest.raises(ValueError, match="do not place the same units"):
         regret.design(images, [*layouts, others])
 
@@ -359,15 +342,10 @@ def test_another_rule_comes_with_the_model_it_teaches(pool):
 
 
 def test_a_study_from_its_layouts_to_the_error_of_its_mean(images):
-    """The whole chain, as a study on a resample of the units uses it: four heads that know the
-    classes better and better, or worse, against one that knows nothing of them."""
-    rng = np.random.default_rng(4)
-    of_unit = regret.class_of_units(regret.units_of(images), images.classes)
-    units = np.concatenate([rng.choice(np.flatnonzero(of_unit == k), (of_unit == k).sum())
-                            for k in range(6)])
-    layouts = [regret.layout(images, "test", 1.0, d, units) for d in range(30)]
+    """The whole chain: four heads that know the classes better and better, or worse, against one
+    that knows nothing of them."""
+    layouts = [regret.layout(images, "test", 1.0, d) for d in range(30)]
     design = regret.design(images, layouts)
-    assert np.array_equal(design.stratum, of_unit[units])
     known, chances = np.eye(6)[images.classes], images.grade_chances(THRESHOLDS)
     heads = np.stack([share * known + (1 - share) / 6 for share in (0.0, 0.7, 0.8, 0.9, 1.0)])
     believed = planning.believed_grades(planning.EXPECTED, _Rule(), heads, images.area, THRESHOLDS)

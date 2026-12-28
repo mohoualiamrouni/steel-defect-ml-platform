@@ -1,7 +1,7 @@
 # Pre-registered protocols
 
 Each protocol here was committed before the run it governs. Notes written after a run go below
-the document's notes mark (`## Notes after the run`, or `## Results` in the pilot's plan). The
+the document's notes mark (`## Notes after the run`, or `## Results` in the two pilots' plans). The
 text above the mark does not change: where a summary records a protocol's SHA-256, it is that
 text's.
 
@@ -17,6 +17,7 @@ protocols' own text cites the old paths: this table gives where each file is now
 | [serving.md](serving.md) (the served model) | `steeldefect_serving/PROTOCOL_SERVING.md` | `run_serving_neu.py`, `run_serving_latency.py` | `outputs_serving_neu_summary.json`, `outputs_serving_latency_<platform>.json` | |
 | [h7-monitoring.md](h7-monitoring.md) (H7) | `steeldefect_monitoring/PROTOCOL_MONITORING.md` | `run_monitoring_neu.py` | `outputs_monitoring_neu_summary.json` | `outputs_monitoring_check.json` |
 | [h8-clustering-dinov2.md](h8-clustering-dinov2.md) (H8) | `defect_clustering/PROTOCOL_H8.md` | `run_clustering_dinov2_neu.py` | `outputs_clustering_dinov2_neu_summary.json` | `outputs_clustering_h8_check.json` |
+| [h9-pilot.md](h9-pilot.md) (the pilot of H9) | written here | `run_regret_pilot_neu.py`; exploratory: `run_regret_pilot_after_neu.py` | `outputs_regret_pilot_neu_summary.json`; exploratory: `outputs_regret_pilot_after_neu_summary.json` | |
 | [../simulator.md](../simulator.md) (the simulator's rules) | `steeldefect_simulator/SIMULATOR.md` | `run_simulator_neu.py` | `outputs_simulator_neu_summary.json` | |
 
 P1 and P2 on NEU-DET have no protocol: their runner is `experiments/neu/run_neu_p1p2.py`, their
@@ -26,11 +27,11 @@ summary `results/neu/outputs_neu_p1p2_summary.json`.
 
 What each run gave, in the words of its protocol or of the README. The README reports each
 hypothesis's reading with its estimate, interval and caveats, the served model's criteria with their
-measures, the simulator's counts, and the pilot's recommendation alone (its numbers are in its plan's
-Results). The runs' tracked summaries, with the latency files for the served model, hold every
-registered result; this table gives no estimate or interval, so that it cannot drift from them. Three
-protocols ask the README to report a secondary analysis that points the other way in the primary's
-paragraph; the fourth column says how that rule applied.
+measures, the simulator's counts, the recommendation alone of H6's pilot (its numbers are in its
+plan's Results), and the gain that H9's pilot found. The runs' tracked summaries, with the latency
+files for the served model, hold every registered result; this table gives no estimate or interval,
+so that it cannot drift from them. Three protocols ask the README to report a secondary analysis
+that points the other way in the primary's paragraph; the fourth column says how that rule applied.
 
 | Protocol | Question | Reading | A secondary that points the other way | In the README |
 |---|---|---|---|---|
@@ -41,6 +42,7 @@ paragraph; the fourth column says how that rule applied.
 | [The served model](serving.md) | the ONNX model's parity with PyTorch | every criterion passed | no such rule | [Serving](../../README.md#serving) |
 | [H7](h7-monitoring.md) | the distance to the nearest training embedding against the maximum softmax probability as a novelty score; the drift test's level | H7 not shown; both level checks passed | no such rule; the README gives the six folds' gains with their intervals, and the unit-weighted AUROCs, whose difference has the other sign; the notes give every item reported with H7 | [Monitoring](../../README.md#monitoring) |
 | [H8](h8-clustering-dinov2.md) | morphology fused with DINOv2, unit-weighted NMI of k-means | inconclusive: the interval holds 0 and 0.03 | none, by the protocol's rule: no interval excludes 0 on the side opposite the estimate | [Results](../../README.md#results-on-public-real-data-neu-det) |
+| [The pilot of H9](h9-pilot.md) | what the loop's labels are worth to a cutting plan, on the pool alone | both of its checks passed: H9 can be registered | no such rule; two readings have the other sign, the gain on a coil with a scrap band and the gain when the severity model is left wrong: the README gives both | [Data contract](../../README.md#data-contract) |
 | [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
 
 ## How the move is checked
@@ -81,10 +83,10 @@ move and whether it had its notes mark.
 python experiments/neu/run_loop_h6_neu.py --check   # the inputs' checks only
 ```
 
-Six runners have a `--check` mode: those of H5-G, the pilot, H6, H7, H8 and the served model. Four stop
-after the inputs' checks. H5-G's also computes H5 again, which scores H5's test images (72 of them are in
-the simulator's test), and H8's computes H2 again on all 1,800 images: the README lists both among the
-reads of the test images.
+Seven runners have a `--check` mode: those of H5-G, the two pilots, H6, H7, H8 and the served model. Four
+stop after the inputs' checks. The one of H9's pilot also fits the heads of H6's pilot again, on the pool.
+H5-G's also computes H5 again, which scores H5's test images (72 of them are in the simulator's test), and
+H8's computes H2 again on all 1,800 images: the README lists both among the reads of the test images.
 
 The calibration and latency records under `results/neu/` are frozen: `tests/test_provenance.py`
 fails if their bytes change. To check one again, write the new record elsewhere and compare:

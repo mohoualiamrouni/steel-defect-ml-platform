@@ -65,9 +65,10 @@ def taught_model(images: truth.Images, base: Optional[Mapping[str, float]] = Non
 
 @dataclass(frozen=True)
 class Placed(planning.Coil):
-    """A simulated coil. Of each defect: the unit it was drawn with (see :func:`layout`), whether
-    the scrap band that the layout drew covers it, and its severity: the one that the rule drew
-    for the image, the same on every layout, raised where the band covers it."""
+    """A simulated coil. Of each defect: its unit, the number of its near-duplicate group
+    (:func:`units_of`); whether the scrap band that the layout drew covers it; and its severity:
+    the one that the rule drew for the image, the same on every layout, raised where the band
+    covers it."""
     unit: np.ndarray
     in_band: np.ndarray
     severity: np.ndarray
@@ -88,21 +89,13 @@ def class_of_units(unit: np.ndarray, classes: np.ndarray) -> np.ndarray:
 
 
 def layout(images: truth.Images, subset: str, alpha: float, disposition: int,
-           units: Optional[Sequence[int]] = None,
            base: Optional[Mapping[str, float]] = None) -> List[Placed]:
     """The coils of one layout of the images, by near-duplicate group, on the simulator's streams
-    of ``subset``. ``units``, a resample of the groups' numbers, replaces them all: a group drawn
-    twice is two units, placed apart. ``base`` is that of the :class:`World` the severities are
-    drawn in (default: the simulator's)."""
+    of ``subset``. ``base`` is that of the :class:`World` the severities are drawn in (default: the
+    simulator's)."""
     unit = units_of(images)
-    if units is None:
-        rows = np.arange(len(images))
-    else:
-        members = [np.flatnonzero(unit == u) for u in units]
-        rows = np.concatenate(members)
-        unit = np.repeat(np.arange(len(units)), [len(m) for m in members])
-    drawn = sim.layout(list(range(len(rows))), images.class_name[rows], unit, subset, alpha,
-                       images.severity(base)[rows], disposition=disposition,
+    drawn = sim.layout(list(range(len(images))), images.class_name, unit, subset, alpha,
+                       images.severity(base), disposition=disposition,
                        classes=list(truth.CLASSES))
     out = []
     for coil in drawn["coils"]:
@@ -110,7 +103,7 @@ def layout(images: truth.Images, subset: str, alpha: float, disposition: int,
         here = [drawn["images"][k] for k in mine]
         x, y, severities = (np.array([im[name] for im in here], dtype=float)
                             for name in ("pos_x_m", "pos_y_m", "severity_true"))
-        out.append(Placed(coil["coil_id"], coil["length_m"], coil["width_m"], rows[mine], x, y,
+        out.append(Placed(coil["coil_id"], coil["length_m"], coil["width_m"], mine, x, y,
                           unit[mine], np.array([im["in_scrap_band"] for im in here]), severities))
     return out
 
@@ -156,6 +149,11 @@ class Worth:
     def regret(self) -> np.ndarray:
         """What each plan loses to the best one, for the severities of the coil."""
         return self.best[:, None] - self.drawn
+
+    def plans(self, which) -> "Worth":
+        """The same coils, cut by some of the plans only."""
+        return Worth(self.without_band[:, which], self.with_band[:, which], self.drawn[:, which],
+                     self.best, self.failing[:, which])
 
 
 def band_hits(planner: CoilPlanner, plan: GridPlan, x: np.ndarray) -> np.ndarray:
