@@ -11,12 +11,13 @@ pixels have a median cosine of 0.967, above the 0.923 of an image's nearest othe
 They test the plumbing and the contract, not a model. The OBT rows and the champion moves the
 loop derives from them carry ``source_version = "ci-fixture"``; the candidates, manifests,
 slices and decisions have no such column, and name heads registered as :data:`CI_MODEL`, never
-under the real head's name. This module reads the manifest's classes to draw the vectors; no
-module of the loop does.
+under the real head's name. This module reads the manifest's classes, to draw the vectors and to
+compose two campaigns of which one may lack a class (:func:`two_campaigns`); no module of the
+loop does.
 """
 from __future__ import annotations
 
-from typing import Dict, Mapping
+from typing import Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -32,6 +33,31 @@ DIM = 384
 #: about 46%, 74%, 92% and 98% of the A/B slice's 188 scored images (means over 20 seeds): a
 #: learning curve, so that the gate has something to decide on in the CI.
 CLASS_SPREAD, GROUP_SPREAD, NOISE = 0.3, 0.5, 1.0
+#: The campaigns of :func:`two_campaigns`: their names do not say which class appears.
+CAMPAIGNS = ("sim-campaign-1", "sim-campaign-2")
+
+
+def two_campaigns(frames: Mapping, alpha: float, new_class: Optional[str] = None, seed: int = 0
+                  ) -> Tuple[Tuple[str, Tuple[str, ...]], Tuple[str, Tuple[str, ...]]]:
+    """Two campaigns of the pool's coils on the layout ``alpha``, for ``world.in_campaigns``. The
+    first is half of the coils; with ``new_class``, as many of those that hold no image of this
+    class, or all of them if they are fewer. The second is the rest.
+
+    The first is drawn at random, because the coils are not alike from the first to the last: the
+    simulator fills them one after the other, without replacement, and the last ones hold what is
+    left. Two halves taken in the order of the ids differ by a class: the first holds every image
+    of scratches."""
+    images, layout = frames["images"], frames["layouts"]
+    if new_class is not None and new_class not in set(images["class_name"]):
+        raise ValueError(f"no image of the manifest shows {new_class!r}")
+    coil_of = layout[layout["layout_alpha"] == alpha].set_index("image_id")["coil_id"]
+    pool = images[images["subset"] == "pool"]
+    coil = coil_of.loc[pool["image_id"]].astype(str).to_numpy()
+    coils = set(coil)
+    without = sorted(coils - set(coil[(pool["class_name"] == new_class).to_numpy()]))
+    drawn = np.random.default_rng([seed, 12]).permutation(without)[:len(coils) // 2]
+    first = tuple(sorted(drawn.tolist()))
+    return (CAMPAIGNS[0], first), (CAMPAIGNS[1], tuple(sorted(coils - set(first))))
 
 
 def synthetic_vectors(frames: Mapping, dim: int = DIM, seed: int = 0,

@@ -15,7 +15,8 @@ severity of the class that the row named.
 The simulator has no clock. A row's ``event_ts`` is :data:`EPOCH`, plus, for each coil before
 its own in the order of the coil ids, as many whole minutes as the longest coil takes to pass
 at :data:`LINE_SPEED_M_S`, plus the image's distance from the head of its coil at that speed:
-the same in every run, and in coil order along one line.
+the same in every run, and in coil order along one line. The coils of a second campaign pass
+after all the others.
 """
 from __future__ import annotations
 
@@ -26,8 +27,8 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from steeldefect_platform.contract import (
-    CHAMPION_MOVES_TABLE, DECISION_IMAGES_TABLE, DECISIONS_TABLE, IMAGES_TABLE, MANIFEST_TABLE,
-    SLICES_TABLE,
+    CHAMPION_MOVES_TABLE, DECISION_IMAGES_TABLE, DECISIONS_TABLE, DRIFT_COILS_TABLE,
+    DRIFT_ROWS_TABLE, DRIFT_TABLE, IMAGES_TABLE, MANIFEST_TABLE, SLICES_TABLE,
 )
 from steeldefect_platform.obt_schema import OBT_TABLE
 
@@ -41,7 +42,8 @@ CANDIDATES_TABLE = "steeldefect.al_candidates"
 #: The tables a run writes, besides the labels, which only the oracle reads: a store that holds
 #: rows in one of them holds another run.
 RUN_TABLES = (OBT_TABLE, CANDIDATES_TABLE, MANIFEST_TABLE, SLICES_TABLE, DECISIONS_TABLE,
-              DECISION_IMAGES_TABLE, CHAMPION_MOVES_TABLE)
+              DECISION_IMAGES_TABLE, CHAMPION_MOVES_TABLE, DRIFT_TABLE, DRIFT_COILS_TABLE,
+              DRIFT_ROWS_TABLE)
 
 
 def segmentation_id(image_id: str) -> str:
@@ -61,12 +63,14 @@ def minutes_per_coil(world) -> int:
     return max(1, math.ceil(longest / LINE_SPEED_M_S / 60.0))
 
 
-def _rows(world, run_id: str, now: _dt.datetime) -> List[Dict]:
-    coil_rank = {c: k for k, c in enumerate(sorted(world.coil_size))}
+def _rows(world, run_id: str, image_ids: Sequence[str], now: _dt.datetime) -> List[Dict]:
+    late = world.campaigns[-1][1] if world.campaigns else frozenset()
+    order = sorted(world.coil_size, key=lambda coil: (coil in late, coil))
+    coil_rank = {c: k for k, c in enumerate(order)}
     spacing = minutes_per_coil(world)
     dim = int(world.vectors.shape[1])
     out = []
-    for i in world.image_ids:
+    for i in image_ids:
         coil = world.coil_of[i]
         seen = _event_ts(world, i, coil_rank, spacing)
         out.append({
@@ -75,13 +79,26 @@ def _rows(world, run_id: str, now: _dt.datetime) -> List[Dict]:
             "cnn_dim": dim, "cnn_model_uri": world.backbone_uri,
             "pos_x_m": world.position[i][0], "pos_y_m": world.position[i][1],
             "coil_length_m": world.coil_size[coil][0], "coil_width_m": world.coil_size[coil][1],
+            "campaign_id": world.campaign_of(i),
             "is_labeled": False, "ingest_ts": now, "source_version": world.source_version,
             "run_id": run_id})
     return out
 
 
+def inspect(store, world, run_id: str, image_ids: Sequence[str],
+            now: Optional[_dt.datetime] = None) -> int:
+    """The inspection of ``image_ids`` reaches the store: one OBT row each, then their vectors
+    (on Delta a vector is a column of a row that must exist). The number of images."""
+    ids, now = list(image_ids), now or _dt.datetime.now(_dt.timezone.utc)
+    store.append(OBT_TABLE, _rows(world, run_id, ids, now))
+    store.write_embeddings(world.backbone_uri, [segmentation_id(i) for i in ids],
+                           world.vectors[world.rows_of(ids)])
+    return len(ids)
+
+
 def prepare(store, world, run_id: str, now: Optional[_dt.datetime] = None) -> int:
-    """One OBT row per image, and the images' vectors; the number of images.
+    """The inspection that a run starts from (``world.inspected_first``: every image, or those
+    there before the second campaign), written by :func:`inspect`; the number of images.
 
     The store must hold the world's layout (``steeldefect_simulator.manifest.write_layout``):
     the world's images, each on its coil, and no row of the tables a run writes
@@ -98,12 +115,8 @@ def prepare(store, world, run_id: str, now: Optional[_dt.datetime] = None) -> in
     if held:
         raise ValueError(f"the store already holds rows of {', '.join(held)}: a loop run needs "
                          f"a store of its own")
-    now = now or _dt.datetime.now(_dt.timezone.utc)
     store.create_table(OBT_TABLE)
-    store.append(OBT_TABLE, _rows(world, run_id, now))
-    store.write_embeddings(world.backbone_uri, [segmentation_id(i) for i in world.image_ids],
-                           world.vectors)
-    return len(world.image_ids)
+    return inspect(store, world, run_id, world.inspected_first(), now)
 
 
 def embeddings(store, world, image_ids: Sequence[str]) -> np.ndarray:

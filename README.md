@@ -718,8 +718,11 @@ the camera or the model degraded, and the false-alarm rate on a real line is not
 Before acting on alarms, check pairs of past campaigns believed unchanged. A check that does
 not alarm did not detect a drift, which is not the same as there being none. An alarm does
 not fail the task and triggers nothing: a person reads the row. Monitoring with repeated
-looks at a controlled error rate needs a design of its own. The monitor is not wired into
-the loop or the API, and the served model still has no novelty detection.
+looks at a controlled error rate needs a design of its own. The inspection loop can run the same
+check, once, on two simulated production campaigns, where an alarm sends the next batch of labels
+to the new one ([docs/inspection-loop.md](docs/inspection-loop.md#two-production-campaigns)):
+what that is worth on real images was not measured. The monitor is not wired into the API, and the
+served model still has no novelty detection.
 
 ## Status
 
@@ -774,8 +777,8 @@ Known limitations, not fixed yet:
   line): a plan makes every cut that raises its pieces' value, however little, and its value
   leaves out what these cuts would cost. The repository has no measured cost of a cut.
 - The drift check has not run on the deployed demo: the seeded OBT puts every coil in one
-  campaign and records no embedding model (`cnn_model_uri`), so the job refuses it. No
-  writer of this repository fills a campaign and a model URI together yet.
+  campaign and records no embedding model (`cnn_model_uri`), so the job refuses it. Only the
+  inspection loop, on its simulated campaigns, writes a campaign and a model URI together.
 
 The P1 command-line run of the pipeline active learner is one labeling cycle per run: it
 keeps its state between runs, and its stage weights move only after the stages were

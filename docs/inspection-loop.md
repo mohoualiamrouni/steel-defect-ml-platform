@@ -93,6 +93,58 @@ checkout and its SHA-256) and, for one cycle with its promotion, on Delta. The g
 per-class margin of 0.25 (0.05 in the shipped configuration), so that a class of 17 images can
 pass.
 
+### Two production campaigns
+
+By default the whole pool is there from the start. With `--campaigns`, its 44 coils come in two
+simulated production campaigns:
+
+- Of the pool, cycle 0 sees the first alone. Its images have their rows and their embeddings, and
+  the initial set holds one image of each class that it shows. A class that it lacks has no label
+  yet.
+- Cycle 1 opens with the second. The rows and the embeddings of its images are written, then the
+  platform's drift check, the one the bundle runs, compares the two campaigns, once
+  ([docs/monitoring.md](monitoring.md)). No test image is inspected.
+- If the check alarms, the cycle's batch is picked in the new campaign alone, by the same strategy,
+  as in a pool where nothing is labeled yet. The strategy is not told of the first campaign's
+  labels: with one label for each class, TypiClust would take every known class for covered,
+  although what those labels cover is what the alarm puts in doubt. `al_candidates` then names the
+  strategy `typiclust+alarm`. If the check does not alarm, the batch is picked in the whole pool.
+
+The cycle labels as many images either way: a silent check says "not detected", not "unchanged". An
+alarm decides where one batch of labels goes and nothing else. It names neither a class nor a cause,
+and it starts no training and no promotion of its own: the cycle trains one challenger either way,
+on every label of the run, and the gate decides. A check that the job refuses ends the run, because
+not checked is not "no alarm".
+
+Keep the batch under a fifth of the new campaign. TypiClust makes as many clusters as it has images
+to pick, and leaves out those of five images or fewer: beyond that, its picks come mostly from the
+larger groups of near-duplicates.
+
+The A/B subset belongs to no campaign: it is inspected from the start. Its slice holds labeled
+images of every class, the one that appears included (17 of scratches among the 188), which a plant
+would not have when a class first shows.
+
+On the CI's synthetic vectors, at level 0.05, with 22 coils against 22 and five images of each coil,
+the check alarms when scratches appear with the second campaign (p = 0.0025, `--campaigns
+scratches`), and does not when the coils are split at random (p = 0.287, `--campaigns alike`). The
+first case is built to alarm: these two runs show that the parts work together, not how often a real
+change would be seen. Coils split at random set the check off one time in twenty, by construction.
+On a line a campaign is a run of consecutive coils, not a random draw: the
+[README](../README.md#monitoring) says what that does to the false alarms.
+
+Nor do the two runs show what the alarm is worth: that takes real images, and the same runs without
+it. In the first, the gate promotes no challenger in the four cycles (with the versions of
+`requirements-lock.txt`). The last one is right on 174 of the slice's 188 images, against 84 for the
+first head, of five labels, but on pitted_surface on 10 images of 22, against 14: the gate cannot
+rule out a loss of 25 points on that class.
+
+`--campaigns alike` draws the first campaign at random, half of the 44 coils. With a class named,
+the first campaign is drawn among the coils that hold no image of it, or is all of them when they
+are fewer than 22. The draw has a seed of its own: `--seed` changes neither the campaigns nor the
+check. The coils are never cut in their order, because they are not alike from the first to the
+last: the simulator fills them one after the other, and the last ones hold what is left. Two halves
+cut in that order set off the check too, but a class goes with the order: all 180 images of
+scratches are in the first half, with 177 of the 180 of pitted_surface.
 
 ## The cutting decision and its regret
 

@@ -48,3 +48,7 @@ the SHA-256 of what it compared and its context. Every coil goes to
 campaigns of 30 coils, with strong coil effects and no drift, at most 10 coils of 3 rows per
 campaign and 99 permutations. They alarmed on 4.0% of the pairs, and permuting the same rows
 one by one alarmed on 99.7%.
+
+The platform's task triggers nothing. The inspection loop can call the same check on two simulated
+campaigns, where an alarm decides which campaign the next batch of labels comes from
+([docs/inspection-loop.md](inspection-loop.md#two-production-campaigns)).

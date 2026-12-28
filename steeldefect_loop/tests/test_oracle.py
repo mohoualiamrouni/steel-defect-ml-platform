@@ -47,6 +47,31 @@ def test_the_initial_set_has_its_count_of_each_class_and_follows_the_seed(frames
         oracle.initial_set(0, seed=0)
 
 
+def test_the_initial_set_is_drawn_among_the_images_inspected_so_far(frames, oracle):
+    im = frames["images"].set_index("image_id")
+    pool = _subset(frames, "pool")
+    assert oracle.initial_set(2, seed=3, among=pool) == oracle.initial_set(2, seed=3)
+    # the images of the A/B subset have been inspected too: none is in the initial set
+    assert oracle.initial_set(2, 3, pool + _subset(frames, "ab_slice")) == oracle.initial_set(2, 3)
+    of = {name: [i for i in pool if im.loc[i, "class_name"] == name] for name in
+          oracle.class_names}
+    seen = [*of["crazing"][:4], *of["patches"][:2], *of["scratches"][:9]]
+    first = oracle.initial_set(2, seed=3, among=seen)
+    assert set(first) <= set(seen)                       # a class not seen yet has no example
+    assert im.loc[first, "class_name"].value_counts().to_dict() == {
+        "crazing": 2, "patches": 2, "scratches": 2}
+    with pytest.raises(ValueError, match="class patches has 2 images among those inspected so far"):
+        oracle.initial_set(3, seed=3, among=seen)
+
+
+def test_a_class_that_the_pool_lacks_stops_the_draw():
+    """With the whole pool there, an empty class is an error, not a class still to come."""
+    lacking = Oracle({"a": 0}, ("crazing", "inclusion"), ["a"], [])
+    with pytest.raises(ValueError, match="class inclusion has 0 images in the pool"):
+        lacking.initial_set(1, seed=0)
+    assert lacking.initial_set(1, seed=0, among=["a"]) == ["a"]
+
+
 def test_labels_are_written_once_with_their_cycle(tmp_path, frames, oracle):
     store = SQLiteStore(tmp_path)
     try:

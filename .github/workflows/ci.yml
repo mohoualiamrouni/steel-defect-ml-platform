@@ -189,9 +189,21 @@ jobs:
           OMP_NUM_THREADS: "2"
         run: python -m steeldefect_serving package-ci --output "$RUNNER_TEMP/model"
 
+      # The public registry sometimes answers 429, too many requests: wait, and ask again. The
+      # Dockerfile names the image by its digest, so the build then finds it on the machine.
+      - name: Pull the base image
+        run: |
+          base=$(sed -n 's/^FROM //p' Dockerfile)
+          for wait in 20 60 120 240; do
+            if docker pull "$base"; then exit 0; fi
+            echo "refused: again in $wait s"
+            sleep "$wait"
+          done
+          docker pull "$base"
+
       - name: Build the image
         run: |
-          docker build --pull -t steeldefect-serving:ci .
+          docker build -t steeldefect-serving:ci .
           docker image inspect steeldefect-serving:ci --format 'image size: {{.Size}} bytes'
 
       - name: Compare the image's packages with the lock

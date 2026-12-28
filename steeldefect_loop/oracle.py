@@ -62,17 +62,24 @@ class Oracle:
                             & images["slice_image"].astype(bool), "image_id"]
         return cls(truth, class_names, pool, scored, labeler, source_version)
 
-    def initial_set(self, per_class: int, seed: int) -> List[str]:
+    def initial_set(self, per_class: int, seed: int,
+                    among: Optional[Iterable[str]] = None) -> List[str]:
         """``per_class`` pool images of each class, drawn at random from the seed's stream,
-        classes in order; the image ids, sorted."""
+        classes in order; the image ids, sorted. ``among``: the images inspected so far, to
+        draw from these alone; a class that none of them shows has no example yet, and is
+        left out."""
         if per_class < 1:
             raise ValueError("the initial set needs at least one image per class")
         rng = np.random.default_rng([seed, INITIAL_STREAM])
+        there = self.pool_ids if among is None else self.pool_ids.intersection(among)
         out: List[str] = []
         for k in range(len(self.class_names)):
-            members = sorted(i for i in self.pool_ids if self._truth[i] == k)
+            members = sorted(i for i in there if self._truth[i] == k)
+            if among is not None and not members:
+                continue
             if len(members) < per_class:
-                raise ValueError(f"class {self.class_names[k]} has {len(members)} pool images")
+                where = "in the pool" if among is None else "among those inspected so far"
+                raise ValueError(f"class {self.class_names[k]} has {len(members)} images {where}")
             out += rng.choice(members, size=per_class, replace=False).tolist()
         return sorted(out)
 

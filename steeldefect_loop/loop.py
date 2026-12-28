@@ -26,6 +26,18 @@ Each cycle c = 1, ..., ``cycles``:
    the bundle runs) decides on the challenger and, on promote_B, moves ``@champion`` to it by
    compare-and-set.
 
+**A second production campaign.** If the world's pool comes in two simulated campaigns
+(:func:`steeldefect_loop.world.in_campaigns`), cycle 0 sees, of the pool, the first alone: its
+images are inspected, as those of the A/B subset, and the oracle's initial set is drawn among them.
+Cycle 1 opens with the arrival of the second: the rows and the vectors of its images are written,
+then the platform's drift check (``steeldefect_monitoring/databricks/01_drift_check.py``, the one
+the bundle runs) compares the two campaigns, once. If it alarms, the cycle's batch is picked in the
+new campaign alone, as in a pool where nothing is labeled yet. Told of the first campaign's labels,
+one for each class by default, TypiClust would take every class that they show for covered, although
+what they cover is what the alarm puts in doubt. The alarm decides where this one batch goes and
+nothing else: the cycle trains one challenger either way, on every label of the run, and the gate
+decides. A check that the job refuses ends the run: not checked is not "no alarm".
+
 Every cycle's decision is taken on the same 188 images, and the champion that a promotion
 leaves was chosen on them: the gate's level covers one decision, not the ``cycles`` decisions
 of a run. After the last cycle the champion scores the images once more.
@@ -57,11 +69,15 @@ import numpy as np
 import pandas as pd
 
 from steeldefect_loop import champion, scoring, selection, slices, training
+from steeldefect_perception.protocol import TEMPERATURE_FOLDS
 from steeldefect_platform.contract import DECISIONS_TABLE, KEYS
 
 GATE_CI = str(Path(__file__).resolve().parent / "gate_ci.yaml")
 STRATEGIES = ("typiclust", "random")
 DECISION_JOB = "steeldefect_active_learning/databricks/02_ab_decision.py"
+DRIFT_JOB = "steeldefect_monitoring/databricks/01_drift_check.py"
+#: What the strategy's name takes in ``al_candidates`` when an alarm chose where to look.
+ON_ALARM = "+alarm"
 EXPERIMENT = "steeldefect-loop"
 _URI_VARIABLES = ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI")
 
@@ -176,6 +192,9 @@ class Loop:
             raise ValueError(f"the run labels {wanted} images; the pool holds "
                              f"{len(world.ids('pool'))}")
         self.store, self.world, self.oracle, self.config = store, world, oracle, config
+        self._jobs: Dict[str, Any] = {}
+        if world.campaigns:
+            self._check_campaigns()
         self.experiment_id = experiment_id
         self.run_id = config.run_name
         self.labeled: Dict[str, int] = {}
@@ -185,14 +204,59 @@ class Loop:
         #: The version this run left at @champion, and every version that held it in the run.
         self.champion: Optional[int] = None
         self.champions: List[int] = []
-        self._job = None
         settings = dataclasses.asdict(config)
         settings["gate_config"] = Path(config.gate_config).name
         self._tags = {"loop_run_id": self.run_id, "loop_strategy": config.strategy,
                       "loop_seed": str(config.seed), "loop_config": json.dumps(settings),
                       "git_sha": _git_sha()}
+        if world.campaigns:
+            self._tags["loop_campaigns"] = json.dumps({n: len(c) for n, c in world.campaigns})
 
     # -- the steps --------------------------------------------------------------------------
+
+    def _check_campaigns(self) -> None:
+        """What would stop the run half-way, or leave the second campaign out without a word:
+        said before anything is written."""
+        (reference, first), (name, second) = self.world.campaigns
+        held = len(self.world.of_campaign(name))
+        if self.config.cycles < 1:
+            raise ValueError(f"the campaign {name!r} arrives at the first cycle: the run has none")
+        if self.config.batch > held:
+            raise ValueError(f"a batch of {self.config.batch} images: the campaign {name!r} "
+                             f"holds {held}")
+        if set(self.config.scored) - {"pool", "ab_slice"}:
+            raise ValueError(f"no test image is inspected in campaigns: {self.config.scored} "
+                             f"cannot all be scored")
+        labels = len(self.oracle.initial_set(self.config.initial_per_class, self.config.seed,
+                                             among=self.world.inspected_first()))
+        classes = labels // self.config.initial_per_class
+        if classes < 2 or labels < TEMPERATURE_FOLDS:
+            raise ValueError(f"the campaign {reference!r} gives {labels} labels, of {classes} "
+                             f"class(es), to start with: a head needs {TEMPERATURE_FOLDS}, of two")
+        job = self._script(DRIFT_JOB)
+        job.parameters(reference, name, self.config.run_name)         # the names that it refuses
+        ok, p_min, _ = job.feasible(len(first), len(second), job.DEFAULTS["permutations"],
+                                    job.DEFAULTS["alpha"])
+        if not ok:
+            raise ValueError(f"the drift check refuses {len(first)} coils against {len(second)}: "
+                             f"its smallest p-value would be {p_min:.3g}")
+
+    def _script(self, path: str):
+        """A job's script, the file that the platform's task runs."""
+        if path not in self._jobs:
+            from steeldefect_platform.jobs import _load_script
+
+            self._jobs[path] = _load_script(path)
+        return self._jobs[path]
+
+    def _arrive(self) -> Dict[str, Any]:
+        """The second campaign's inspection reaches the store, and the drift check compares it
+        with the first campaign: what the check found."""
+        (reference, _), (campaign, _) = self.world.campaigns
+        scoring.inspect(self.store, self.world, self.run_id, self.world.of_campaign(campaign))
+        row = self._script(DRIFT_JOB).main(self.store, reference, campaign, run_id=self.run_id)
+        return {"campaign": campaign, "reference": reference, "p_value": float(row["p_value"]),
+                "alarm": bool(row["drift"])}
 
     def _register(self, head, ids: List[str], cycle: int) -> int:
         example = scoring.embeddings(self.store, self.world, ids[:3])
@@ -228,8 +292,11 @@ class Loop:
         scoring.score(self.store, self.world, head, version_uri(self.config.model_name, version),
                       ids, self.labeled)
 
-    def _select(self, cycle: int) -> List[str]:
-        pool = self.world.ids("pool")
+    def _select(self, cycle: int, alarmed: Optional[str] = None) -> List[str]:
+        """The cycle's batch, picked in the whole pool, or in the campaign ``alarmed`` alone if it
+        set off the check. The strategy is then not told of the images labeled in the other one:
+        what they cover is what the alarm puts in doubt."""
+        pool = self.world.ids("pool") if alarmed is None else self.world.of_campaign(alarmed)
         labeled = np.array([i in self.labeled for i in pool])
         if self.config.strategy == "typiclust":
             X = scoring.embeddings(self.store, self.world, pool)
@@ -240,8 +307,9 @@ class Loop:
             scores = [None] * len(picks)
         chosen = [pool[k] for k in picks]
         now = _dt.datetime.now(_dt.timezone.utc)
+        strategy = self.config.strategy + ("" if alarmed is None else ON_ALARM)
         rows = [{"segmentation_id": scoring.segmentation_id(i), "image_id": i,
-                 "al_cycle": cycle, "strategy": self.config.strategy,
+                 "al_cycle": cycle, "strategy": strategy,
                  "score_diversity": None if s is None else float(s),
                  "score_total": None if s is None else float(s), "rank": rank,
                  "selected": True, "model_uri": self.world.backbone_uri, "created_ts": now}
@@ -256,13 +324,6 @@ class Loop:
 
     def _fit(self):
         return training.fit(self.store, self.world, self.config.seed, self.run_id)
-
-    def _job_module(self):
-        if self._job is None:
-            from steeldefect_platform.jobs import _load_script
-
-            self._job = _load_script(DECISION_JOB)
-        return self._job
 
     def _decision(self, dataset_id: str) -> Dict[str, Any]:
         found = self.store.query(
@@ -293,7 +354,9 @@ class Loop:
             raise ValueError("the store already holds labels: a loop run needs a store of its "
                              "own")
         scoring.prepare(self.store, self.world, self.run_id)
-        self._label(self.oracle.initial_set(self.config.initial_per_class, self.config.seed), 0)
+        self._label(self.oracle.initial_set(
+            self.config.initial_per_class, self.config.seed,
+            among=self.world.inspected_first() if self.world.campaigns else None), 0)
         head, ids = self._fit()
         version = self._register(head, ids, 0)
         champion.first_champion(self.store, self.config.model_name, version, self.run_id,
@@ -307,23 +370,26 @@ class Loop:
 
     @_one_step
     def cycle(self, cycle: int) -> Dict[str, Any]:
-        """One cycle: score, select, label, train, slice, decide."""
+        """One cycle: score, select, label, train, slice, decide; before them, at the first
+        cycle, the arrival of the second campaign and its check, if the world has campaigns."""
         if cycle != len(self.history) or cycle < 1:
             raise Refused(f"cycle {cycle} after {len(self.history)} cycle(s)")
         self._check_champion()
+        check = self._arrive() if self.world.campaigns and cycle == 1 else None
+        alarmed = check["campaign"] if check is not None and check["alarm"] else None
         champion_version = self.champion
         champion_head = self._load(champion_version)
         self._score(champion_head, champion_version)
-        self._label(self._select(cycle), cycle)
+        self._label(self._select(cycle, alarmed), cycle)
         head, ids = self._fit()
         version = self._register(head, ids, cycle)
         challenger = self._load(version)
         dataset_id = slices.eval_dataset_id(self.run_id, cycle)
         slices.write_slice(self.store, self.world, self.oracle, champion_head, challenger,
                            champion_version, version, dataset_id)
-        promoted = self._job_module().main(self.store, dataset_id, champion_version, version,
-                                           model_name=self.config.model_name, promote=True,
-                                           config_path=self.config.gate_config)
+        promoted = self._script(DECISION_JOB).main(
+            self.store, dataset_id, champion_version, version, model_name=self.config.model_name,
+            promote=True, config_path=self.config.gate_config)
         expected = version if promoted is not None else champion_version
         now = self._alias()
         if now != expected:
@@ -335,6 +401,8 @@ class Loop:
         record = {"cycle": cycle, "labels": len(ids), "champion_before": champion_version,
                   "challenger": version, **decision, "promoted": promoted is not None,
                   "champion": self.champion}
+        if check is not None:
+            record["check"] = check
         self.history.append(record)
         return record
 

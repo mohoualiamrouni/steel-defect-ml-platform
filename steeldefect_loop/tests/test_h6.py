@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from steeldefect_loop import h6, pilot
+from steeldefect_loop import h6, pilot, selection
 from steeldefect_perception import groups as group_tools
 from steeldefect_perception import protocol
 from steeldefect_platform import provenance
@@ -19,7 +19,8 @@ from steeldefect_platform import provenance
 ROOT = Path(__file__).resolve().parents[2]
 SUMMARY = ROOT / "results" / "neu" / "outputs_loop_h6_neu_summary.json"
 FROZEN = ("steeldefect_loop/h6.py", "experiments/neu/run_loop_h6_neu.py",
-          "steeldefect_loop/gate_neu.yaml")
+          "steeldefect_loop/gate_neu.yaml", "steeldefect_loop/selection.py",
+          "steeldefect_loop/training.py")
 
 
 def test_the_design_s_constants():
@@ -600,6 +601,27 @@ def test_the_runner_s_run_and_its_analysis_only_path_on_the_ci_s_world(tmp_path,
     for name, path in real.items():
         assert (Path(path).exists(), Path(path).stat().st_mtime_ns
                 if Path(path).exists() else None) == untouched[name], f"{name} was written"
+
+
+def test_the_published_initial_sets_and_uniform_arm_are_replayed():
+    """The code of today asks for the images that the run asked for. TypiClust's picks need the
+    embeddings, which are not in the repository: its module and the training node's are
+    frozen, and ``test_loop.py`` checks what the loop hands to it."""
+    from steeldefect_loop.oracle import Oracle
+    from steeldefect_simulator import manifest
+
+    frames = manifest.read()
+    images, oracle = frames["images"], Oracle.from_manifest(frames)
+    pool = sorted(images.loc[images["subset"] == "pool", "image_id"])
+    acquired = json.loads(SUMMARY.read_text(encoding="utf-8"))["acquired"]
+    for seed in h6.SEEDS:
+        by_cycle = acquired["random"][str(seed)]
+        labeled = set(oracle.initial_set(h6.INITIAL_PER_CLASS, seed))
+        assert labeled == set(by_cycle[0]) == set(acquired["typiclust"][str(seed)][0])
+        for cycle in range(1, h6.CYCLES + 1):
+            mask = np.array([i in labeled for i in pool])
+            labeled |= {pool[k] for k in selection.uniform(mask, h6.BATCH, seed)}
+            assert labeled == set(by_cycle[cycle]), (seed, cycle)
 
 
 def test_the_protocol_holds_no_placeholder():
