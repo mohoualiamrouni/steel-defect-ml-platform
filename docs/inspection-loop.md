@@ -97,8 +97,10 @@ pass.
 
 `steeldefect_decision` takes the class probabilities that a head gives to the defects of a coil,
 makes a cutting plan of them, and values that plan under the coil simulator. It only computes: it
-writes to no store, and the loop does not call it. Its pilot has run, on the pool alone
-([plan and results](protocols/h9-pilot.md)).
+writes to no store, and the loop does not call it. Its pilot ran on the pool alone
+([plan and results](protocols/h9-pilot.md)), then H9 on the test
+([protocol and notes](protocols/h9-cutting-regret.md); the result is in the
+[README](../README.md#results-on-public-real-data-neu-det)).
 
 1. **From the class to the grade** (`severity.py`). A defect's severity depends on its class and
    on its area. Only the class is predicted: each defect is taken as found, at its true place, with
