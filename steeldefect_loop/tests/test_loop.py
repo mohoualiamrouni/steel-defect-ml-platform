@@ -11,7 +11,7 @@ import pytest
 
 pytest.importorskip("mlflow")
 
-from steeldefect_loop import champion, ci_embeddings, loop, training  # noqa: E402
+from steeldefect_loop import champion, ci_embeddings, loop, selection, training  # noqa: E402
 from steeldefect_loop import world as world_module  # noqa: E402
 from steeldefect_loop.oracle import Oracle  # noqa: E402
 from steeldefect_loop.scoring import segmentation_id  # noqa: E402
@@ -64,9 +64,16 @@ def _run(folder, frames, world, oracle, config):
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory, frames, world, oracle):
-    folder = tmp_path_factory.mktemp("loop")
-    store, summary = _run(folder, frames, world, oracle, CONFIG)
-    summary["folder"] = folder
+    folder, asked, typiclust = tmp_path_factory.mktemp("loop"), [], selection.typiclust
+
+    def recorded(X, labeled, *rest):
+        asked.append((X, labeled, rest))
+        return typiclust(X, labeled, *rest)
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(selection, "typiclust", recorded)
+        store, summary = _run(folder, frames, world, oracle, CONFIG)
+    summary["folder"], summary["asked"] = folder, asked
     yield store, summary
     store.close()
 
@@ -96,6 +103,18 @@ def test_each_cycle_labels_its_batch_of_pool_images(run, world, frames):
     assert sorted(truth[first]) == sorted(world.class_names)   # one image of each class
     assert [c["labels"] for c in summary["cycles"]] == [6 + BATCH * c for c in range(CYCLES + 1)]
     assert summary["labels"] == 6 + BATCH * CYCLES
+
+
+def test_the_strategy_is_handed_the_whole_pool_and_its_labels(run, world):
+    """What H6's TypiClust arm was handed: the pool's vectors in the order of the ids, the
+    images labeled before the cycle, the batch, the seed and the cycle."""
+    store, summary = run
+    pool, cycle_of = world.ids("pool"), _labels(store).set_index("image_id")["al_cycle"]
+    assert [rest for _, _, rest in summary["asked"]] == [(BATCH, CONFIG.seed, c)
+                                                         for c in range(1, CYCLES + 1)]
+    for X, labeled, (_, _, cycle) in summary["asked"]:
+        assert (X == world.vectors[world.rows_of(pool)]).all()
+        assert labeled.tolist() == [cycle_of.get(i, CYCLES + 1) < cycle for i in pool]
 
 
 def test_each_head_is_registered_with_its_training_images(run, world):
@@ -430,6 +449,6 @@ def test_the_world_reads_no_column_that_tells_a_class(frames, world):
     again = world_module.from_manifest(reduced, vectors, world.backbone_uri,
                                        world.source_version)
     for field in ("image_ids", "subset", "scored", "coil_of", "position", "coil_size",
-                  "backbone_uri", "source_version", "class_names", "alpha"):
+                  "backbone_uri", "source_version", "class_names", "alpha", "campaigns"):
         assert getattr(again, field) == getattr(world, field), field
     assert (again.vectors == world.vectors).all()
