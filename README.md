@@ -21,7 +21,7 @@ profiles.
 | **Flatness clustering** | coil flatness profiles: statistical and ROCKET / MiniRocket features, k-means clustering (GMM, HDBSCAN and others as options); three Databricks jobs extract the features, train and register a model version, and assign new coils with the version the `@champion` alias points at, which only a person moves | `flatness_clustering/` |
 | **Platform** | OBT schema, jobs DAG, MLflow registry, ingestion, a drift check of one campaign against a reference | `steeldefect_platform/`, `databricks.yml` |
 | **Inspection loop** | the loop's perception (a frozen DINOv2 backbone and a calibrated head), the coil simulator that places NEU-DET's images on simulated coils, and the loop itself: annotation oracle, TypiClust, training node, A/B gate, champion moves | `steeldefect_perception/`, `steeldefect_simulator/`, `steeldefect_loop/` |
-| **Cutting decision** | from a head's class probabilities to the cutting plan of a coil, and what that plan loses to the best one under the coil simulator (the cutting regret; no result yet) | `steeldefect_decision/` |
+| **Cutting decision** | from a head's class probabilities to the cutting plan of a coil, and what that plan loses to the best one under the coil simulator (the cutting regret: a pilot on the pool, and no plan made yet for an image of the test) | `steeldefect_decision/` |
 | **Serving** | the perception model exported to ONNX and served with ONNX Runtime: an inference API, a batch mode and a container | `steeldefect_serving/` |
 | **Monitoring** | a drift test that permutes whole coils, and novelty scores for a defect class the head never saw | `steeldefect_monitoring/` |
 
@@ -340,8 +340,8 @@ had one:
 - The simulator (its near-duplicate search on 16 and 17 December; `docs/simulator.md`) read the
   pixels, the classes and the annotated boxes of all 1,800 images, these 360 included, and drew the
   split from its groups, with 60 test images per class. The synthetic checks made before H5-G, and
-  later before the pilot and H6, used the test's classes and units. None of this scored a model on
-  them.
+  later before H6's pilot and H6, used the test's classes and units, and H9's pilot the sizes of its
+  units, class by class. None of this scored a model on them.
 - H5-G scored all of them, once (`docs/protocols/h5g-perception-by-group.md`). Its run first computed
   H5 again, H5's 72 included, to check that H5's numbers came back; its audit (exploratory) read those
   predictions. After the run no head of H5-G scored them again, but the stored predictions were read
@@ -488,9 +488,40 @@ results above.
 The cutting regret, what the plan made from a head's predictions loses to the best plan had the
 severities been known, can be computed under the coil simulator (`steeldefect_decision`,
 [docs/inspection-loop.md](docs/inspection-loop.md#the-cutting-decision-and-its-regret)). A head that
-makes no error has one too: only the difference between two heads says what perception is worth. No
-result is published yet: the regret has only been explored on the pool's images, and the test has not
-been read for it. The loop does not make cutting plans. The monitoring has its own section below.
+makes no error has one too: only the difference between two heads says what perception is worth.
+
+A pilot on the pool alone, made before the test of this question (H9, still to be registered), put a
+size on that difference ([its plan and its results](docs/protocols/h9-pilot.md)). Values are in m²
+of grade A, the best one: a square metre of B counts for 0.7, of C for 0.4, of scrap for 0.05. With
+a cut priced at 10, the plans made with the loop's last champion (17 to 50 labels; in one run of 20,
+still the first) are worth 1.86 m² a coil more than those made with its first (6 labels): 0.15% of
+what a coil is worth, and 81% of what the first champion's plans lose to those made with the true
+classes. The 95% interval, 1.55 to 2.18, counts the runs, the images and their random placements on
+the coils, and nothing else. The sign was expected, since the simulator makes a defect's severity
+depend on its class. The size rests on choices:
+
+- **The simulator's rule**, set by hand, gives each class a severity. With the same six severities
+  dealt to the classes in 50 other orders, and the severity model taught again by each, the gain
+  goes from 0.3 to 2.1 m² (median 1.2), against 2.0 in the simulator's own order on the same coils.
+- **The price of a cut**: the gain is 1.1 m² at half the price and 3.3 at twice.
+- **How a plan is made**: here, for the highest expected value. The rule first designed trusts the
+  likeliest severity. It gives 2.7 m² (0.3 to 5.0), without a gain shown on any of the pool's three
+  folds alone, and it was replaced after explorations on these same images.
+
+A better head does not always make a better plan:
+
+- **On a coil with a scrap band**, a stretch of 8 to 25 m where the simulator raises every defect to
+  scrap, the last champion's plans are worth 0.80 m² less than the first's (95% interval 0.58 to
+  1.02, a rough one: 0.40 to 1.20 with the noise of the coils left in). No plan foresees a band. The
+  gain above counts these coils for the 15% that they are.
+- **With a severity model that is wrong.** This model gives the chance of each grade from a defect's
+  class and area; about 790 defects whose class and severity are known taught it. When the
+  severities are dealt otherwise and it is not taught again, the last champion's plans are worth
+  less than the first's in 47 of the 50 orders.
+
+No plan has been made yet for an image of the test: of the test, the pilot used the sizes of the
+near-duplicate units alone. The loop does not make cutting plans. The monitoring has its own section
+below.
 
 ## Serving
 
@@ -707,7 +738,8 @@ steeldefect_serving/     ONNX export, ONNX Runtime API and batch mode, container
 steeldefect_monitoring/  drift test permuting whole coils, novelty scores
 Dockerfile             the serving container (runtime only, model mounted read-only)
 databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
-experiments/neu/       the runners of the NEU-DET runs: P1 and P2, H5 to H8, the served model
+experiments/neu/       the runners of the NEU-DET runs: P1 and P2, H5 to H8, the served model, the
+                       pilot of H9
 results/neu/           their summaries, tracked; checks/: the calibration records
 docs/                  deploy runbook, model card, the simulator's rules, and the details of
                        the NEU-DET runs, the loop, serving and monitoring

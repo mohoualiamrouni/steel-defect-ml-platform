@@ -248,3 +248,7 @@ fair null; it is not.
   `docs/provenance/moves.json` lists each edited line and `tests/test_provenance.py` replays them.
 - **The analysis that permutes the bases (27/12/2026).** It comes with the pilot of the cutting
   regret, after the pull request that adds the regret's computation (`docs/inspection-loop.md`).
+- **Its result (28/12/2026).** The declared order of the bases is among those that make the class
+  worth the most to a cutting plan: one of 50 other orders gives a larger gain, and their median
+  gives 60% of the declared one's. It is in the pilot's plan, item 9 of the Results
+  ([h9-pilot.md](protocols/h9-pilot.md#results)).

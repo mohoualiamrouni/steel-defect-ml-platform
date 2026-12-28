@@ -284,3 +284,246 @@ of labels. They are compared with the declared setting, computed in the same way
 ## Results
 
 (Written after the run, below this line; the text above does not change.)
+
+The pilot ran once and without a stop, from 20:29 on 27 December 2026 to 00:09 on the 28th, from
+commit `a65e327`, which `origin/feat/cutting-regret-pilot` held before the run: 402 tasks in 13,225
+s, on three processes of one thread each, with the lock's libraries. The heads fitted again gave the
+stored classes, image by image. The summary, `outputs_regret_pilot_neu_summary.json`, records the
+plan's SHA-256 (`886a21be…`), the digests of the code, of the manifest and of the other inputs, the
+same before the first task and after the last, and the environment.
+
+The numbers follow the items of the plan. Values are in m² of grade A a coil unless said otherwise,
+square brackets are 95% intervals, and an error after ± is a standard error. "The three folds" is
+their mean, and three numbers in parentheses after a mean are the folds'. What was *looked at after
+the run* is exploratory and in no rule. It takes other layouts than the pilot's unless said
+otherwise, and one last champion a run, as items 8 to 11 do (but in item 6, whose look averages each
+run over its five heads as that item does). Its code is
+`experiments/neu/run_regret_pilot_after_neu.py`, and its numbers are in
+`outputs_regret_pilot_after_neu_summary.json`.
+
+**Both checks passed: H9 can be registered.** The announced error does not look too small (the SD of
+z is 0.89 for Δ and 0.85 for ρ, so k = 1 for both), and a world where the class says nothing gives
+no gain (−0.01).
+
+**1. The error formula.**
+
+| α |  | Datasets | SD of z | k | Intervals that hold the mean | SD of the estimates | Announced error | Its parts: runs / images / layouts | Mean by fold |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | Δ | 60 | 0.89 | 1.00 | 100% | 0.23 | 0.26 | 0.17 / 0.19 / 0.03 | 2.01, 1.71, 1.35 |
+| 1 | ρ | 60 | 0.85 | 1.00 | 98% | 0.053 | 0.071 | 0.059 / 0.038 / 0.004 | 0.79, 0.81, 0.80 |
+| 0.1 | Δ | 30 | 0.88 | 1.00 | 100% | 0.17 | 0.21 | 0.14 / 0.15 / 0.03 | 1.70, 1.32, 1.09 |
+| 0.1 | ρ | 30 | 0.76 | 1.00 | 100% | 0.055 | 0.073 | 0.058 / 0.043 / 0.005 | 0.78, 0.82, 0.81 |
+| 10 | Δ | 30 | 0.89 | 1.00 | 100% | 0.24 | 0.28 | 0.19 / 0.21 / 0.03 | 2.18, 1.82, 1.48 |
+| 10 | ρ | 30 | 0.74 | 1.00 | 100% | 0.053 | 0.070 | 0.057 / 0.040 / 0.004 | 0.77, 0.82, 0.81 |
+
+At α = 1, the announced variance is 1.3 times that of the datasets' estimates for Δ, and 1.8 times
+for ρ. With 57 degrees of freedom, the 95% intervals of these ratios go from 0.9 to 1.8 and from 1.2
+to 2.5: the formula announces too much for ρ, and for Δ it may be right. One dataset of the 60 is
+far from its fold's mean for ρ, by 3.8 announced errors: its estimate, 0.93 for a mean of 0.80, has
+the smallest announced error of all (0.035). ρ can hardly exceed 1, and this case says that its
+interval may be too short near that end.
+
+**2. The gain and ρ.**
+
+|  | Fold 0 | Fold 1 | Fold 2 | The three folds |
+|---|---|---|---|---|
+| Δ, m² a coil | 2.25 [1.60, 2.89] | 1.84 [1.30, 2.38] | 1.50 [1.05, 1.96] | 1.86 [1.55, 2.18] |
+| ρ | 0.80 [0.69, 0.90] | 0.82 [0.76, 0.89] | 0.81 [0.72, 0.90] | 0.81 [0.76, 0.86] |
+| Δ, % of W(first) | 0.18 [0.13, 0.23] | 0.15 [0.10, 0.19] | 0.12 [0.08, 0.16] | 0.15 [0.12, 0.17] |
+| Δ, no coil a band | 2.76 [2.04, 3.49] | 2.26 [1.66, 2.86] | 1.97 [1.48, 2.47] | 2.33 [1.98, 2.69] |
+| Δ, every coil a band | −0.69 [−1.07, −0.30] | −0.55 [−0.96, −0.14] | −1.15 [−1.51, −0.80] | −0.80 [−1.02, −0.58] |
+| Δ, severities drawn once | 2.74 [1.57, 3.91] | 2.44 [1.08, 3.80] | 1.79 [0.48, 3.10] | 2.32 [1.58, 3.06] |
+| Error of Δ: runs / images / layouts | 0.18 / 0.25 / 0.04 | 0.13 / 0.22 / 0.04 | 0.13 / 0.17 / 0.03 | 0.09 / 0.12 / 0.02 |
+| Error of ρ: runs / images / layouts | 0.015 / 0.047 / 0.005 | 0.012 / 0.029 / 0.004 | 0.033 / 0.028 / 0.004 | 0.013 / 0.021 / 0.003 |
+
+A coil has 1,507 m² on average and is worth 1,262 m² of grade A with the first champions' plans. The
+explorations gave a gain of 2.37 on fold 0 and of 1.87 on fold 1, on other layouts of the same
+images: the pilot finds 2.25 and 1.84. On the severities drawn once the gain is 0.46 larger, 1.4
+times the error that this draw adds.
+
+The gain of a run, averaged over its five heads in the shares of H6's last champions, goes from 0.6
+to 4.6 m² over the 60 runs (3 folds × 20 seeds). This average hides the runs that gain nothing.
+Looked at after the run, on 40 layouts a fold, with one last champion a run as H9 will have: 56 runs
+gain, 3 are at 0 (on each fold, the one that keeps its first champion) and one loses 0.4 m².
+
+**On a coil with a scrap band, the better champion loses.** No plan knows of the band. Looked at
+after the run, on 20 layouts a fold: the last champions' plans make half a cut less a coil (14.7
+against 15.2) and leave 20 to 29 m² of strip more in the pieces that hold a defect, so a band spoils
+more of the coil when it covers one of these: 40 to 41 m² of strip against 35 to 36, a loss of 21.1
+to 21.2 m² of grade A against 17.5 to 18.3. The gain counts such coils for the 15% that they are.
+The interval of this loss is rough: the part of its error that comes from the images (0.08, 0.13 and
+0.08 by fold) is smaller than the noise of the coils that was taken off it (0.27, 0.26 and 0.30).
+With this noise left in, it would be [−1.20, −0.40].
+
+**3. The gain by labels.**
+
+| Plans made with | W − W(6 labels), m² a coil | By fold |
+|---|---|---|
+| the class unknown | −4.18 | −3.95, −4.35, −4.26 |
+| 17 labels | +1.75 | +2.15, +1.72, +1.37 |
+| 28 labels | +2.10 | +2.47, +2.09, +1.74 |
+| 39 labels | +2.20 | +2.62, +2.16, +1.81 |
+| 50 labels | +2.24 | +2.68, +2.20, +1.84 |
+| H6's mix of last champions | +1.86 | +2.25, +1.84, +1.50 |
+| the true classes | +2.30 | +2.82, +2.23, +1.86 |
+| the rule's own chances | +2.84 | +3.34, +2.92, +2.24 |
+
+From one number of labels to the next: 1.75 [1.43, 2.06] from 6 to 17, 0.35 [0.21, 0.50] from 17 to
+28, 0.10 [0.04, 0.16] from 28 to 39 and 0.04 [0.00, 0.08] from 39 to 50. With 17 labels the plans
+gain 76% of what the true classes would bring, with 50 labels 97%.
+
+The first champion had done most of the work: the plan made without knowing any class loses 6.49
+[5.75, 7.22] to the plan made with the true classes. Six labels, one a class, take away 64% of that
+loss, and the loop's labels another 29%.
+
+**4. The costs and α.**
+
+| Cost | α | Δ | ρ | No band | A band | Drawn once | Over a surer first | Steps: 6–17, 17–28, 28–39, 39–50 | True classes − first |
+|---|---|---|---|---|---|---|---|---|---|
+| 10 | 1 | 1.86 [1.55, 2.18] | 0.81 ± 0.02 | 2.33 ± 0.17 | −0.80 ± 0.11 | 2.32 ± 0.35 | 1.22 ± 0.13 | 1.75, 0.35, 0.10, 0.04 | 2.30 |
+| 5 | 1 | 1.11 [0.92, 1.29] | 0.81 ± 0.02 | 1.34 ± 0.10 | −0.22 ± 0.07 | 1.25 ± 0.18 | 0.75 ± 0.08 | 1.03, 0.21, 0.06, 0.03 | 1.37 |
+| 20 | 1 | 3.34 [2.78, 3.90] | 0.81 ± 0.03 | 4.31 ± 0.29 | −2.19 ± 0.26 | 3.88 ± 0.61 | 2.18 ± 0.24 | 3.13, 0.62, 0.17, 0.07 | 4.11 |
+| 40 | 1 | 5.32 [4.45, 6.18] | 0.82 ± 0.02 | 7.32 ± 0.46 | −6.06 ± 0.43 | 5.62 ± 1.01 | 3.52 ± 0.38 | 5.01, 0.96, 0.27, 0.10 | 6.50 |
+| 10 | 0.1 | 1.55 [1.29, 1.82] | 0.82 ± 0.03 | 2.09 ± 0.14 | −1.50 ± 0.14 | 1.84 ± 0.32 | 1.05 ± 0.12 | 1.46, 0.27, 0.09, 0.03 | 1.90 |
+| 10 | 10 | 1.99 [1.64, 2.34] | 0.81 ± 0.02 | 2.44 ± 0.18 | −0.56 ± 0.13 | 2.32 ± 0.36 | 1.29 ± 0.14 | 1.86, 0.39, 0.10, 0.05 | 2.47 |
+
+"Drawn once" is the gain on the severities drawn once, "Over a surer first" that of item 5. As a
+share of W(first), the gain is 0.08%, 0.29% and 0.56% at a cost of 5, 20 and 40, and 0.12% and 0.16%
+at α = 0.1 and 10. The rest of items 2 and 3 at these settings (fold by fold, with the parts of the
+errors and the worth of the references) is in the summary, under `studies`.
+
+ρ does not move with the price of a cut nor with α: 0.81 or 0.82 everywhere. The gain grows with the
+price, less than in proportion, and a little with α, on each fold.
+
+**5. The confidence of the first champion.** The heads on 17 labels have a median temperature of
+0.511, 0.732 and 0.618 on the three folds, and of 0.618 over the sixty, which H9 will take. Over
+first champions put at their fold's temperature, the gain is 1.22 [0.95, 1.49]: about a third of the
+gain comes from their lack of confidence, not from their errors.
+
+**6. The other policies.** The design's plan gains 2.67 [0.29, 5.04]: 1.11, 1.93 and 4.97 by fold,
+each with an interval that holds 0. Its cautious variant gains 0.66 [0.46, 0.85]. The declared
+plan's gain is not the largest: it is the one with the smallest error for its size (8% of it,
+against 43% and 14%). A fold is a little smaller than the test (194 units against 208): with the
+design's plan, H9's criterion would have failed on each of the three; with the declared plan it
+holds on each, and with the cautious variant too. What rule 3 expects of H9 is thus owed to
+amendment 2, which set the design's plan aside. On the first 20 layouts of fold 0, where the
+explorations' draft gave 3.3 and 1.0 for these two policies, the package gives 1.0 and 0.8 (looked
+at after the run): the gap comes from the draft.
+
+**7. The promises.** The area expected to be of a worse grade than its piece was promised, in m² a
+coil:
+
+| Cost | α | First | Last | True classes |
+|---|---|---|---|---|
+| 10 | 1 | 7.0 | 10.2 | 10.7 |
+| 5 | 1 | 4.5 | 6.4 | 6.7 |
+| 20 | 1 | 11.4 | 17.0 | 18.0 |
+| 40 | 1 | 19.1 | 29.7 | 31.4 |
+| 10 | 0.1 | 7.1 | 10.6 | 11.4 |
+| 10 | 10 | 7.0 | 10.1 | 10.6 |
+
+The better the classes, the more area falls short: 0.5% of the coil with the first champions, 0.7%
+with the last. A surer head promises more. Looked at after the run, on 20 layouts a fold: of the
+pieces that hold a defect, 91 m² a coil are promised grade B with the last champions against 43 with
+the first, and 28 m² are promised as scrap against 46. Of the area of these pieces that is promised
+better than scrap, 4.8% falls short with the last champions and 4.0% with the first, where a belief
+of 90% allows 10%.
+
+The scrap bands make half of the shortfall or more (looked at after the run): without them it would
+be 3.1 and 5.1 m² on these 20 layouts a fold, and 4.4 and 7.5 at a cost of 20 with the heads on 6
+and 17 labels. The 2.9 and 5.2 of the explorations came from an early draft, at that cost and for
+these heads; the rest of the gap was not traced.
+
+**8. The severity intervals.** The share of the fold's severities that they hold, out of the bands:
+
+| Classes from | Severities drawn | Noise integrated | The criterion would fail | Drawn, by fold |
+|---|---|---|---|---|
+| the first champions | 86.1% | 86.1% | 44% | 86.9%, 86.5%, 84.9% |
+| the last champions | 89.5% | 89.5% | 12% | 90.7%, 89.5%, 88.1% |
+| the truth | 90.0% | 90.3% | 10% | 91.7%, 89.9%, 88.5% |
+
+The failures are counted on 60 images of each class, as on the test. The shares are over the fold's
+images, of which few are of pitted_surface and of scratches. Looked at after the run, with the noise
+integrated: the intervals hold the severities of these two classes more often than the average
+(93.6% and 92.1% against 89.5%, with the classes of the last champions). When each class weighs
+the same, they hold 87.1% of the severities with the classes of the first champions, 90.2% with
+those of the last and 90.8% with the true ones.
+
+With the classes of the last champions, the design's criterion (87 to 93%) would fail by chance in
+about one test in nine. With those of the first it would fail in 44% of the tests, and not by chance
+alone: the share to expect is at the criterion's lower end. On fold 0 with the true classes, the
+intervals hold 91.0% with the noise integrated, where the explorations' draft held 92.5%: the
+criterion would fail there in 15% of the tests, not in four out of ten.
+
+**9. The controls.**
+
+- *The class says nothing*: a gain of −0.01 (0.00, −0.01 and −0.01 by fold), against 1.88 at the
+  declared setting on the same coils.
+- *Other orders of the bases*:
+
+| 50 other orders | Smallest, quartiles, largest | Below the declared order's |
+|---|---|---|
+| Δ, the severity model taught again | 0.34, 0.81, 1.21, 1.45, 2.11 | 49 of 50 (declared: 2.02 (2.65, 1.74, 1.66)) |
+| ρ, the severity model taught again | 0.41, 0.64, 0.76, 0.81, 0.90 | 40 of 50 (declared: 0.82) |
+| Δ, the severity model left wrong | −10.56, −7.61, −4.77, −2.27, 1.04 | 50 of 50; 47 are under 0 |
+
+**The declared order is among the most favourable ones.** One order of the 50 gives more (2.11),
+three give the same to within 0.01, and the median gives 1.21 against 2.02. These are means over 5
+layouts a fold, without an interval: the layouts alone move one by about 0.13. None gives a loss as
+long as the severity model is taught again.
+
+**When the severity model is left wrong, to know the class better does harm.** In 47 orders of the
+50 the last champions' plans are worth less than the first's, and in the same 47 so are the plans
+made with the true classes. Against the first champions, the medians over the 50 orders are −4.77 m²
+a coil for the last champions and −6.06 for the true classes. (ρ is then defined in two orders only,
+those where the true classes gain on each fold.)
+
+**10. What the severity model is given.**
+
+| Measured defects | Δ: mean of the 8 draws (smallest to largest) | ρ | Loss due to the class, first champions |
+|---|---|---|---|
+| 60 | 0.83 (0.62 to 1.00) | 0.82 | 1.02 |
+| 120 | 1.43 (1.26 to 1.71) | 0.80 | 1.79 |
+| 240 | 1.82 (1.72 to 1.93) | 0.82 | 2.24 |
+| all of them, resampled | 1.74 (1.63 to 1.86) | 0.82 | 2.12 |
+| all of them (declared) | 1.88 (by fold: 2.26, 1.81, 1.56) | 0.83 | 2.28 |
+
+The loop's labels are worth less than half as much with 60 measured defects. With the area unknown
+the gain is 1.76 (2.04, 1.70, 1.53), and 1.84 (2.22, 1.73, 1.59) when it is read with an error of
+40%, against 1.88 on the same coils.
+
+**What the chain is given can weigh more than the labels.** The numbers above compare heads that
+share a severity model. They do not say what the chain itself loses when it is given less, which the
+plan's limits expected of this item, and the pilot's summary does not hold it. Looked at after the
+run, on 20 layouts a fold: the last champions' plans lose 5.3 m² a coil with 60 measured defects
+instead of all, 2.8 with 120 and 0.7 with 240 (means of the pilot's 8 draws), 2.8 without the areas
+and 1.2 when these are misread. The loop's labels bring 1.9 m² on these coils: to lack the areas, or
+to have 120 measured defects only, costs more than they bring. (The explorations had 6.0 and 6.5 m²
+without the areas on two folds, for the plans made with the true classes, at a cost of 20.)
+
+**11. The shape of the plans.** With sheets of the whole width only, the gain is 2.40 (2.81, 2.38,
+2.02) against 1.88. On the grid of 200 × 40, it is 1.75 (2.11, 1.62, 1.51) against 1.90 on the same
+coils.
+
+**What the rules give.**
+
+- *Rule 1*: k = 1 for Δ and for ρ, at α = 1, at 0.1 and at 10.
+- *Rule 2*: on the test, H9 is expected to find Δ = 1.69 (SD 0.32), with a 95% interval from 1.06 to
+  2.32, and ρ = 0.80 (SD 0.06), from 0.68 to 0.92. Δ is less than the pilot's 1.86 because the
+  test's units are larger than the folds': a coil holds fewer of them (11.9 against 13.9). The
+  severity model's part is an SD of 0.12 for Δ and of 0.014 for ρ.
+- *Rule 3*: the power is 1.00, and 1.00 again when the true gain is one standard error under the
+  prediction. H9's test is expected to hold.
+- *Rule 4*: the gain where the class says nothing is −0.01, under the bound of 0.2, in the mean and
+  in each fold.
+- *Rule 5*: no setting changes.
+
+Read within the plan's limits: under this simulator and on this pool, what the loop's labels add to
+the first champion is worth about 1.9 m² of grade A a coil, 0.15% of its value. That is four fifths
+of what the first champion's plans lose to those made with the true classes, and about a third of it
+comes from the first champion's lack of confidence, not from its errors. The size rests on an order
+of the bases that favours it (the median order gives 60% of it), on the price of a cut, on how the
+plan is made (amendment 2), and on what the chain is given: the area of each defect, and a
+severity model taught by about 790 defects whose class and severity are known. The better champion
+loses on a coil with a scrap band, and in most orders when the severity model is wrong. No plan was
+made for an image of the test, and no prediction on it was read.
