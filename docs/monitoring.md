@@ -6,10 +6,12 @@ simulator's coils, H7 and the limits of an alarm. This file holds the rest.
 The power below comes from the run of the pre-registered protocol
 ([D2 and D4](protocols/h7-monitoring.md), published without a criterion; summary in
 `results/neu/outputs_monitoring_neu_summary.json`), on the served model's embeddings of NEU-DET's
-images, no test image among them. A unit is a near-duplicate group or a lone image. A stream is one
-draw of a reference and of a current window of whole simulated coils (20 and 10 coils), or of two
-cohorts of units (200 and 100 units, one image of each). Each power, those of the class-mixture shifts
-included, is over 200 streams, with a Monte Carlo standard error of at most 0.036.
+images, no test image among them. A unit is a near-duplicate group or a lone image, by the
+simulator's search; the 777 units are 409 places ([neu-photographs.md](neu-photographs.md)). A
+stream is one draw of a reference and of a current window of whole simulated coils (20 and 10
+coils), or of two cohorts of units (200 and 100 units, one image of each). Each power, those of the
+class-mixture shifts included, is over 200 streams, with a Monte Carlo standard error of at most
+0.036.
 
 Power, the share of streams that alarm when every current image is changed:
 

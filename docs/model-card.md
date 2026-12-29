@@ -94,8 +94,11 @@ numbers, not the served path's. Nothing here is a line-rate claim.
   either to be better (H7, [protocols/h7-monitoring.md](protocols/h7-monitoring.md)). The service
   computes no distance. The `confidence` it returns is this head's maximum softmax probability, after
   the temperature; no threshold on it was validated.
-- **Few labels, one dataset.** The head saw 17 labels. NEU-DET is mostly overlapping crops (61%
-  of its images fall into near-duplicate groups). H6's test is group-disjoint from the pool.
+- **Few labels, one dataset.** The head saw 17 labels. NEU-DET is mostly overlapping crops: 1,586 of
+  its 1,800 images show a place that another one shows ([neu-photographs.md](neu-photographs.md)).
+  H6's test shares with the pool none of the near-duplicate groups that the simulator's search had
+  found. Still, 30 of its 360 images are of a place that one of these 17 shows, and 3 of them show
+  part of the same steel: the scores above may be higher than on new steel.
 - **Preprocessing as in training.** Images go through Pillow's `convert("RGB")`: an alpha channel
   is dropped and EXIF orientation is not applied. 16-bit, 32-bit and float images are refused.
 

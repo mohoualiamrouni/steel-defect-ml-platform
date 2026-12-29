@@ -289,3 +289,13 @@ above this heading (`42dca30e…`), and a test compares it.
   labels; its results are not in the repository. The simulator's search and split (16 and 17
   December) read the pixels, the classes and the annotated boxes of all 1,800 images, and scored no
   model. No number of H6 changes. The README's list of the reads of these images holds them all.
+- **The split puts images of one place on both sides (added on 30 December 2026).** The groups that
+  it keeps whole are not the places of steel: the search that made them had missed 2,529 of 3,680
+  pairs. At least 185 of the 360 images of the test show steel that an image of the pool shows. The
+  sets of 17 labels show the places of 50 of them on average with uniform draws, and of 55 with
+  TypiClust; they share steel with at least 6 and 5. The 208 units that the intervals count are 147
+  places: the intervals are likely too narrow. Both strategies pick in one pool and are scored on
+  the same images; which of them gains more from the places that the pool and the test share is not
+  known. No reading above changes, and none is tested again:
+  [neu-photographs.md](../neu-photographs.md) says what was found, and an analysis of its own, its
+  plan first, will give this difference with the places as units.

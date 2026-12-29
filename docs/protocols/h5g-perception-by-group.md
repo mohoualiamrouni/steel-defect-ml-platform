@@ -275,3 +275,13 @@ the text above this heading with it.
   now is, because `groups.FROZEN` still names the old path and `groups.py` stays as it was (H8's
   calibration records its digest). `docs/provenance/moves.json` lists each edited line and
   `tests/test_provenance.py` replays them.
+- **The split puts images of one place on both sides (added on 30 December 2026).** The groups that
+  it keeps whole are not the places of steel: the search that made them had missed 2,529 of 3,680
+  pairs. At least 185 of the 360 images of the test show steel that an image of the pool shows, and
+  the labeled sets show the places of 55 to 119 of them, and share steel with at least 7 to 36. The
+  208 groups that the interval counts are 147 places: the interval is likely too narrow, and it
+  holds 0 as it is. The audit of H5's leaks rests on the same search: of the 6,229 cases that it
+  took for unlinked, 1,435 are of a place that the labeled set shows, 269 of them linked to one of
+  its images. No reading above changes, and none is tested again:
+  [neu-photographs.md](../neu-photographs.md) says what was found, and an analysis of its own, its
+  plan first, will give this difference with the places as units.

@@ -335,3 +335,10 @@ readings*.
   before: placed exactly, they make Δ̂ 1.7552 instead of 1.7555 and move no other gain of the
   declared setting by 0.01. To check how plans are valued, it valued those of three runs on 50 coils
   by simulation. No setting or rule was changed because of these looks.
+- **The split puts images of one place on both sides (added on 30 December 2026).** The groups that
+  it keeps whole are not the places of steel: the search that made them had missed 2,529 of 3,680
+  pairs. At least 185 of the 360 images of the test show steel that an image of the pool shows, and
+  the 208 units that the interval counts are 147 places: the interval is likely too narrow. The
+  simulator lays a unit on one coil, so two images of one place can lie on two. No reading above
+  changes, and none is tested again: [neu-photographs.md](../neu-photographs.md) says what was
+  found.

@@ -735,6 +735,164 @@ def test_the_tables_of_the_page_give_the_tracked_counts(tracked):
     assert len(rows) == 6 + 5 + 5 + 7 and [r for r in rows if r not in page] == []
 
 
+def test_the_pages_repeat_the_tracked_counts(tracked):
+    """What the texts say of the photographs, the notes under the protocols included."""
+    def places(key):
+        return f"{units[key]['groups_published']} {{}} {units[key]['places']} places"
+
+    def shown(run, value="mean", what="of_a_place_of_one"):
+        return f"{labels[run][what][value]:.0f}"
+
+    def steel(run, value="mean"):
+        return shown(run, value, "linked_to_one")
+
+    of, images, pairs = tracked
+    links, split, labels = of["links"], of["published_split"], of["published_labels"]
+    test, units, its = split["test"], split["units"], of["published_pairs"]
+    missed, between, light = its["missed"], of["between_photographs"], links["light"]
+    had = its["linked_there"] + its["linked_elsewhere"]
+    cases, over = labels["h5_cases_taken_for_unlinked"], of["crops_that_overlap"]
+    share, defects = test["share_of_the_pixels_that_pool_images_show"], of[
+        "defects_under_two_lights"]
+    alone = links["the_only_way_between_two_crops_of_these"]
+    marks, apart = of["marks_alone"]["pairs"], of["marks_alone"]["between_two_places"]
+    quarter, theirs = (k["with_a_quarter_in_common"] for k in (between, apart))
+    at, ends = {Path(r["file"]).stem: i for i, r in enumerate(images)}, [
+        (float(k["grain"]), k["first"], k["second"]) for k in [*pairs, *marks]]
+    from_a_level = [len(set(strips.groups(len(images), [
+        (at[a], at[b]) for grain, a, b in ends if grain >= level]).tolist()))
+        for level in (0.4, 0.7)]
+    largest = Counter(r["group"] for r in images).most_common(2)
+    listed = {r["file"]: r for r in runner.read_table("neu_images.csv")}
+    once = [r["place"] for r in images if listed[r["file"]]["group"] == "neu-0023"]
+    few = {name: Counter(r["place"] for r in images if r["name"] == name and listed[
+        r["file"]]["subset"] == "test") for name in of["names"]}
+    twice = (f"{of['photographs']['all']} photographs at most, which show {of['places']['all']} "
+             "places")
+    linked = (f"{test['linked_to_a_pool_image']} of the 360 images of the test show steel that an "
+              "image of the pool shows")
+    all_but = f"had missed {links['all'] - had:,} of {links['all']:,} pairs"
+    three = ("h5g", "h6_random_17", "h6_typiclust_17")
+    at_least = "At least {}, {} and {} of these, on average, share steel".format(*map(steel, three))
+    h7 = (f"learned from {shown('h7', 'least', 'images_in_a_set')} to "
+          f"{shown('h7', 'most', 'images_in_a_set')} images of {{}} pool, which show the places of "
+          f"{shown('h7', 'least')} to {shown('h7', 'most')} of the {labels['h7']['scored_on']}")
+    pilots = (f"{places('pool').format('units are')}, and at least "
+              f"{steel('pilots_whole_pools', 'least')} to {steel('pilots_whole_pools', 'most')} "
+              f"of the {labels['pilots_whole_pools']['scored_on']} images")
+    again = of["images_seen_again_in_a_split_by_file"]
+    said = {
+        "docs/neu-photographs.md": (
+            twice, f"There are {of['groups']['all']} at most",
+            f"the largest groups hold {largest[0][1]} images and {largest[1][1]}",
+            f"The {links['all']:,} pairs that show one steel",
+            f"the strongest one leads by {of['beside_chance']['strongest_mirrored']:.0f}.",
+            f"Of the {links['all'] + len(marks):,} pairs that meet the first condition, "
+            f"{links['all']:,} do",
+            f"from 0.4 to 0.7 would give {from_a_level[0]} to {from_a_level[1]} places",
+            f"The {len(marks)} pairs left are not chance",
+            f"In {len(marks) - apart['links']} pairs, the light has changed the grain",
+            f"In the {apart['links']} others, some marks agree",
+            f"{apart['pairs_of_photographs']} pairs of photographs. If these showed one steel, "
+            f"{theirs['pairs']} pairs of their crops would share a quarter of their pixels or "
+            f"more; {theirs['linked']} of them have the lead of a link",
+            f"all such pairs have it, {quarter['pairs']} of {quarter['pairs']}.",
+            f"No count of this page takes these {apart['links']} pairs for one steel",
+            *(f"at two places of one photograph, {rows} rows apart"
+              for rows in apart["at_two_places"]),
+            f"{again['linked_to_a_training_image']:.0%} of the test images then show steel",
+            f"and {again['of_a_place_of_the_training_images']:.0%} are of a place that the others",
+            f"It is {light['widest_under_one']:.2f} at most for the "
+            f"{links['of_one_photograph']:,} pairs of one light",
+            f"and {light['least_under_two']:.2f} at least for the {links['under_two_lights']} "
+            "others",
+            f"{links['of_one_photograph'] - alone:,} of the {links['of_one_photograph']:,} of one",
+            f"{sum(v['pairs'] for v in over['by_share_in_common'].values()):,} pairs of crops "
+            "share pixels",
+            f"differ by {over['widest_mean_difference']:.1f} on average at most",
+            f"{between['links']} links join {between['pairs_of_photographs']} pairs of "
+            f"photographs, of which {between['with_several_links']} have several links. In each",
+            f"each of the {defects['pairs']} links between two lights",
+            f"correlates at {defects['linked']['median']:.2f} at the median, and at less than "
+            f"{defects['linked']['a_twentieth_is_under']:.2f} in one link",
+            f"correlates at {defects['mirrored']['median']:.2f} at the median, and at "
+            f"{defects['mirrored']['a_twentieth_is_over']:.2f} or more in one link",
+            f"It did not have {links['all'] - had:,} of the {links['all']:,} pairs: "
+            f"{missed['beyond_its_shifts']:,} of one photograph",
+            f"{missed['under_two_lights']} under two lights, and {missed['under_its_threshold']} "
+            "that share",
+            f"Of its own {its['pairs']:,} pairs, {its['linked_there']:,} are linked here at the "
+            f"same shift and {its['linked_elsewhere']} at another one. {its['not_linked']} are not "
+            f"linked. {its['not_linked_of_two_places']} of these join two places, all in its "
+            f"largest group, `neu-0023`, whose {len(once)} images show {len(set(once))} places",
+            f"The {its['not_linked'] - its['not_linked_of_two_places']} others are of one place",
+            f"{len(few['pitted_surface'])} for pitted_surface, {len(few['scratches'])} for "
+            f"scratches and {len(few['inclusion'])} for inclusion, of which one holds "
+            f"{max(few['inclusion'].values())} of the 60 images",
+            linked, f"over {share['median_of_the_linked']:.0%} of their pixels at the median; "
+            f"{share['images_from']['25%']} of them over a quarter or more, "
+            f"{share['images_from']['50%']} over half or more",
+            f"at least {split['ab_slice']['linked_to_a_pool_image']} of 360 do",
+            f"{test['overlap_one_without_a_link']['images']} more overlap an image of the pool",
+            places("test").format("groups are"),
+            f"slice's {units['ab_slice']['groups_published']} are {units['ab_slice']['places']}, "
+            f"and the {units['pool_and_ab_slice']['groups_published']} of the images outside the "
+            f"test are {units['pool_and_ab_slice']['places']}",
+            f"show the places of {shown('h5g')} of the 360 images on average "
+            f"({shown('h5g', 'least')} to {shown('h5g', 'most')}), and H6's sets of 17 those of "
+            f"{shown('h6_random_17')} with uniform draws and {shown('h6_typiclust_17')} with",
+            at_least, h7.format("the"),
+            f"α = 1, {of['links_between_two_simulated_coils']['1.0']['pool']} linked pairs"),
+        "README.md": (
+            twice, f"links {links['all']:,} pairs, of which the first had {had:,}",
+            f"{test['linked_to_a_pool_image']} show steel that an image of its pool shows, "
+            f"and {test['of_a_place_of_the_pool']} are of a place of the pool",
+            places("test").format("units are"),
+            f"{1800 - of['places']['of_one_image']:,} images show a place that another one shows",
+            f"{labels['h5_whole_pool']['linked_to_one']['mean']:.0f} of the 360 test images share",
+            f"({labels['h5']['linked_to_one']['mean']:.1f} on average)",
+            f"{cases['of_a_place_of_a_labeled_image']:,} of the {cases['all']:,} unlinked cases",
+            f"and {cases['linked_to_a_labeled_image']} share steel with one", h7.format("the"),
+            f"of {shown('h5g')} on average for H5-G's sets of 50, and for H6's sets of 17, of "
+            f"{shown('h6_random_17')} with uniform draws and {shown('h6_typiclust_17')} with",
+            at_least, f"resampling the {units['h5_test']['groups_published']} units that the",
+            f"(these 274 units are {units['h5_test']['places']} places)",
+            f"{units['h5_test']['images_of_a_place_of_several']} of them show a place that another",
+            *(f"holds {of['names'][few]['places']['all']} ({few}) to "
+              f"{of['names'][many]['places']['all']} ({many}) places"
+              for few, many in [("scratches", "rolled-in_scale")])),
+        "docs/model-card.md": (
+            f"{shown('in_service')} of its 360 images are of a place that one of these 17 shows, "
+            f"and {steel('in_service')} of them",),
+        "docs/inspection-loop.md": (places("ab_slice").format("groups are"),),
+        "docs/monitoring.md": (places("pool_and_ab_slice").format("units are"),),
+        "docs/simulator.md": (
+            f"links {links['all']:,} pairs of images. This one had linked {had:,} of them",
+            places("pool").format("groups are"),
+            f"{its['not_linked_of_two_places']} of these join"),
+        "docs/protocols/h5g-perception-by-group.md": (
+            linked, all_but, places("test").format("groups that the interval counts are"),
+            f"places of {shown('h5g', 'least')} to {shown('h5g', 'most')} of them, and share steel "
+            f"with at least {steel('h5g', 'least')} to {steel('h5g', 'most')}",
+            f"shows, {cases['linked_to_a_labeled_image']} of them linked to one of its images"),
+        "docs/protocols/h6-inspection-loop.md": (
+            linked, all_but, places("test").format("units that the intervals count are"),
+            f"places of {shown('h6_random_17')} of them on average with uniform draws, and of "
+            f"{shown('h6_typiclust_17')} with TypiClust; they share steel with at least "
+            f"{steel('h6_random_17')} and {steel('h6_typiclust_17')}"),
+        "docs/protocols/h6-pilot.md": (all_but, pilots),
+        "docs/protocols/h9-pilot.md": (all_but, pilots),
+        "docs/protocols/h7-monitoring.md": (all_but, places("ab_slice").format("units are"),
+                                            h7.format("that")),
+        "docs/protocols/h8-clustering-dinov2.md": (all_but, places("pool_and_ab_slice").format(
+            "units that H8's NMI counts once each, and that its bootstrap draws, are")),
+        "docs/protocols/h9-cutting-regret.md": (
+            linked, all_but, places("test").format("units that the interval counts are"))}
+    for path, phrases in said.items():
+        text = " ".join((runner.HERE / path).read_text("utf-8").split())
+        assert [phrase for phrase in phrases if phrase not in text] == [], path
+
+
 def test_no_mirrored_pair_reaches_the_lead_of_a_link(tracked):
     """The lead of a link is the first multiple of 50 that no mirrored pair reaches."""
     of = tracked[0]["beside_chance"]

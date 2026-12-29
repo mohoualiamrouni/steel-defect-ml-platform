@@ -71,11 +71,25 @@ registered result.
 
 The readings of H5 to H9 were fixed in their protocols before each run; P1 and P2 had no protocol.
 An interval that holds 0 shows neither a gain nor an equality. P1's splits are by image, as H5's:
-NEU-DET is made mostly of overlapping crops (1,091 of the 1,800 images, 61%, in 276 groups), so a
-split by image puts crops of one region on both sides. P2 clusters all 1,800 images, and its NMI
-and its bootstrap count images, not near-duplicate units. H5-G's interval by image (+0.0014 to
-+0.0322) decides nothing. The runners, summaries and checks of each protocol:
+NEU-DET is made mostly of overlapping crops (1,586 of the 1,800 images show a place that another one
+shows), so a split by image puts crops of one region on both sides. P2 clusters all 1,800 images,
+and its NMI and its bootstrap count images, not near-duplicate units. H5-G's interval by image
+(+0.0014 to +0.0322) decides nothing. The runners, summaries and checks of each protocol:
 [docs/protocols/README.md](docs/protocols/README.md).
+
+**The units of this table are not places of steel.** They are the groups of crops that the
+simulator's search found, and a second search, made after these runs, says that it had missed most
+of the pairs ([docs/neu-photographs.md](docs/neu-photographs.md)). The 1,800 images come from 491
+photographs at most, which show 460 places at most. Of the 360 test images of the simulator's split,
+at least 185 show steel that an image of its pool shows, and 255 are of a place of the pool; the
+test's 208 units are 147 places. The heads of H5-G, H6 and H9 learned from 6 to 50 labeled images of
+that pool, which show the places of fewer test images: of 95 on average for H5-G's sets of 50, and
+for H6's sets of 17, of 50 with uniform draws and 55 with TypiClust. At least 17, 6 and 5 of these,
+on average, share steel with a labeled image. H7's heads learned from 812 to 900 images of the pool,
+which show the places of 149 to 183 of the 300 images of the A/B slice whose class each head knows.
+The readings of H5 to H9 stay as they were registered. But the scores may be higher than on steel
+that a model has never seen, and the intervals are likely too narrow, by an amount that has not been
+computed.
 
 P1 and P2 were evaluated on NEU-DET (`experiments/neu/run_neu_p1p2.py`, summary in
 `results/neu/outputs_neu_p1p2_summary.json`). Both use a frozen ImageNet EfficientNet-B0 embedding
@@ -119,17 +133,18 @@ by image, 1,080 pool / 360 validation / 360 test images, with seed 2026.
   images; with the frozen EfficientNet-B0 embedding above, 0.9424. The gain is +0.0305,
   with a 95% interval from +0.0143 to +0.0469. The interval comes from a paired bootstrap
   that resamples the 20 labeled sets and the test images together, with 2,000
-  replicates. It lies above 0, so H5 holds on this split by image; resampling the 274 units
-  its 360 test images form (39 groups of crops and 235 lone images) gives +0.0129 to +0.0494
-  (exploratory, in no protocol, and reported after it was seen:
+  replicates. It lies above 0, so H5 holds on this split by image; resampling the 274 units that
+  the simulator's search makes of its 360 test images (39 groups of crops and 235 lone images)
+  gives +0.0129 to +0.0494 (exploratory, in no protocol, and reported after it was seen:
   `experiments/neu/run_perception_neu_h5_by_group.py`, from the predictions the audit below computed again;
-  summary in `results/neu/outputs_perception_neu_h5_by_group_summary.json`). That interval allows for crops
-  of one region among the test images, not for the pixels they share with the pool. On a split
+  summary in `results/neu/outputs_perception_neu_h5_by_group_summary.json`). That interval allows for
+  the crops of one region that this search found among the test images, not for the others (these
+  274 units are 188 places), nor for the pixels they share with the pool. On a split
   by near-duplicate group the gain is not shown (H5-G, below).
   - In 2 of the 20 sets, EfficientNet-B0 does better, by at most 0.0084. In 11 sets, an
     exact McNemar test favours DINOv2 at p < 0.05; in none does it favour
-    EfficientNet-B0 (the test counts the 360 test images as independent pairs; 125 of them
-    sit in 39 groups of crops).
+    EfficientNet-B0 (the test counts the 360 test images as independent pairs; 241 of them
+    show a place that another of them shows).
   - A temperature fitted by cross-validation within the 50 labels brings the DINOv2
     head's ECE from 0.0469 to 0.0208 (basic bootstrap interval 0.0105 to 0.0237; target
     0.05) and its Brier score from 0.0472 to 0.0424. All 20 temperatures are below 1:
@@ -160,8 +175,7 @@ estimated false discovery rate of 3%, the search found:
   copies (at least 0.98; 171 of them turned by 90°), 37 of the 1,248 pairs across two classes,
   and two identical files (`patches_101`, `patches_105`);
 - 1,091 of the 1,800 images (61%) in 276 groups, the largest of 107 images. A class holds
-  between 65 (scratches) and 259 (patches) independent units, a group or a lone image, out of
-  300 images;
+  between 65 (scratches) and 259 (patches) units, a group or a lone image, out of 300 images;
 - a calibration on true overlaps (two overlapping crops of each image, JPEG-encoded again with
   the image's own tables) puts at least 99.3% of them at or above the threshold, in every
   class.
@@ -174,11 +188,21 @@ the step it governs: the first null held turned copies, and the second, of phase
 images, let in chance (40% at its threshold of 0.92, by the same decoys). `docs/simulator.md` keeps
 the three rules and what each gave.
 
+This search missed most of the pairs, so it counts too few pairs, too few images that share pixels
+and too many units. A second one, on the grain of the steel, links 3,680 pairs, of which the first
+had 1,151, and none of the 37 across two classes
+([docs/neu-photographs.md](docs/neu-photographs.md)). 1,586 images show a place that another one
+shows; a class holds 23 (scratches) to 126 (rolled-in_scale) places at most; and in a random split
+of the images, four fifths of them for training, 84% of the test images share steel with a training
+image. On H5's split, 275 of the 360 test images share steel with an image of the pool, and 25 to 48
+with an image of each labeled set (36.4 on average). To split NEU-DET, use the groups of that page's
+list, not the images nor the groups of this first search.
+
 **H5 again, on a split that no near-duplicate group crosses (H5-G)**, pre-registered in
 `docs/protocols/h5g-perception-by-group.md` and pushed before any head was fitted on that split
 (`experiments/neu/run_perception_neu_groups.py`, summary in `results/neu/outputs_perception_neu_groups_summary.json`). The
-split is the coil simulator's: 1,080 pool images and 360 test images, which form 208 independent
-units, 62 groups of 2 to 13 crops and 146 lone images. The embeddings, the head and the size of
+split is the coil simulator's: 1,080 pool images and 360 test images, which form 208 units, 62
+groups of 2 to 13 crops and 146 lone images. The embeddings, the head and the size of
 the 20 labeled sets are H5's. The interval resamples the labeled sets and the test groups, not
 the test images: crops of one region are not independent. Before fitting anything on that split,
 the run computed H5 again from the same caches and got its published numbers exactly. The first
@@ -225,13 +249,16 @@ after the audit. The audit is exploratory.
   the 701 cases in the group of a labeled image, DINOv2 is right on 666 and EfficientNet-B0 on
   622; the same reckoning gives about 665 and 637, so EfficientNet-B0 falls about 15 short of
   it there: the reckoning is rough. Without the paired images the gain is +0.0321, and on the
-  unlinked images alone +0.0291, against +0.0305 on all: the audit gives no sign that H5's gain
-  came from its leaks. On the unlinked cases the accuracies are 0.9750 and 0.9477, against
+  unlinked images alone +0.0291, against +0.0305 on all: by these pairs, the audit gave no sign that
+  H5's gain came from its leaks. But they are the first search's pairs. By the list of
+  [docs/neu-photographs.md](docs/neu-photographs.md), 1,435 of the 6,229 unlinked cases are of a
+  place that a labeled image shows, 778 of them in inclusion and scratches, and 269 share steel with
+  one: the question stays open. On the unlinked cases the accuracies are 0.9750 and 0.9477, against
   0.9729 and 0.9433 on all of H5's test cases, and DINOv2's advantage on the unlinked cases is
-  mostly on scratches and inclusion (accuracy 0.9265 against 0.8296, and 0.9631 against
-  0.9043); the new test has 15 and 22 independent groups in these two classes. This describes
-  H5's runs: no analysis by class of the new test is registered or reported, and it does not
-  explain H5-G's result.
+  mostly on scratches and inclusion (accuracy 0.9265 against 0.8296, and 0.9631 against 0.9043); the
+  new test has 15 and 22 groups in these two classes, which are 10 and 14 places. This describes
+  H5's runs: no analysis by class of the new test is registered or reported, and it does not explain
+  H5-G's result.
 
 So the evidence that DINOv2 beats EfficientNet-B0 at 50 labels is weaker than H5 reported: on
 the split by group the estimate is +0.0164, against +0.0305 in H5, its interval by group holds
@@ -448,6 +475,9 @@ had one:
   reference plans, and no setting or rule was changed because of them. The review of its results
   recomputed the reported numbers from the saved predictions (its looks are listed at the end of
   that protocol).
+- The search for the photographs behind NEU-DET (28 to 30 December;
+  [docs/neu-photographs.md](docs/neu-photographs.md)) read the pixels and the names of all 1,800
+  images, these 360 included. It scored no model.
 
 No result per image is published.
 
@@ -816,7 +846,8 @@ steeldefect_ssl/              P4   flatness_clustering/     coil flatness cluste
 steeldefect_platform/  OBT schema, data contract and stores, jobs DAG, MLflow registry,
                        ingestion, drift, tests
 steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G analyses; what the
-                       files of two strip sets hold (strips.py) and their lists (manifest/)
+                       files of two strip sets hold (strips.py), the photographs behind
+                       NEU-DET's images (photographs.py), and their lists (manifest/)
 steeldefect_simulator/   near-duplicate search, frozen split and coil layouts on NEU-DET
 steeldefect_loop/        the loop: oracle, TypiClust, training node, gate, champion moves
 steeldefect_decision/    from class probabilities to cutting plans, and the cutting regret
@@ -829,8 +860,9 @@ experiments/neu/       the runners of the NEU-DET runs: P1 and P2, H5 to H9 with
 results/neu/           their summaries, tracked; checks/: the calibration records
 experiments/strips/    the audit of two other public sets of strip images
 results/strips/        its counts, tracked
-docs/                  deploy runbook, model card, the simulator's rules, the strip sets, and the
-                       details of the NEU-DET runs, the loop, serving and monitoring
+docs/                  deploy runbook, model card, the simulator's rules, the strip sets, the
+                       photographs behind NEU-DET's images, and the details of the NEU-DET runs,
+                       the loop, serving and monitoring
 docs/protocols/        the pre-registered protocols, their files and their readings
 docs/provenance/       moves.json: the move of the NEU-DET files out of the root
 databricks/notebooks/  the bundle's stand-in notebooks

@@ -343,3 +343,11 @@ above this heading (`b74ac1cc…`), and a test compares it.
   python -m steeldefect_monitoring.check`. It still writes its record at the root: compare that
   file with the tracked record, then delete it, since the provenance test reports the old path of a
   moved file.
+- **The units are not places (added on 30 December 2026).** The search that made the near-duplicate
+  groups had missed 2,529 of 3,680 pairs. The A/B slice's 188 units are 140 places, and at least 130
+  of its 360 images show steel that an image of the pool shows. H7's heads learned from 812 to 900
+  images of that pool, which show the places of 149 to 183 of the 300 images whose class each head
+  knows: the scores may be higher than on new steel. H7's interval is likely too narrow, and it
+  holds 0 as it is. The level checks (D1) do not depend on this: their cohorts are drawn at random,
+  so the test is exact whatever the units are. No reading above changes, and none is tested again:
+  [neu-photographs.md](../neu-photographs.md) says what was found.
