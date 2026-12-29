@@ -1,9 +1,11 @@
 """Checks on the files that git tracks, which is what the public repository shows."""
 import json
+import posixpath
 import re
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from urllib.parse import unquote
 
 import pytest
 
@@ -84,6 +86,51 @@ def test_a_carriage_return_is_found(tmp_path, monkeypatch):
     (tmp_path / "c.png").write_bytes(b"\x89PNG\0\r\n")
     assert crlf_files([tmp_path / n for n in ("a.md", "b.md", "c.png", "gone.md")]) == [
         "a.md: 2 carriage returns"]
+
+
+#: What is no text of a Markdown page: its blocks of code, and code inside a line.
+CODE = re.compile(r"^ *(```|~~~).*?^ *\1|`[^`\n]+`", flags=re.M | re.S)
+#: The target of a link or of an image, between angle brackets or not.
+LINK = re.compile(r"\]\((?:<([^>\n]+)>|([^)\s]+))")
+
+
+def dead_links(documents, names):
+    """The relative links of ``documents`` (path: text) that lead neither to one of ``names`` nor
+    to a folder that holds one: a file that git ignores is on its author's disk alone. The part of
+    a page after ``#``, HTML and links by reference are not read."""
+    there = {str(p) for n in names for p in (PurePosixPath(n), *PurePosixPath(n).parents)}
+    found = []
+    for name, text in documents.items():
+        for target in map("".join, LINK.findall(CODE.sub("", text))):
+            path = unquote(re.split("[#?]", target)[0])
+            if not path or re.match(r"[a-z]+:|//", target, flags=re.I):
+                continue                                       # this page, or an address
+            path = path[1:] if path[0] == "/" else posixpath.join(posixpath.dirname(name), path)
+            if posixpath.normpath(path) not in there:
+                found.append(f"{name}: {target}")
+    return found
+
+
+def test_the_relative_links_of_the_documents_lead_to_tracked_files():
+    names = [p.relative_to(ROOT).as_posix() for p in tracked_files() if p.is_file()]
+    documents = {n: (ROOT / n).read_text(encoding="utf-8") for n in names if n.endswith(".md")}
+    found = dead_links(documents, names)
+    assert not found, "links to files that git does not track:\n" + "\n".join(found)
+
+
+def test_a_dead_link_is_found():
+    page = ("[a](b.md) [b](b.md#part) [c](../src/) [d](../src/x.py) [e](#here) [f](https://x.org/y)"
+            " ![g](g.png) [h](../b.md)\n```\n[i](code.md)\n```\n[j](sub/none.md#part)")
+    names = ["docs/a.md", "docs/b.md", "docs/my page.md", "src/x.py"]
+    assert dead_links({"docs/a.md": page}, names) == [
+        "docs/a.md: g.png", "docs/a.md: ../b.md", "docs/a.md: sub/none.md#part"]
+    # the other ways to write a link, and what is none
+    page = ("[a](<my page.md>) [b](my%20page.md) [c](/src/x.py) [d](b.md?plain=1) [e](//x.org/y)"
+            " [f](HTTPS://x.org) `of[name](event)`\n~~~\n[g](code.md)\n~~~\n[h](<no page.md>)"
+            " [i](/none.py) [j](no%20page.md) `x` [k](none.md) `y`")
+    assert dead_links({"docs/a.md": page}, names) == [
+        "docs/a.md: no page.md", "docs/a.md: /none.py", "docs/a.md: no%20page.md",
+        "docs/a.md: none.md"]
 
 
 def test_no_home_directory_path_in_tracked_files():
