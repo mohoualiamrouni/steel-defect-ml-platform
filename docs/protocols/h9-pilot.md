@@ -527,3 +527,8 @@ plan is made (amendment 2), and on what the chain is given: the area of each def
 severity model taught by about 790 defects whose class and severity are known. The better champion
 loses on a coil with a scrap band, and in most orders when the severity model is wrong. No plan was
 made for an image of the test, and no prediction on it was read.
+
+**The units are not places (added on 30 December 2026).** The search that made the near-duplicate
+groups had missed 2,529 of 3,680 pairs. The pool's 589 units are 344 places, and at least 118 to 125
+of the 278 images of each pseudo-test show steel that an image of its pseudo-pool shows. No reading
+above changes: [neu-photographs.md](../neu-photographs.md) says what was found.

@@ -552,6 +552,14 @@ def rounded(value):
     return round(value, 3) if isinstance(value, float) else value
 
 
+def read_with() -> Dict[str, str]:
+    """The libraries that read the images and compare them, with their versions."""
+    from PIL import features
+
+    return {**{name: metadata.version(name) for name in ("numpy", "scipy", "pillow")},
+            "libjpeg": features.version("libjpeg_turbo") or features.version("jpg")}
+
+
 def ready(folders: Mapping[str, object], check: bool
           ) -> Iterator[Tuple[strips.StripSet, List[strips.ImageFile]]]:
     """Each set with its files. What is missing is said here, before any long search: with
@@ -576,8 +584,6 @@ def ready(folders: Mapping[str, object], check: bool
 def build(sets: Sequence[Tuple[strips.StripSet, List[strips.ImageFile]]]
           ) -> Tuple[Dict[Path, bytes], Dict]:
     """The bytes of each set's list, by its path, and the summary."""
-    from PIL import features
-
     lists: Dict[Path, bytes] = {}
     summary = {"what": "the files of two public sets of strip images: no model, no score",
                "rules": rules(), "sets": {}}
@@ -592,8 +598,7 @@ def build(sets: Sequence[Tuple[strips.StripSet, List[strips.ImageFile]]]
                                   "images", "one_print", "scratches", "scratched")},
             "list": path.relative_to(HERE).as_posix(),
             "list_sha256": hashlib.sha256(lists[path]).hexdigest(), **rounded(counts)}
-    summary["read_with"] = {name: metadata.version(name) for name in ("numpy", "scipy", "pillow")}
-    summary["read_with"]["libjpeg"] = features.version("libjpeg_turbo") or features.version("jpg")
+    summary["read_with"] = read_with()
     return lists, json.loads(json.dumps(summary))
 
 

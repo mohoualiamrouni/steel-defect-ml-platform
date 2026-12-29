@@ -475,3 +475,8 @@ this heading (`f808c874…`), and a test compares it.
   `h8_check.py` neither moved nor changed, since its record and the runner compare its digest. That
   record is frozen: to check it, run `python -m defect_clustering.analysis.h8_check` with
   `--output` naming another file and compare; without `--output` it writes at the root.
+- **The units are not places (added on 30 December 2026).** The search that made the near-duplicate
+  groups had missed 2,529 of 3,680 pairs. The 777 units that H8's NMI counts once each, and that its
+  bootstrap draws, are 409 places: with the places as units, both the estimates and the intervals
+  would differ. No reading above changes, and none is tested again:
+  [neu-photographs.md](../neu-photographs.md) says what was found.

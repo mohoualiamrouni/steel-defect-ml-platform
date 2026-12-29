@@ -252,3 +252,15 @@ fair null; it is not.
   worth the most to a cutting plan: one of 50 other orders gives a larger gain, and their median
   gives 60% of the declared one's. It is in the pilot's plan, item 9 of the Results
   ([h9-pilot.md](protocols/h9-pilot.md#results)).
+- **The search missed most of the pairs of crops that overlap (added on 30 December 2026).** A
+  second search, on the grain of the steel and down to overlaps of about 1,000 pixels, links 3,680
+  pairs of images. This one had linked 1,151 of them. It had not tried the shift of 2,048 others,
+  crops of one photograph that share a band less than 100 pixels wide; 474 show one place under two
+  lights; and 7 share 100 × 100 pixels or more and fell just under its threshold of 0.97, all seven
+  across the split. It had linked 97 pairs more: 91 of these join two places, all in its largest
+  group, and 6 are of one place, but not at the shift that it gave. A group of the manifest is thus
+  not a place of steel. The pool's 589 groups are 344 places, the A/B slice's 188 are 140, the
+  test's 208 are 147; 255 of the 360 images of the test are of a place that the pool shows; and the
+  layouts put linked images on two coils (538 pairs of the pool at α = 1). The manifest stays as it
+  is, since the published runs read it and record its digest. The places, and the groups that a
+  split should keep whole, are in a list of their own: [neu-photographs.md](neu-photographs.md).

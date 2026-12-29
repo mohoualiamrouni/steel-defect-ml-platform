@@ -702,6 +702,14 @@ def test_two_scratches_as_far_apart_and_as_slanted_are_known():
     assert not strips.show_two([(20, -5), (160, -2)], ())
 
 
+def test_the_shift_of_the_mark_stands_where_the_grain_says_nothing():
+    """And no pair is left out by it if the grain is not asked for."""
+    flat = np.full((2, 128, SIDE), 120, np.uint8)
+    marks = [Mark(0, 1, 7, -30, 200.0)]
+    assert strips.same_pixels(flat, marks) == []
+    assert strips.same_pixels(flat, marks, same=-1.0) == [Link(0, 1, 7, -30, 0.0, 0.0)]
+
+
 def test_two_files_of_a_whole_photograph_each_are_not_some_rows_apart():
     """They hold all its rows: the window moved along the columns alone. A file that holds a part of
     them may be anywhere."""

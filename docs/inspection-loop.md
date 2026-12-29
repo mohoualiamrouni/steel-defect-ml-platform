@@ -35,13 +35,14 @@ simulated coils, with three degrees of class mixing within a coil (Dirichlet con
 band. Each coil gets a flatness profile. The near-duplicate groups that the simulator's search found (the README), not images,
 are split into the pool, the A/B slice and the test (180, 60 and 60 images per class) and
 placed on coils, so that no group and no coil spans two subsets. The A/B gate scores one image
-per group: 188 independent images instead of 360. The split and the three layouts are frozen in
-a manifest (`steeldefect_simulator/manifest/`: file names, digests and numbers, no pixel). Images
-get opaque ids and content-addressed URIs, which say nothing of the class. The simulator's truth
-(true severities, coil composition, flatness) goes to three contract tables that only listed
-modules may read, as the labels; the same list holds for the severities in the manifest. A test
-builds the manifest again from NEU-DET byte for byte, and each layout writes the contract's tables
-with the checksums it records, in the CI too.
+per group: 188 images instead of 360. (That search missed pairs: these 188 groups are 140 places,
+and images of one place lie on both sides of the split, [neu-photographs.md](neu-photographs.md).)
+The split and the three layouts are frozen in a manifest (`steeldefect_simulator/manifest/`: file
+names, digests and numbers, no pixel). Images get opaque ids and content-addressed URIs, which say
+nothing of the class. The simulator's truth (true severities, coil composition, flatness) goes to
+three contract tables that only listed modules may read, as the labels; the same list holds for the
+severities in the manifest. A test builds the manifest again from NEU-DET byte for byte, and each
+layout writes the contract's tables with the checksums it records, in the CI too.
 
 
 ## The loop

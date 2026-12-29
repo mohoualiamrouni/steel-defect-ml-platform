@@ -266,3 +266,8 @@ maps them). In the runner only paths changed: `docs/provenance/moves.json` lists
 and `tests/test_provenance.py` replays them. `pilot_check.py`, which no record hashes, now imports
 `run_neu_p1p2` from `experiments/neu/` and writes by default to `results/neu/checks/`, where its
 record is frozen: to check it, give `--out` another file.
+
+**The units are not places (added on 30 December 2026).** The search that made the near-duplicate
+groups had missed 2,529 of 3,680 pairs. The pool's 589 units are 344 places, and at least 118 to 125
+of the 278 images of each pseudo-test show steel that an image of its pseudo-pool shows. No reading
+above changes: [neu-photographs.md](../neu-photographs.md) says what was found.

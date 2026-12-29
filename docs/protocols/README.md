@@ -35,6 +35,11 @@ registered result; this table gives no estimate or interval, so that it cannot d
 protocols ask the README to report a secondary analysis that points the other way in the primary's
 paragraph; the fourth column says how that rule applied.
 
+The units and the groups of these readings are those that the simulator's search found. A later
+search found that they are not whole places of steel, and that images of one place lie on both sides
+of the simulator's split: [../neu-photographs.md](../neu-photographs.md) says what this changes. The
+readings below stay as they were registered.
+
 | Protocol | Question | Reading | A secondary that points the other way | In the README |
 |---|---|---|---|---|
 | [H5](h5-perception.md) | a head on 50 labels: frozen DINOv2 against frozen EfficientNet-B0, on a split by image | holds on this split by image | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
@@ -46,7 +51,7 @@ paragraph; the fourth column says how that rule applied.
 | [H8](h8-clustering-dinov2.md) | morphology fused with DINOv2, unit-weighted NMI of k-means | inconclusive: the interval holds 0 and 0.03 | none, by the protocol's rule: no interval excludes 0 on the side opposite the estimate | [Results](../../README.md#results-on-public-real-data-neu-det) |
 | [The pilot of H9](h9-pilot.md) | what the loop's labels are worth to a cutting plan, on the pool alone | both of its checks passed: H9 can be registered | no such rule; two readings have the other sign, the gain on a coil with a scrap band and the gain when the severity model is left wrong: the README gives both in H9's bullet | [Results](../../README.md#results-on-public-real-data-neu-det), with H9 |
 | [H9](h9-cutting-regret.md) | what the loop's labels are worth to a cutting plan, on the test, under the coil simulator | holds; both sizes fall inside the pilot's intervals; a gain is shown at each of the three other costs after Holm's adjustment; the severity intervals pass the design's criterion | the gain had every coil a scrap band, at the declared setting and at four others: in the primary's bullet, with the intervals | [Results](../../README.md#results-on-public-real-data-neu-det) |
-| [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
+| [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share; the search missed most of the pairs ([../neu-photographs.md](../neu-photographs.md)) | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
 
 ## How the move is checked
 
