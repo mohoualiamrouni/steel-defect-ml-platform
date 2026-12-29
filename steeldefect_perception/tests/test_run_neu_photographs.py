@@ -709,6 +709,32 @@ def test_the_tracked_figure_is_drawn_from_the_tracked_lists():
     assert len(drawing.shown()) == 6
 
 
+def test_the_tables_of_the_page_give_the_tracked_counts(tracked):
+    """Row by row: a new search would leave them as they were."""
+    def row(*cells):
+        return f"| {' | '.join(f'{c:,}' if isinstance(c, int) else c for c in cells)} |"
+
+    of, images, _ = tracked
+    split = {r["file"]: r["subset"] for r in runner.read_table("neu_images.csv")}
+    places = Counter((name, "test") for name, place in {
+        (r["name"], r["place"]) for r in images if split[r["file"]] == "test"})
+    rows = [row(name, v["images"], v["photographs"]["all"], v["places"]["all"], v["groups"]["all"],
+                v["groups"]["images_in_the_largest"]) for name, v in of["names"].items()]
+    found = of["beside_chance"]["pairs_from"]
+    rows += [row(level, *(sum(found[s][level] for s in kinds) for kinds in (
+        photographs.TURNED, photographs.MIRRORED))) for level in map(str, runner.LEVELS)]
+    rows += [row(share, v["pairs"], v["linked"])
+             for share, v in of["crops_that_overlap"]["by_share_in_common"].items()]
+    test = of["published_split"]["test"]
+    rows += [row(name, v["images"], at, v["linked_to_a_pool_image"], v["of_a_place_of_the_pool"],
+                 f"{v['share_of_the_pixels_that_pool_images_show']['mean']:.0%}")
+             for name, v, at in (*((name, v, places[name, "test"])
+                                   for name, v in test["by_name"].items()),
+                                 ("all", test, of["published_split"]["units"]["test"]["places"]))]
+    page = (runner.HERE / "docs" / "neu-photographs.md").read_text("utf-8").splitlines()
+    assert len(rows) == 6 + 5 + 5 + 7 and [r for r in rows if r not in page] == []
+
+
 def test_no_mirrored_pair_reaches_the_lead_of_a_link(tracked):
     """The lead of a link is the first multiple of 50 that no mirrored pair reaches."""
     of = tracked[0]["beside_chance"]

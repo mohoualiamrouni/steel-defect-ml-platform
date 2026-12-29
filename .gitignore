@@ -24,6 +24,7 @@ docs/*
 !docs/deploy-runbook.md
 !docs/inspection-loop.md
 !docs/model-card.md
+!docs/neu-photographs.md
 !docs/neu-photographs.svg
 !docs/monitoring.md
 !docs/protocols/
