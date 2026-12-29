@@ -29,6 +29,7 @@ if shutil.which("java") is None and not os.environ.get("JAVA_HOME"):
     pytest.skip("Spark needs Java", allow_module_level=True)
 
 from steeldefect_decision import campaign, case, case_facts, evaluation, step  # noqa: E402
+from steeldefect_decision.tests.listed import by_hand, without_rows  # noqa: E402
 from steeldefect_loop import ci_embeddings, loop  # noqa: E402
 from steeldefect_loop.oracle import Oracle  # noqa: E402
 from steeldefect_loop.scoring import segmentation_id  # noqa: E402
@@ -152,11 +153,15 @@ def test_the_step_plans_on_delta_beside_the_plans_of_an_older_schema(spark, tmp_
     assert severities["n"].iloc[0] == summary["severities_written"] == summary["defects"]
     assert contract.violations(store) == []
 
-    # the case file of a complaint, on the coil that the older plan is of
+    # the case file of a complaint, on the coil that the older plan is of, with its look-alikes
     image = world.ids("pool")[0]
     coil, place = world.coil_of[image], world.position[image]
     found = case_facts.case_file(store, case_facts.Complaint(
-        "whole", coil, *place, tolerance_m=0.01))
+        "whole", coil, *place, tolerance_m=0.01), n_alike=3, defect_id=segmentation_id(image))
+    listed = without_rows(found["D3"]["look_alikes"])
+    assert listed == by_hand(store, "whole", segmentation_id(image), 3)
+    assert listed["of_the_coil"] and len(listed["of_other_coils"]) == 3
+    assert "### Where a defect looks like this one" in case.render(found)
     assert image in {d["place"]["image_id"] for d in found["D2"]["defects_at_the_place"]}
     assert found["D4"]["plan"]["created_ts"].endswith("+00:00")
     assert found["D4"]["other_plans_of_the_coil"] == ["older", f"stopped-{coil}"]

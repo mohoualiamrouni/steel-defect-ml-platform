@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from datamining.cutting.plan_rows import settings_of
+from steeldefect_decision import alike
 from steeldefect_platform.contract import (
     CHAMPION_MOVES_TABLE, COILS_TABLE, DECISION_IMAGES_TABLE, DECISIONS_TABLE, DRIFT_COILS_TABLE,
     DRIFT_TABLE, IMAGES_TABLE, KEYS, MANIFEST_TABLE, PLAN_DEFECTS_TABLE, PLAN_PIECES_TABLE,
@@ -75,6 +76,45 @@ NOTES = {
                 "`cutting_plan_pieces` and the customers of `coils`; whether an image taught a "
                 "model from `model_training_images`, and whether the gate judged the promotion of "
                 "the classifier on it from `ab_decision_images`."}
+#: The same for a list of look-alikes, which a file holds when it is asked for; then what the
+#: sources of its rows say of a likeness.
+NOTES_OF_A_LIKENESS = {
+    "lead": "A line is a lead, for a person who looks at the two images: it does not say that the "
+            "defect is the same, nor its cause. The class that the file gives beside it is read "
+            "from the same vector, and confirms nothing. How often such a list finds a mark that "
+            "comes back is not known. A piece that is not listed is not cleared.",
+    "common": "How common a likeness is reads `c of M (cosine)`, `common` of `common_of` in the "
+              "JSON. M: the defects of the other coils whose likeliest class is the one of the "
+              "defect compared. c: those of them that have a defect at least this alike on a coil "
+              "other than their own. A few, say 5% of M or less: such a likeness is rare for the "
+              "class, yet about one complaint in twenty has such a first line by chance. Half: it "
+              "is the usual one. Nearly all: most defects of the class have one more alike than "
+              "this. Where M is small c says little, and `0 of 0` says nothing. It is neither the "
+              "number of defects that look like the one compared, nor a chance that two are the "
+              "same. A line that stands out from those after it says more, but a mark left on "
+              "many coils does not stand out, and it raises c by up to as many defects.",
+    "twice": "It may be the same mark recorded twice, and no second one.",
+    "customers": "The other coils may be other customers': the list is for the quality team, and "
+                 "is to be taken out of what is sent to the customer.",
+    "end": "The list stops at the number asked for, not where the likeness ends.",
+    "unseen": "The heat, the rolls and what was delivered are not in the store: this list knows "
+              "only what the recorded defects look like.",
+    "computed_of_a_likeness": "Of the list of look-alikes, a line quotes the rows of its coil, of "
+                              "its defect and, in the JSON, of its image, and those of the plan "
+                              "that the run made of its coil. Its cosine is computed from the "
+                              "vectors that the store holds of the recorded defects, and its "
+                              "count from the cosines and from the class probabilities of "
+                              "`cutting_plan_defects`."}
+OF_A_LIKENESS = {
+    "sim-coil-v1": "The simulator puts on one coil, close together, the crops of a photograph "
+                   "that have at least 100 x 100 pixels in common: a line of this coil next to "
+                   "the place may be one of them. Crops that share less, and those of another "
+                   "photograph of the place, can lie on two coils: a line of another coil may "
+                   "show the same place. steeldefect_perception/manifest/neu_det.csv gives the "
+                   "place that each image of NEU-DET shows.",
+    "ci-fixture": "The vectors are synthetic, drawn from the class of each image and from its "
+                  "group of near-duplicates, and not computed from it: these lines show how the "
+                  "file reads, and nothing of how well a likeness is found."}
 #: What a file quotes of a row besides its key, by table: the columns that must hold a value for the
 #: file to say what it says, then those that it can do without.
 QUOTED: Dict[str, Tuple[Sequence[str], Sequence[str]]] = {
@@ -105,7 +145,7 @@ _KEYS = {**KEYS, DECISIONS_TABLE: ("decision_id", "event", "event_ts")}
 _MOVE = {CHAMPION_MOVES_TABLE: ("moved_ts", "kind", "status", "detail"),
          DECISIONS_TABLE: ("event_ts", "event", "promotion_status", "promotion_detail")}
 APPLIED = "applied"
-SCRAP = "scrap"
+SCRAP = alike.SCRAP
 #: A place this close to a piece (m) is on it: the ends of the pieces are printed to the centimetre,
 #: and a place on a cut belongs to the pieces on both sides.
 ON_THE_CUT_M = 0.01
@@ -377,13 +417,67 @@ def _every_row(part: Any) -> Iterator[Row]:
             yield from _every_row(held)
 
 
-def case_file(store, complaint: Complaint) -> Dict[str, Any]:
+def _to_compare(defects: Sequence[Mapping[str, Any]], near: Sequence[Mapping[str, Any]],
+                defect_id: Optional[str]) -> Optional[Mapping[str, Any]]:
+    """The defect whose look-alikes are asked for: the one named, which must be of the coil, or else
+    the nearest of those recorded at the place. None if there is none there: the nearest of the
+    whole coil may be tens of metres away, and is not what the customer complains of."""
+    if defect_id is None:
+        return near[0] if near else None
+    for d in defects:
+        if d["known"]["segmentation_id"] == defect_id:
+            return d
+    raise LookupError(f"the plan of the coil holds no defect {defect_id!r}")
+
+
+def _with_their_rows(store, lines: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """The lines of a list, each with the rows behind it. Its cosine and its count are computed, not
+    stored: they are beside the rows, not in one."""
+    def held(table: str, **wanted: Sequence[str]) -> Dict[Any, Row]:
+        """The rows of a table whose columns are among the wanted values, by key."""
+        named = {f"{column}_{k}": value for column, values in wanted.items()
+                 for k, value in enumerate(values)}
+        among = " AND ".join(f"{column} IN ({', '.join(f':{column}_{k}' for k in range(len(of)))})"
+                             for column, of in wanted.items())
+        keys = [(tuple(row.key.values()), row) for row in rows(store, table, among, named)]
+        return {key if len(key) > 1 else key[0]: row for key, row in keys}
+
+    if not lines:
+        return []
+    plans, coils, defects = ([of[column] for of in lines]
+                             for column in ("plan_id", "coil_id", "segmentation_id"))
+    its_coil, its_piece = held(COILS_TABLE, coil_id=coils), held(PLAN_PIECES_TABLE, plan_id=plans)
+    known = held(PLAN_DEFECTS_TABLE, plan_id=plans, segmentation_id=defects)
+    place = held(OBT_TABLE, segmentation_id=defects)
+    image = held(IMAGES_TABLE, image_id=[r["image_id"] for r in place.values()])
+    return [{"cosine": of["cosine"], "common": of["common"], "coil": its_coil[coil],
+             "piece": its_piece[plan, of["piece_idx"]], "known": known[plan, defect],
+             "place": place[defect], "image": image[place[defect]["image_id"]]}
+            for of, plan, coil, defect in zip(lines, plans, coils, defects)]
+
+
+def _look_alikes(store, plan: Row, compared: Optional[Mapping[str, Any]], n: int
+                 ) -> Dict[str, Any]:
+    """What :func:`alike.look_alikes` finds for a defect of the plan, with the rows of each line."""
+    if compared is None:
+        return {"compared": None}
+    found = alike.look_alikes(store, plan["run_id"], compared["known"]["segmentation_id"], n)
+    return {**found, "compared": compared, **{
+        name: _with_their_rows(store, found[name]) for name in ("of_the_coil", "of_other_coils")}}
+
+
+def case_file(store, complaint: Complaint, n_alike: Optional[int] = None,
+              defect_id: Optional[str] = None) -> Dict[str, Any]:
     """The facts of a complaint. A coil or a plan that the store does not hold whole raises
     LookupError; a place farther than the tolerance from the coil, or a tolerance that is no
-    distance, ValueError."""
+    distance, ValueError. With ``n_alike``, D3 also holds the other sold pieces whose defects look
+    most like the one at the place, or like ``defect_id``: those of the coil, and ``n_alike`` of
+    other coils."""
     within = complaint.tolerance_m
     if not 0 <= within < np.inf:
         raise ValueError(f"the tolerance is a distance in metres, not {within}")
+    if n_alike is not None and n_alike < 1:
+        raise ValueError(f"a list has one line or more, not {n_alike}")
     coil, plan, other_plans = _coil_and_plans(store, complaint)
     x, y = complaint.x_m, complaint.y_m
     cut = {p["piece_idx"]: p for p in rows(store, PLAN_PIECES_TABLE, "plan_id = :plan",
@@ -417,9 +511,17 @@ def case_file(store, complaint: Complaint) -> Dict[str, Any]:
                "chance_asked": promise,
                "champion_on_record_at_the_plan": then, "champion_moves": moves,
                "drift_checks": _checks(store, complaint.coil_id)}}
+    if n_alike is not None:
+        parts["D3"]["look_alikes"] = _look_alikes(store, plan, _to_compare(
+            defects, parts["D2"]["defects_at_the_place"], defect_id), n_alike)
     sources = sorted({r["source_version"] for r in _every_row(parts)
                       if r.values.get("source_version") is not None})
-    said = [text for part, text in SOURCES.items() if any(part in s for s in sources)]
-    return {"complaint": dataclasses.asdict(complaint), "sources": sources,
-            "notes": {"sources": " ".join([f"The complaint is {complaint.origin}.", *said]),
-                      **NOTES}, **parts}
+
+    def said(texts: Mapping[str, str]) -> List[str]:
+        return [text for part, text in texts.items() if any(part in s for s in sources)]
+
+    notes = {"sources": " ".join([f"The complaint is {complaint.origin}.", *said(SOURCES)]),
+             **NOTES}
+    if n_alike is not None:
+        notes.update(NOTES_OF_A_LIKENESS, likeness=" ".join(said(OF_A_LIKENESS)))
+    return {"complaint": dataclasses.asdict(complaint), "sources": sources, "notes": notes, **parts}
