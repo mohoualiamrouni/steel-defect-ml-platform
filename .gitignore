@@ -42,6 +42,8 @@ figures/
 *.png
 *.jpg
 *.jpeg
+# ... except the figure of docs/strip-sets.md, drawn from a set under CC BY 4.0.
+!docs/strip-sets.jpg
 **/data/synthetic/
 # Generated flatness profiles; their metadata.csv records absolute local paths.
 **/data/synthetic_profiles/

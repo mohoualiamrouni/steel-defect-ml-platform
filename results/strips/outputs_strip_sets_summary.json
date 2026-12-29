@@ -1,0 +1,898 @@
+{
+  "what": "the files of two public sets of strip images: no model, no score",
+  "rules": {
+    "dark": 30,
+    "empty": 40,
+    "edge": 8,
+    "least": 0.08,
+    "lead": 150.0,
+    "sliver": 250,
+    "aside": 8,
+    "step": 2,
+    "same": 0.5,
+    "near": 4.0,
+    "same_box": 0.5,
+    "box_rows": 3.0,
+    "box_side": 4.0,
+    "darker": 2,
+    "long": 0.6,
+    "slant": 12,
+    "apart": 3,
+    "slanted": 2,
+    "follows": 90,
+    "next": 9,
+    "close": 100,
+    "band": 128,
+    "every": [
+      111,
+      120
+    ],
+    "later": 12,
+    "closer": 50
+  },
+  "sets": {
+    "x_sdd": {
+      "title": "X-SDD",
+      "product": "hot-rolled steel strip",
+      "source": "https://github.com/Fighter20092392/X-SDD-A-New-benchmark, commit adf8808",
+      "licence": "Apache-2.0",
+      "archive_sha256": "7ddbb1168e406a03aace6e62558026b89da214dce15aa714af5fbc1a06fd7e07",
+      "images": 1360,
+      "one_print": [
+        "finishing roll printing"
+      ],
+      "scratches": [],
+      "scratched": [],
+      "list": "steeldefect_perception/manifest/x_sdd.csv",
+      "list_sha256": "889dfa74f729adef449f3bf2fc0d8099f9c6cb1594a13c9b7f1c52517c7b2af2",
+      "names": {
+        "finishing roll printing": {
+          "images": 203,
+          "png": 142,
+          "pairs_with_one_mark": 1625,
+          "copies": 0,
+          "windows_of_one_photograph": 3,
+          "photographs_that_follow_each_other": null,
+          "groups_by_marks": 43,
+          "largest_group": 75,
+          "images_in_a_group_of_several": 167
+        },
+        "iron sheet ash": {
+          "images": 122,
+          "png": 0,
+          "pairs_with_one_mark": 22,
+          "copies": 0,
+          "windows_of_one_photograph": 0,
+          "photographs_that_follow_each_other": 14,
+          "groups_by_marks": 101,
+          "largest_group": 4,
+          "images_in_a_group_of_several": 38
+        },
+        "oxide scale of plate system": {
+          "images": 63,
+          "png": 0,
+          "pairs_with_one_mark": 2,
+          "copies": 0,
+          "windows_of_one_photograph": 0,
+          "photographs_that_follow_each_other": 2,
+          "groups_by_marks": 61,
+          "largest_group": 2,
+          "images_in_a_group_of_several": 4
+        },
+        "oxide scale of temperature system": {
+          "images": 203,
+          "png": 0,
+          "pairs_with_one_mark": 25,
+          "copies": 0,
+          "windows_of_one_photograph": 0,
+          "photographs_that_follow_each_other": 25,
+          "groups_by_marks": 178,
+          "largest_group": 7,
+          "images_in_a_group_of_several": 45
+        },
+        "red iron": {
+          "images": 397,
+          "png": 0,
+          "pairs_with_one_mark": 74,
+          "copies": 9,
+          "windows_of_one_photograph": 2,
+          "photographs_that_follow_each_other": 60,
+          "groups_by_marks": 323,
+          "largest_group": 3,
+          "images_in_a_group_of_several": 138
+        },
+        "slag inclusion": {
+          "images": 238,
+          "png": 0,
+          "pairs_with_one_mark": 63,
+          "copies": 0,
+          "windows_of_one_photograph": 3,
+          "photographs_that_follow_each_other": 55,
+          "groups_by_marks": 175,
+          "largest_group": 6,
+          "images_in_a_group_of_several": 98
+        },
+        "surface scratch": {
+          "images": 134,
+          "png": 0,
+          "pairs_with_one_mark": 13,
+          "copies": 0,
+          "windows_of_one_photograph": 2,
+          "photographs_that_follow_each_other": 4,
+          "groups_by_marks": 121,
+          "largest_group": 4,
+          "images_in_a_group_of_several": 23
+        }
+      },
+      "size": [
+        128,
+        128
+      ],
+      "files_of_another_size": {
+        "iron sheet ash/3048.jpg": [
+          128,
+          122
+        ],
+        "red iron/2041.jpg": [
+          128,
+          130
+        ]
+      },
+      "one_mark": {
+        "pairs_compared": 924120,
+        "pairs_with_one_mark": 1824,
+        "under_two_names": 0,
+        "groups_by_marks": 1002,
+        "groups": 960,
+        "files_in_a_group_of_several": 549,
+        "files_seen_again_in_a_split_by_file": 0.331,
+        "photographs_that_follow_each_other": {
+          "pairs": 160,
+          "under_the_lead_of_a_mark": 3,
+          "rows_on": {
+            "least": 93,
+            "most": 109
+          },
+          "columns_aside": {
+            "median": 2,
+            "most": 80
+          },
+          "numbered": {
+            "100": {
+              "later": 160,
+              "earlier": 0
+            }
+          }
+        },
+        "the_others": {
+          "pairs": 23,
+          "of_one_place": 13
+        }
+      },
+      "beside_chance": {
+        "pairs_compared": 924097,
+        "strongest_of_the_others": {
+          "left_to_right": 130.4,
+          "upside_down": 136.0,
+          "both": 127.0
+        },
+        "pairs_from": {
+          "finishing roll printing": {
+            "100": {
+              "images": 2228,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 2
+            },
+            "150": {
+              "images": 1622,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            },
+            "200": {
+              "images": 1148,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            },
+            "250": {
+              "images": 804,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            },
+            "300": {
+              "images": 539,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            }
+          },
+          "the_others": {
+            "100": {
+              "images": 196,
+              "left_to_right": 11,
+              "upside_down": 6,
+              "both": 5
+            },
+            "150": {
+              "images": 180,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            },
+            "200": {
+              "images": 167,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            },
+            "250": {
+              "images": 159,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            },
+            "300": {
+              "images": 154,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            }
+          }
+        },
+        "the_others_of_one_name_that_do_not_follow_each_other": {
+          "images": {
+            "iron sheet ash": 8,
+            "red iron": 10,
+            "slag inclusion": 7,
+            "surface scratch": 10
+          },
+          "left_to_right": {
+            "red iron": 7,
+            "slag inclusion": 1
+          },
+          "upside_down": {
+            "red iron": 6
+          },
+          "both": {
+            "red iron": 5
+          }
+        },
+        "the_others_with_one_mark_at_the_same_rows": 0,
+        "photographs_that_follow_each_other": {
+          "images": 160,
+          "left_to_right": 1,
+          "upside_down": 0,
+          "both": 0
+        }
+      },
+      "next_photograph": {
+        "rows_in_common": 24,
+        "images": 1358,
+        "by_columns_aside": {
+          "0": {
+            "found": 1352,
+            "found_if_the_numbers_follow": 1355
+          },
+          "48": {
+            "found": 1295,
+            "found_if_the_numbers_follow": 1324
+          },
+          "80": {
+            "found": 984,
+            "found_if_the_numbers_follow": 1138
+          }
+        }
+      }
+    },
+    "cr7_det": {
+      "title": "CR7-DET",
+      "product": "cold-rolled steel strip",
+      "source": "https://doi.org/10.5281/zenodo.14263276",
+      "licence": "CC BY 4.0",
+      "archive_sha256": "34500cc56ae4eadf7696b6197b504ed18c25349bc3c0564490ab63d95c3c3201",
+      "images": 4140,
+      "one_print": [
+        "dents"
+      ],
+      "scratches": [
+        [
+          0,
+          -5
+        ],
+        [
+          140,
+          -2
+        ],
+        [
+          524,
+          5.5
+        ],
+        [
+          705,
+          9
+        ]
+      ],
+      "scratched": [
+        "linear366",
+        "linear369"
+      ],
+      "list": "steeldefect_perception/manifest/cr7_det.csv",
+      "list_sha256": "096ecf773825752103dbb5c0220aff0c03c035834c71d905c4ca2557f740a0ec",
+      "names": {
+        "dents": {
+          "files": 600,
+          "mirrored": 600,
+          "pieces": 221,
+          "groups_by_marks": 133,
+          "reach_beyond_the_strip": 23,
+          "photographs_that_follow_each_other": 91,
+          "boxes": 1242,
+          "boxes_on_real_rows": 603,
+          "defects": 226
+        },
+        "inclusions": {
+          "files": 600,
+          "mirrored": 464,
+          "pieces": 359,
+          "groups_by_marks": 354,
+          "reach_beyond_the_strip": 28,
+          "photographs_that_follow_each_other": 0,
+          "boxes": 1864,
+          "boxes_on_real_rows": 831,
+          "defects": 613
+        },
+        "linear": {
+          "files": 600,
+          "mirrored": 600,
+          "pieces": 297,
+          "groups_by_marks": 292,
+          "reach_beyond_the_strip": 19,
+          "photographs_that_follow_each_other": 2,
+          "boxes": 1531,
+          "boxes_on_real_rows": 1045,
+          "defects": 700
+        },
+        "macular": {
+          "files": 600,
+          "mirrored": 600,
+          "pieces": 337,
+          "groups_by_marks": 316,
+          "reach_beyond_the_strip": 22,
+          "photographs_that_follow_each_other": 21,
+          "boxes": 1426,
+          "boxes_on_real_rows": 781,
+          "defects": 505
+        },
+        "oil spots": {
+          "files": 600,
+          "mirrored": 586,
+          "pieces": 456,
+          "groups_by_marks": 452,
+          "reach_beyond_the_strip": 308,
+          "photographs_that_follow_each_other": 0,
+          "boxes": 1753,
+          "boxes_on_real_rows": 969,
+          "defects": 796
+        },
+        "pits": {
+          "files": 540,
+          "mirrored": 540,
+          "pieces": 252,
+          "groups_by_marks": 250,
+          "reach_beyond_the_strip": 92,
+          "photographs_that_follow_each_other": 13,
+          "boxes": 1919,
+          "boxes_on_real_rows": 702,
+          "defects": 472
+        },
+        "punching": {
+          "files": 600,
+          "mirrored": 415,
+          "pieces": 420,
+          "groups_by_marks": 362,
+          "reach_beyond_the_strip": 0,
+          "photographs_that_follow_each_other": 26,
+          "boxes": 1285,
+          "boxes_on_real_rows": 600,
+          "defects": 420
+        }
+      },
+      "real_rows": {
+        "0 to 399": 335,
+        "78 to 321": 4,
+        "136 to 263": 3801
+      },
+      "mirror": {
+        "weakest_of_the_mirrored": 0.776,
+        "strongest_of_the_others": 0.444
+      },
+      "one_mark": {
+        "pairs_compared": 8567730,
+        "pairs_with_one_mark": 2785,
+        "under_two_names": 14,
+        "groups_by_marks": 2147,
+        "groups": 1970,
+        "files_in_a_group_of_several": 3070,
+        "files_seen_again_in_a_split_by_file": 0.637,
+        "photographs_that_follow_each_other": {
+          "pairs": 153,
+          "under_the_lead_of_a_mark": 98,
+          "rows_on": {
+            "least": 111,
+            "most": 120
+          },
+          "columns_aside": {
+            "median": 17,
+            "most": 307
+          },
+          "by_rows": {
+            "111": 9,
+            "113": 11,
+            "114": 54,
+            "115": 29,
+            "116": 16,
+            "117": 12,
+            "118": 12,
+            "119": 8,
+            "120": 2
+          },
+          "numbered": {
+            "100": {
+              "later": 46,
+              "earlier": 2
+            },
+            "50": {
+              "later": 78,
+              "earlier": 4
+            }
+          }
+        },
+        "between_two_pieces": {
+          "pairs": 569,
+          "pairs_of_pieces": 257,
+          "by_name": {
+            "dents": 348,
+            "inclusions": 7,
+            "linear": 12,
+            "macular": 38,
+            "oil spots": 4,
+            "pits": 13,
+            "punching": 147
+          }
+        }
+      },
+      "long_scratches": {
+        "pieces": 51,
+        "by_eye_alone": 2,
+        "both_in_one_file": 45,
+        "pieces_at_other_distances": 0.893,
+        "files": {
+          "linear": 203
+        },
+        "groups_without_them": 46,
+        "defects_of_linear": 267
+      },
+      "beside_chance": {
+        "pairs_compared": 8564959,
+        "strongest_of_the_others": {
+          "left_to_right": 152.6,
+          "upside_down": 169.5,
+          "both": 134.2
+        },
+        "pairs_from": {
+          "dents": {
+            "100": {
+              "images": 783,
+              "left_to_right": 158,
+              "upside_down": 0,
+              "both": 1
+            },
+            "150": {
+              "images": 297,
+              "left_to_right": 24,
+              "upside_down": 0,
+              "both": 0
+            },
+            "200": {
+              "images": 135,
+              "left_to_right": 6,
+              "upside_down": 0,
+              "both": 0
+            },
+            "250": {
+              "images": 61,
+              "left_to_right": 1,
+              "upside_down": 0,
+              "both": 0
+            },
+            "300": {
+              "images": 32,
+              "left_to_right": 1,
+              "upside_down": 0,
+              "both": 0
+            }
+          },
+          "punching": {
+            "100": {
+              "images": 212,
+              "left_to_right": 114,
+              "upside_down": 72,
+              "both": 74
+            },
+            "150": {
+              "images": 130,
+              "left_to_right": 34,
+              "upside_down": 21,
+              "both": 26
+            },
+            "200": {
+              "images": 107,
+              "left_to_right": 9,
+              "upside_down": 5,
+              "both": 10
+            },
+            "250": {
+              "images": 94,
+              "left_to_right": 3,
+              "upside_down": 1,
+              "both": 3
+            },
+            "300": {
+              "images": 87,
+              "left_to_right": 0,
+              "upside_down": 1,
+              "both": 1
+            }
+          },
+          "the_others": {
+            "100": {
+              "images": 139,
+              "left_to_right": 23,
+              "upside_down": 21,
+              "both": 21
+            },
+            "150": {
+              "images": 44,
+              "left_to_right": 1,
+              "upside_down": 2,
+              "both": 0
+            },
+            "200": {
+              "images": 12,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            },
+            "250": {
+              "images": 5,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            },
+            "300": {
+              "images": 2,
+              "left_to_right": 0,
+              "upside_down": 0,
+              "both": 0
+            }
+          }
+        },
+        "the_others_of_one_name_that_do_not_follow_each_other": {
+          "images": {
+            "inclusions": 14,
+            "linear": 46,
+            "macular": 32,
+            "oil spots": 18
+          },
+          "left_to_right": {
+            "inclusions": 3,
+            "linear": 9,
+            "oil spots": 3
+          },
+          "upside_down": {
+            "inclusions": 1,
+            "linear": 2,
+            "oil spots": 14
+          },
+          "both": {
+            "linear": 10,
+            "oil spots": 10
+          }
+        },
+        "the_others_with_one_mark_at_the_same_rows": 4,
+        "photographs_that_follow_each_other": {
+          "images": 153,
+          "left_to_right": 0,
+          "upside_down": 1,
+          "both": 0
+        }
+      },
+      "same_pixels": {
+        "mirrored": {
+          "pairs": 2163,
+          "same_image": 48,
+          "moved_by_multiples_of_4": 2115,
+          "moved_otherwise": 0,
+          "commonest_moves": [
+            [
+              0,
+              200,
+              1437
+            ],
+            [
+              0,
+              100,
+              328
+            ],
+            [
+              0,
+              300,
+              166
+            ],
+            [
+              0,
+              252,
+              8
+            ],
+            [
+              0,
+              108,
+              7
+            ],
+            [
+              0,
+              168,
+              7
+            ]
+          ],
+          "weakest_correlation": 0.6,
+          "largest_gap": 3.265
+        },
+        "others": {
+          "pairs": 52,
+          "same_image": 14,
+          "moved_by_multiples_of_4": 38,
+          "moved_otherwise": 0,
+          "commonest_moves": [
+            [
+              200,
+              100,
+              23
+            ],
+            [
+              300,
+              0,
+              5
+            ],
+            [
+              300,
+              100,
+              5
+            ],
+            [
+              100,
+              200,
+              3
+            ],
+            [
+              200,
+              300,
+              2
+            ]
+          ],
+          "weakest_correlation": 0.642,
+          "largest_gap": 3.616
+        }
+      },
+      "cut_again": {
+        "files": 4042,
+        "without_strip_there": 98,
+        "found": 4034,
+        "weakest_correlation": 0.664,
+        "columns_of_strip_in_common_of_the_others": {
+          "inclusions221": 12,
+          "inclusions600": 8,
+          "oil spots286": 11,
+          "oil spots384": 16,
+          "oil spots466": 4,
+          "pits216": 11,
+          "pits269": 11,
+          "pits53": 8
+        }
+      },
+      "pieces": {
+        "all": 2330,
+        "files_seen_again_in_a_split_by_file": 0.613,
+        "files_in_a_piece_of_several": 2970,
+        "by_files": {
+          "1": 1170,
+          "2": 655,
+          "3": 432,
+          "4": 44,
+          "5": 9,
+          "6": 11,
+          "7": 3,
+          "8": 2,
+          "9": 2,
+          "11": 2
+        },
+        "under_several_names": [
+          [
+            "inclusions100",
+            "inclusions525",
+            "linear75"
+          ],
+          [
+            "inclusions112",
+            "macular515"
+          ],
+          [
+            "inclusions119",
+            "inclusions149",
+            "inclusions560",
+            "pits224",
+            "pits435"
+          ],
+          [
+            "inclusions236",
+            "macular522",
+            "macular524"
+          ],
+          [
+            "inclusions286",
+            "punching154",
+            "punching561"
+          ],
+          [
+            "inclusions294",
+            "inclusions496",
+            "linear562"
+          ],
+          [
+            "inclusions35",
+            "inclusions90",
+            "linear46"
+          ],
+          [
+            "inclusions404",
+            "linear346"
+          ],
+          [
+            "inclusions522",
+            "linear76"
+          ],
+          [
+            "linear1",
+            "macular483"
+          ],
+          [
+            "linear143",
+            "linear281",
+            "pits448"
+          ],
+          [
+            "linear338",
+            "pits446"
+          ]
+        ]
+      },
+      "pixels": {
+        "real": 0.375,
+        "distinct_of_the_real": 0.781
+      },
+      "boxes": {
+        "in_the_files": 11020,
+        "on_real_rows": 5531,
+        "of_another_name_than_the_file": 273,
+        "files_with_a_box_of_another_name": 69,
+        "defects": 3732,
+        "defects_at_another_overlap": {
+          "any": 3525,
+          "0.7": 4191
+        },
+        "cut_at_the_left_or_the_right": 1397,
+        "cut_at_the_first_or_the_last_real_row": 3582,
+        "cut": 4104
+      },
+      "drawn_twice": {
+        "pairs_of_files": 2215,
+        "distinct_boxes": 3590,
+        "pairs": 2138,
+        "one_name": 2136,
+        "all": {
+          "boxes": 5073,
+          "drawn_in_both": 0.843,
+          "drawn_in_both_at_all": 0.949,
+          "by_name": {
+            "dents": {
+              "boxes": 1101,
+              "drawn_in_both": 0.988,
+              "drawn_in_both_at_all": 0.997
+            },
+            "inclusions": {
+              "boxes": 577,
+              "drawn_in_both": 0.773,
+              "drawn_in_both_at_all": 0.946
+            },
+            "linear": {
+              "boxes": 1218,
+              "drawn_in_both": 0.775,
+              "drawn_in_both_at_all": 0.879
+            },
+            "macular": {
+              "boxes": 614,
+              "drawn_in_both": 0.915,
+              "drawn_in_both_at_all": 0.966
+            },
+            "oil spots": {
+              "boxes": 400,
+              "drawn_in_both": 0.865,
+              "drawn_in_both_at_all": 0.955
+            },
+            "pits": {
+              "boxes": 802,
+              "drawn_in_both": 0.661,
+              "drawn_in_both_at_all": 0.949
+            },
+            "punching": {
+              "boxes": 361,
+              "drawn_in_both": 0.997,
+              "drawn_in_both_at_all": 1.0
+            }
+          }
+        },
+        "wholly_inside": {
+          "boxes": 2305,
+          "drawn_in_both": 0.819,
+          "drawn_in_both_at_all": 0.938,
+          "by_name": {
+            "dents": {
+              "boxes": 245,
+              "drawn_in_both": 0.996,
+              "drawn_in_both_at_all": 0.996
+            },
+            "inclusions": {
+              "boxes": 232,
+              "drawn_in_both": 0.784,
+              "drawn_in_both_at_all": 0.892
+            },
+            "linear": {
+              "boxes": 984,
+              "drawn_in_both": 0.821,
+              "drawn_in_both_at_all": 0.936
+            },
+            "macular": {
+              "boxes": 143,
+              "drawn_in_both": 0.909,
+              "drawn_in_both_at_all": 0.93
+            },
+            "oil spots": {
+              "boxes": 229,
+              "drawn_in_both": 0.917,
+              "drawn_in_both_at_all": 0.952
+            },
+            "pits": {
+              "boxes": 464,
+              "drawn_in_both": 0.659,
+              "drawn_in_both_at_all": 0.929
+            },
+            "punching": {
+              "boxes": 8,
+              "drawn_in_both": 1.0,
+              "drawn_in_both_at_all": 1.0
+            }
+          }
+        }
+      }
+    }
+  },
+  "read_with": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "pillow": "13.0.0",
+    "libjpeg": "3.2.0"
+  }
+}
