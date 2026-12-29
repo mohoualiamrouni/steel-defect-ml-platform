@@ -30,6 +30,7 @@ docs/*
 !docs/results-neu.md
 !docs/serving.md
 !docs/simulator.md
+!docs/strip-sets.md
 figures/
 
 # Heavy data artifacts — NOT needed on the cluster (the seed generates its own

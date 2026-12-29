@@ -454,6 +454,27 @@ No result per image is published.
 How far the P1 and P2 numbers reproduce, and how to place NEU-DET's images and build the
 simulator's manifest again: [docs/results-neu.md](docs/results-neu.md#reproducing-the-numbers).
 
+## Two more public sets, audited
+
+Nothing has been learned yet from two other public sets of strip images: X-SDD (hot-rolled, 1,360
+images) and CR7-DET (cold-rolled, 4,140 images). Their files were first read to the pixel, without a
+model ([docs/strip-sets.md](docs/strip-sets.md)). Both sets repeat themselves. Draw one file in five
+at random for a test: 61% of CR7-DET's test files then share pixels with a file that is left to
+learn from, and 33% of X-SDD's show a mark that such a file shows.
+
+- CR7-DET's files are windows cut from larger photographs, and the windows overlap: 2,970 files
+  (72%) share pixels with another one, and the 4,140 files show 2,330 pieces of strip. 3,801 files
+  are 128 real rows out of 400, and the other rows are their mirror copy. The 11,020 boxes are 3,732
+  defects once the copies and the overlaps count once.
+- In X-SDD, nine files are copies of another one, 160 pairs of photographs follow each other and
+  overlap, 33 other pairs show one place or one texture again, and one name shows the print of a
+  roll, which comes back from file to file.
+
+The pixels that two files of CR7-DET share were annotated twice: in 84% of the cases, a box has a
+counterpart in the other annotation at an intersection over union of 0.5. The tracked lists
+(`steeldefect_perception/manifest/`) give the group of each file, by which the two sets can be
+split: 1,970 groups in CR7-DET and 960 in X-SDD.
+
 ## Notebooks
 
 Six notebooks walk through the methods on synthetic data. Each is executed from start to
@@ -794,7 +815,8 @@ steeldefect_active_learning/  P1   defect_clustering/  P2   datamining/  P3
 steeldefect_ssl/              P4   flatness_clustering/     coil flatness clustering
 steeldefect_platform/  OBT schema, data contract and stores, jobs DAG, MLflow registry,
                        ingestion, drift, tests
-steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G analyses
+steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G analyses; what the
+                       files of two strip sets hold (strips.py) and their lists (manifest/)
 steeldefect_simulator/   near-duplicate search, frozen split and coil layouts on NEU-DET
 steeldefect_loop/        the loop: oracle, TypiClust, training node, gate, champion moves
 steeldefect_decision/    from class probabilities to cutting plans, and the cutting regret
@@ -805,8 +827,10 @@ databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
 experiments/neu/       the runners of the NEU-DET runs: P1 and P2, H5 to H9 with H9's
                        pilot, the served model
 results/neu/           their summaries, tracked; checks/: the calibration records
-docs/                  deploy runbook, model card, the simulator's rules, and the details of
-                       the NEU-DET runs, the loop, serving and monitoring
+experiments/strips/    the audit of two other public sets of strip images
+results/strips/        its counts, tracked
+docs/                  deploy runbook, model card, the simulator's rules, the strip sets, and the
+                       details of the NEU-DET runs, the loop, serving and monitoring
 docs/protocols/        the pre-registered protocols, their files and their readings
 docs/provenance/       moves.json: the move of the NEU-DET files out of the root
 databricks/notebooks/  the bundle's stand-in notebooks
@@ -816,7 +840,9 @@ scripts/               the headline figures
 ## License
 
 The code is released under the [MIT License](LICENSE). The license covers the code in this
-repository, not datasets: the NEU-DET images are not redistributed here.
+repository, not datasets: the NEU-DET images are not redistributed here. One figure,
+[docs/strip-sets.jpg](docs/strip-sets.jpg), is made of photographs of CR7-DET (Jiang, Wang and Chen,
+2024) and is under their license, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 [docs/results-neu.md](docs/results-neu.md#reproducing-the-numbers) says which archive to download and
 where to put its images.
 
