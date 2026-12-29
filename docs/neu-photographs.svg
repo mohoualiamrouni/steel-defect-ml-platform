@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="788" height="650" role="img">
+<title>Where the images of six photographs of NEU-DET were cut</title>
+<style>text{font:12px system-ui,sans-serif;fill:#1f2328}.name{font-weight:600}.photo{fill:#f3f4f6;stroke:#8c959f}path{fill-opacity:.15;stroke-opacity:.7}.test{fill-opacity:.3;stroke-opacity:1;stroke-width:1.6}</style>
+<rect width="100%" height="100%" fill="#fff"/>
+<rect x="20" y="10" width="12" height="12" fill="#257de0"/>
+<text x="37" y="20">pool, which the loop learns from</text>
+<rect x="256" y="10" width="12" height="12" fill="#00b894"/>
+<text x="273" y="20">A/B slice</text>
+<rect x="354" y="10" width="12" height="12" fill="#f47230"/>
+<text x="371" y="20">test</text>
+<text x="20" y="46" class="name">crazing</text>
+<text x="20" y="62">12 images, 4 of the test</text>
+<rect x="20" y="70" width="169.4" height="122.9" class="photo"/>
+<path d="M54.1 76.0h48v48h-48zM90.8 75.0h48v48h-48zM110.0 79.1h48v48h-48zM141.4 72.6h48v48h-48zM99.4 94.5h48v48h-48zM122.2 97.8h48v48h-48zM45.7 144.9h48v48h-48zM45.4 137.9h48v48h-48z" fill="#257de0" stroke="#257de0" class="pool"/>
+<path d="M20.0 70.0h48v48h-48zM115.0 122.6h48v48h-48zM119.4 144.9h48v48h-48zM92.0 144.9h48v48h-48z" fill="#f47230" stroke="#f47230" class="test"/>
+<text x="276" y="46" class="name">inclusion</text>
+<text x="276" y="62">24 images, 9 of the test</text>
+<rect x="276" y="70" width="138.7" height="250.1" class="photo"/>
+<path d="M276.0 122.8h48v48h-48zM315.1 128.1h48v48h-48zM303.6 145.6h48v48h-48zM320.4 153.5h48v48h-48zM347.5 174.2h48v48h-48zM344.6 155.4h48v48h-48z" fill="#257de0" stroke="#257de0" class="pool"/>
+<path d="M277.2 70.0h48v48h-48zM286.1 74.1h48v48h-48zM307.4 70.0h48v48h-48zM304.6 95.2h48v48h-48zM347.5 94.2h48v48h-48zM302.2 93.5h48v48h-48zM315.6 272.1h48v48h-48zM362.2 117.5h48v48h-48zM330.5 99.3h48v48h-48z" fill="#00b894" stroke="#00b894" class="ab_slice"/>
+<path d="M305.3 189.5h48v48h-48zM286.6 196.5h48v48h-48zM301.7 211.8h48v48h-48zM287.5 268.2h48v48h-48zM313.0 219.8h48v48h-48zM350.2 248.1h48v48h-48zM347.5 227.2h48v48h-48zM366.7 209.2h48v48h-48zM345.6 199.4h48v48h-48z" fill="#f47230" stroke="#f47230" class="test"/>
+<text x="532" y="46" class="name">patches</text>
+<text x="532" y="62">9 images, 2 of the test</text>
+<rect x="532" y="70" width="144.7" height="122.9" class="photo"/>
+<path d="M532.0 70.0h48v48h-48zM552.6 110.1h48v48h-48zM592.5 70.0h48v48h-48zM620.6 70.0h48v48h-48zM611.0 76.2h48v48h-48zM602.6 101.7h48v48h-48zM628.7 104.3h48v48h-48z" fill="#257de0" stroke="#257de0" class="pool"/>
+<path d="M628.7 144.9h48v48h-48zM614.8 128.8h48v48h-48z" fill="#f47230" stroke="#f47230" class="test"/>
+<text x="20" y="352.08" class="name">pitted_surface</text>
+<text x="20" y="368.08">46 images, 14 of the test</text>
+<rect x="20" y="376.08" width="204.7" height="253.4" class="photo"/>
+<path d="M39.2 376.1h48v48h-48zM38.0 392.6h48v48h-48zM45.0 401.3h48v48h-48zM53.6 376.1h48v48h-48zM57.4 399.1h48v48h-48zM57.9 413.3h48v48h-48zM45.2 418.8h48v48h-48zM56.7 418.6h48v48h-48zM110.7 393.1h48v48h-48zM127.3 387.6h48v48h-48zM131.4 410.4h48v48h-48zM117.2 420.5h48v48h-48zM160.6 420.0h48v48h-48zM129.9 439.4h48v48h-48zM111.4 443.5h48v48h-48zM90.3 445.4h48v48h-48zM71.1 451.7h48v48h-48zM52.9 456.0h48v48h-48zM36.6 453.4h48v48h-48zM30.3 465.4h48v48h-48zM163.5 467.3h48v48h-48zM146.5 468.5h48v48h-48zM73.5 478.3h48v48h-48zM57.0 474.7h48v48h-48zM47.4 477.4h48v48h-48zM20.0 472.6h48v48h-48zM74.5 490.6h48v48h-48zM48.1 489.4h48v48h-48zM28.2 485.8h48v48h-48zM79.3 535.2h48v48h-48zM97.3 581.5h48v48h-48z" fill="#257de0" stroke="#257de0" class="pool"/>
+<path d="M30.3 580.1h48v48h-48z" fill="#00b894" stroke="#00b894" class="ab_slice"/>
+<path d="M108.6 473.0h48v48h-48zM176.7 492.5h48v48h-48zM161.6 494.4h48v48h-48zM144.1 494.4h48v48h-48zM115.3 492.5h48v48h-48zM175.8 530.4h48v48h-48zM153.4 539.3h48v48h-48zM135.2 542.4h48v48h-48zM118.4 538.8h48v48h-48zM46.4 537.6h48v48h-48zM27.7 543.1h48v48h-48zM159.7 574.3h48v48h-48zM136.2 576.0h48v48h-48zM62.7 580.3h48v48h-48z" fill="#f47230" stroke="#f47230" class="test"/>
+<text x="276" y="352.08" class="name">rolled-in_scale</text>
+<text x="276" y="368.08">10 images, 7 of the test</text>
+<rect x="276" y="376.08" width="120.5" height="122.9" class="photo"/>
+<path d="M348.5 398.2h48v48h-48zM348.5 451.0h48v48h-48z" fill="#257de0" stroke="#257de0" class="pool"/>
+<path d="M348.5 426.0h48v48h-48z" fill="#00b894" stroke="#00b894" class="ab_slice"/>
+<path d="M276.0 376.1h48v48h-48zM293.0 376.1h48v48h-48zM280.1 398.2h48v48h-48zM298.6 403.9h48v48h-48zM306.5 416.2h48v48h-48zM288.7 428.9h48v48h-48zM305.3 436.1h48v48h-48z" fill="#f47230" stroke="#f47230" class="test"/>
+<text x="532" y="352.08" class="name">scratches</text>
+<text x="532" y="368.08">39 images, 4 of the test</text>
+<rect x="532" y="376.08" width="217.9" height="245.3" class="photo"/>
+<path d="M537.5 409.9h48v48h-48zM549.8 494.6h48v48h-48zM563.7 505.4h48v48h-48zM554.8 545.0h48v48h-48zM598.2 573.4h48v48h-48zM594.9 557.3h48v48h-48zM596.1 527.8h48v48h-48zM579.5 517.4h48v48h-48zM600.2 512.2h48v48h-48zM580.0 494.2h48v48h-48zM603.8 500.4h48v48h-48zM573.0 481.9h48v48h-48zM602.8 476.9h48v48h-48zM596.6 450.7h48v48h-48zM587.7 438.2h48v48h-48zM588.4 382.3h48v48h-48zM617.0 376.1h48v48h-48zM630.4 390.7h48v48h-48zM625.1 414.5h48v48h-48zM645.5 434.9h48v48h-48zM614.3 452.9h48v48h-48zM660.2 461.0h48v48h-48zM613.8 503.3h48v48h-48zM671.7 473.5h48v48h-48zM554.8 488.4h48v48h-48zM573.3 544.1h48v48h-48zM578.1 485.3h48v48h-48zM590.1 454.6h48v48h-48zM589.6 376.1h48v48h-48zM605.2 506.4h48v48h-48zM617.9 443.3h48v48h-48zM618.4 376.1h48v48h-48zM532.0 409.7h48v48h-48zM564.4 427.2h48v48h-48z" fill="#257de0" stroke="#257de0" class="pool"/>
+<path d="M672.4 502.1h48v48h-48z" fill="#00b894" stroke="#00b894" class="ab_slice"/>
+<path d="M701.9 499.9h48v48h-48zM649.6 541.4h48v48h-48zM625.6 534.7h48v48h-48zM665.2 553.0h48v48h-48z" fill="#f47230" stroke="#f47230" class="test"/>
+</svg>
