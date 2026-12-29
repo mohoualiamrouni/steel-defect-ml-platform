@@ -726,6 +726,8 @@ def test_check_compares_and_writes_nothing(small, capsys):
     assert capsys.readouterr().out == "as tracked\n"
     # the version of a library is no difference by itself
     summary = json.loads(runner.SUMMARY.read_text("utf-8"))
+    assert set(summary["read_with"]) == {"numpy", "scipy", "pillow", "libjpeg"}
+    assert all(summary["read_with"].values())
     summary["read_with"]["scipy"] = "1.0"
     runner.SUMMARY.write_text(json.dumps(summary), "utf-8")
     assert runner.main([*arguments, "--check"]) == 0

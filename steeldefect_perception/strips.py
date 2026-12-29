@@ -515,24 +515,25 @@ def same_marks(images: Sequence[np.ndarray], least: float, names: Optional[Seque
     return sorted(k if k.a < k.b else Mark(k.b, k.a, -k.rows, -k.columns, k.lead) for k in marks)
 
 
-def same_pixels(images: Sequence[np.ndarray], marks: Sequence[Mark], near: float = NEAR
-                ) -> List[Link]:
+def same_pixels(images: Sequence[np.ndarray], marks: Sequence[Mark], near: float = NEAR,
+                same: float = SAME) -> List[Link]:
     """The pairs, of those that show one mark, that show the same pixels there. The shift is made
     exact: a pixel around that of the mark, where the grains of the parts that both show are most
-    alike. How much they are, and their grey levels, are then compared with :data:`SAME` and
-    ``near``. With no bound to the difference of the grey levels, the pairs that show one place
-    under two lights are kept too.
+    alike; if their grain says nothing, that of the mark stands. How much they are alike, and their
+    grey levels, are then compared with ``same`` and ``near``.
+    With no bound to the difference of the grey levels, the pairs that show one place under two
+    lights are kept too.
 
     The grain is that of the parts, and not of the images: at the edge of an image its blur has
     nothing to read further on, where the other image does."""
     links = []
     for mark in marks:
         pair = images[mark.a], images[mark.b]
-        value, rows, columns = max(
-            (alike(*map(grain, shared(*pair, r, c))), r, c)
+        value, _, rows, columns = max(
+            (alike(*map(grain, shared(*pair, r, c))), (r, c) == (mark.rows, mark.columns), r, c)
             for r in range(mark.rows - 1, mark.rows + 2)
             for c in range(mark.columns - 1, mark.columns + 2))
-        if value >= SAME:
+        if value >= same:
             parts = shared(*pair, rows, columns)
             strip = np.logical_and(*((part >= DARK) & on_strip(part) for part in parts))
             a, b = (part.astype(np.float32) for part in parts)
