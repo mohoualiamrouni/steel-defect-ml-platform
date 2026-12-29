@@ -309,3 +309,45 @@ band. **The file names no cause**: the store says what the inspection knew when 
 quality, not why a defect was made. Nor does it say what was delivered; every piece that is not
 scrap is taken as sold. The coils, the customers, the severities and the complaints are simulated,
 and the file says so at its head.
+
+#### Where a defect looks like this one
+
+If the mark came from a worn roll or a hard inclusion in a guide, other coils may bear it. `--alike
+5` adds a part to D3: the sold pieces of the same run whose recorded defects look most like the one
+at the place, by the cosine between the vectors that the store holds (`alike.py`). If several
+defects are recorded at the place, the nearest is compared; `--defect ID` compares another. A line
+is a piece, by its defect most alike. The other sold pieces of the coil that hold a defect come
+first, all of them, then the five of the other coils. Below them, the file counts what the list
+leaves out: the pieces of the coil cut out as scrap, and those of the other coils that are at least
+as alike as the last line, with the nearest of each; the defects that no plan holds, and those that
+a plan holds and the store has lost; and the coils that the run did not plan. The other coils may be
+other customers': the list is for the quality team, and is to be taken out of what is sent to the
+customer.
+
+- **It is a place to start looking.** A person opens the two images and answers: the same, not the
+  same, cannot tell. The file never says that a defect is the same, nor that a piece that is not
+  listed is clear, and the five of the list is the number asked for, not the extent of anything.
+- **How common is the likeness?** A cosine alone does not say: the images of some classes are all
+  alike. Each line therefore gives a count, among the defects of the other coils whose likeliest
+  class is that of the defect compared: how many of them have one at least this alike on a coil
+  other than their own. A few, say 5% or less, and the likeness is rare for the class. Half, and it
+  is the usual one, which says nothing either way.
+- **The class beside it confirms nothing**: the head reads it from the same vector.
+- **The images.** `--sheet FILE --images FOLDER` draws them side by side, under the numbers of the
+  lines and with the warnings of the file. The store holds their digests, not the images: the
+  command looks for them in the folder, names those that it could not find or read, and never writes
+  a file's name, which in NEU-DET says the class.
+
+In the run above, the defect at `--coil sim-pool-0007 --x 125.276 --y 1.083` is read as rolled-in
+scale, and the first line of another coil reads `168 of 252 (0.197)`: of the 252 defects of the
+other coils read as rolled-in scale, 168 have one at least this alike. It is no lead. The vectors of
+that run are synthetic: this shows how a line reads, and nothing of what the search is worth.
+
+**Whether the list finds a mark that came back is not known**: a few pairs of images of NEU-DET have
+marks in common on two steels, but [nothing says what made them](neu-photographs.md#how-sure-it-is).
+On the simulated coils a line of another coil may show the very same place: the simulator keeps
+together the crops of a photograph that have at least 100 × 100 pixels in common, and crops that
+share less, or that come from another photograph of the place, can lie on two coils. The file says
+so, and [a tracked list](neu-photographs.md) gives the place of each image. What is measured apart
+is another case: two crops of one place that share at least half of their pixels ([the plan and its
+result](protocols/look-alikes.md)).
