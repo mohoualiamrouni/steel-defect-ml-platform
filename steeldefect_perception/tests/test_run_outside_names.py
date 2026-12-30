@@ -1206,7 +1206,11 @@ def test_the_tables_of_the_results_give_what_the_run_gave(ran):
             "minutes.") in " ".join(results.split())
 
 
-def test_the_readme_gives_the_six_cases(ran):
+def of_h10():
+    return page("docs/strip-sets.md").split("\n## H10: ")[1]
+
+
+def test_the_page_of_the_sets_gives_the_six_cases(ran):
     rows = [row("Case", "The line", "The new defect", "Its name elsewhere", "S, its interval",
                 "Reading", "AUROC, less that of the novelty score")]
     for c, (cell, its) in enumerate(zip(runner.CELLS, ran[1]), 1):
@@ -1215,8 +1219,8 @@ def test_the_readme_gives_the_six_cases(ran):
                         " and ".join(f"{SETS[k]}'s {name}" for k, name in cell.others.items()),
                         f"{a_share(s['estimate'])}, {of_a_share(s)}", SAYS[s["reading"]],
                         ", ".join(a_gain(its["readings"][NO_LABEL]))))
-    section = page("README.md").split("\n### H10: ")[1].split("\n#")[0]
-    assert rows_of(section) == rows and runner.PLAN.protocol in section
+    assert rows_of(of_h10()) == rows
+    assert f"]({runner.PLAN.protocol.removeprefix('docs/')})" in of_h10()
 
 
 def in_cases(numbers):
@@ -1323,9 +1327,9 @@ def test_what_is_said_of_a_high_auroc_and_beside_the_expectations(ran):
 AS_GOOD = ["crazing of neu_det", "pitted_surface of neu_det"]
 
 
-def test_what_the_readme_says_of_the_six_cases(ran):
+def test_what_the_page_of_the_sets_says_of_the_six_cases(ran):
     summary, cells = ran
-    text = flat(page("README.md").split("\n### H10: ")[1].split("\n#")[0])
+    text = flat(of_h10())
     s = [its["readings"][NAMED] for its in cells]
     assert [its["load"] for its in cells] == [False, True, False, False, False, False]
     assert [cases(cells, NAMED, reading) for reading in SAYS] == [[1, 2], [3, 5, 6], [4]]
@@ -1387,8 +1391,8 @@ def test_the_list_of_the_protocols_gives_the_reading_of_h10(ran):
     assert set(named) <= set(cases(cells, "own 3", "below"))
     assert cells[0]["other_names_as_good"] == AS_GOOD
     assert (f"| no such rule; in case 1, two other names do as well as the right one; "
-            f"{in_cases(named)}, three labels of the line's own tell the defect better; the README "
-            "says both |") in line
+            f"{in_cases(named)}, three labels of the line's own tell the defect better; its "
+            "section says both |") in line
 
 
 def test_the_pages_of_the_sets_say_what_h10_read(ran):

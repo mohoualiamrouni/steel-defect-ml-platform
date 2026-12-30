@@ -1,8 +1,9 @@
 # The stores, the coil simulator and the inspection loop
 
-The data contract's six invariants are in the [README](../README.md#data-contract); the loop's
-experiment, H6, is with its [results on NEU-DET](../README.md#results-on-public-real-data-neu-det). This file holds the rest: the stores and the CI's fixture, the coil simulator, the
-loop, and the cutting decision with its regret.
+The data contract's six invariants are in [data-contract.md](data-contract.md); the loop's experiment,
+H6, is with the [results on NEU-DET](results-neu.md#h6-typiclust-against-uniform-draws-in-the-loop).
+This file holds the rest: the stores and the CI's fixture, the coil simulator, the loop, and the
+cutting decision with its regret.
 
 ## The stores and the CI's fixture
 
@@ -23,7 +24,7 @@ So far the A/B decision job, the drift check, P3's cutting-plan job, the loop an
 (below) go through the store; the other jobs still take a SparkSession. The perception is built (`steeldefect_perception`: the frozen DINOv2
 backbone with its checked weights, the calibrated head, its registered model
 `steeldefect_perception`; the OBT names the head in `classifier_model_version`), and
-compared on NEU-DET in the README.
+compared on NEU-DET in [results-neu.md](results-neu.md).
 
 
 ## The coil simulator
@@ -32,7 +33,8 @@ The coil simulator is built (`steeldefect_simulator`). It places NEU-DET's image
 simulated coils, with three degrees of class mixing within a coil (Dirichlet concentration
 α = 0.1, 1, 10). Each image gets a true severity from a declared rule: a base per class times
 0.5 + 0.8 × the area of its annotated boxes, plus noise and rare outliers, raised in a scrap
-band. Each coil gets a flatness profile. The near-duplicate groups that the simulator's search found (the README), not images,
+band. Each coil gets a flatness profile. The near-duplicate groups that the simulator's search found
+([results-neu.md](results-neu.md#the-overlapping-crops-that-the-first-search-found)), not images,
 are split into the pool, the A/B slice and the test (180, 60 and 60 images per class) and
 placed on coils, so that no group and no coil spans two subsets. The A/B gate scores one image
 per group: 188 images instead of 360. (That search missed pairs: these 188 groups are 140 places,
@@ -130,8 +132,8 @@ the check alarms when scratches appear with the second campaign (p = 0.0025, `--
 scratches`), and does not when the coils are split at random (p = 0.287, `--campaigns alike`). The
 first case is built to alarm: these two runs show that the parts work together, not how often a real
 change would be seen. Coils split at random set the check off one time in twenty, by construction.
-On a line a campaign is a run of consecutive coils, not a random draw: the
-[README](../README.md#monitoring) says what that does to the false alarms.
+On a line a campaign is a run of consecutive coils, not a random draw:
+[monitoring.md](monitoring.md#what-an-alarm-says) says what that does to the false alarms.
 
 Nor do the two runs show what the alarm is worth: that takes real images, and the same runs without
 it. In the first, the gate promotes no challenger in the four cycles (with the versions of
@@ -179,8 +181,9 @@ makes a cutting plan of them, and values that plan under the coil simulator. The
 only compute. The [decision step](#the-decision-step) applies the first three to the loop's store,
 where a plan's regret is `best_drawn_value` minus `drawn_value` in `sim_plan_values`, without its
 error. The pilot of its experiment ran on the pool alone ([plan and results](protocols/h9-pilot.md)),
-then H9 on the test ([protocol and notes](protocols/h9-cutting-regret.md); the result is in the
-[README](../README.md#results-on-public-real-data-neu-det)).
+then H9 on the test, for the loop's first and last champions ([protocol and
+notes](protocols/h9-cutting-regret.md); the result is in
+[results-neu.md](results-neu.md#h9-what-the-loops-labels-are-worth-to-a-cutting-plan)).
 
 1. **From the class to the grade** (`severity.py`). A defect's severity depends on its class and
    on its area. Only the class is predicted: each defect is taken as found, at its true place, with
@@ -239,9 +242,10 @@ right; on a coil with a scrap band, which no plan foresees, it loses even then.
 
 ### The decision step
 
-`python -m steeldefect_decision FOLDER --cut-cost C --grid L W` plans the coils of a finished run of
-the CI's loop. The cost of a cut and the grid of cut positions have no default: with free cuts the
-class is worth almost nothing, so whoever plans has to name the price. It goes in three steps.
+The loop does not call the optimiser. `python -m steeldefect_decision FOLDER --cut-cost C --grid L W`
+plans the coils of a finished run of the CI's loop. The cost of a cut and the grid of cut positions
+have no default: with free cuts the class is worth almost nothing, so whoever plans has to name the
+price. It goes in three steps.
 
 1. **The severity model** (`campaign.py`) is taught by the severities that the simulator drew for the
    pool's images, which stand for the measurements of an earlier campaign, and registered in MLflow.

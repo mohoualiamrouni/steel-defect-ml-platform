@@ -750,11 +750,6 @@ def test_the_pages_that_name_the_list_say_what_the_run_found(tracked):
     lights, chance = found["two_lights"], found["by_chance"]["mean"]
     places = {7: "seven"}[lights["places"]]
     for page, says in (
-            ("README.md",
-             f"Asked about one of two crops that share at least half of their pixels, it had the "
-             f"other among its first five lines {_pct(found['found'])} of the time, averaged over "
-             f"{found['places']} places ({_pct(lights['found'])} under two lights, over {places} "
-             f"places). Its rule, set before the run, asked for {100 * runner.LEAST:.0f}%"),
             ("docs/inspection-loop.md",
              f"Of two crops that share at least half of their pixels, had one lain on another "
              f"coil, the list would have shown it among its first five lines "

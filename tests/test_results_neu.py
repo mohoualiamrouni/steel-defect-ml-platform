@@ -1,8 +1,8 @@
-"""The README's results on NEU-DET are the tracked summaries'. For each row of its table: the row
+"""The results of docs/results-neu.md are the tracked summaries'. For each row of its table: the row
 gives the mean scores, the estimate and the 95% interval at four decimals (two for H9, in m² of
 grade A) as the summary holds them, its reading opens with the summary's verdict, and the paragraph
-that reports the result, found by its opening words, gives the same estimate with the same interval
-and the same verdict.
+that reports the result (H7's is in docs/monitoring.md), found by its opening words, gives the same
+estimate with the same interval and the same verdict.
 P1 has no interval: its row says so, and its row and its paragraph give the two means as the
 summary holds them, with a reading that follows from its savings ratio.
 H5-G's interval by image stays in its primary's bullet (docs/protocols/README.md, Readings), and
@@ -82,29 +82,30 @@ def _rows():
 ROWS = _rows()
 
 
-def _readme():
-    text = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "\u2212" not in text, "the README writes its minus signs in ASCII"
+def _page(name="results-neu.md"):
+    text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+    assert "\u2212" not in text, "these pages write their minus signs in ASCII"
     return text
 
 
 def _paragraphs(text):
-    """The README's paragraphs and top-level list items (their nested items included), each on
-    one line."""
+    """A page's paragraphs and top-level list items (their nested items included), each on one
+    line."""
     return [" ".join(p.split()) for p in re.split(r"\n(?=- )|\n\n", text) if p.strip()]
 
 
 @pytest.mark.parametrize("prefix,means,gain,reading,says", ROWS, ids=[r[0][2:-1] for r in ROWS])
-def test_the_readme_gives_each_result_as_its_summary_does(prefix, means, gain, reading, says):
-    text, d = _readme(), DECIMALS.get(prefix, 4)
+def test_the_page_gives_each_result_as_its_summary_does(prefix, means, gain, reading, says):
+    text, d = _page(), DECIMALS.get(prefix, 4)
     rows = [line for line in text.splitlines() if line.startswith(prefix)]
-    assert len(rows) == 1, f"the README's table has {len(rows)} rows for {prefix!r}"
+    assert len(rows) == 1, f"the page's table has {len(rows)} rows for {prefix!r}"
     cells = [c.strip() for c in rows[0].strip("|").split("|")]
     assert cells[2] == f"{means[0]:,.{d}f} against {means[1]:,.{d}f}", (prefix, cells)
     assert cells[4] == reading or cells[4].startswith((reading + ":", reading + ";", reading + " on")), (
         prefix, cells[4], reading)
-    paragraphs = [p for p in _paragraphs(text) if says[0] in p]
-    assert len(paragraphs) == 1, f"{len(paragraphs)} paragraphs of the README hold {says[0]!r}"
+    paragraphs = [p for page in (text, _page("monitoring.md")) for p in _paragraphs(page)
+                  if says[0] in p]
+    assert len(paragraphs) == 1, f"{len(paragraphs)} paragraphs of the pages hold {says[0]!r}"
     for words in says:
         assert words in paragraphs[0], (prefix, words)
     if gain is None:
@@ -124,7 +125,7 @@ def test_h5g_s_interval_by_image_stays_in_its_primary_s_bullet():
     # the same paragraph as the primary. The protocol does not define the term; the registry says
     # that this interval, which would pass where the primary does not, is reported there
     by_image = _summary("outputs_perception_neu_groups_summary.json")["interval_by_image"]
-    primary = [p for p in _paragraphs(_readme()) if "**H5-G does not hold.**" in p]
+    primary = [p for p in _paragraphs(_page()) if "**H5-G does not hold.**" in p]
     assert len(primary) == 1
     assert f"from {by_image['ci_low']:+.4f} to {by_image['ci_high']:+.4f}" in primary[0]
 
@@ -153,7 +154,7 @@ def test_h9_s_bullet_holds_what_its_protocol_wants_there():
     summary = _summary("outputs_regret_neu_summary.json")
     h9, studies = summary["h9"], summary["studies"]
     main, expected = studies["cost 10, alpha 1"], summary["design"]["expected"]
-    primary = [p for p in _paragraphs(_readme()) if f"**H9 {h9['reading']}.**" in p]
+    primary = [p for p in _paragraphs(_page()) if f"**H9 {h9['reading']}.**" in p]
     assert len(primary) == 1
     on_the_pool = _summary("outputs_regret_pilot_neu_summary.json")["studies"]["cost 10, alpha 1"]
     of_band = {name: of["gain_with_band"] for name, of in studies.items()}
@@ -189,8 +190,8 @@ def test_h9_s_bullet_holds_what_its_protocol_wants_there():
             for alpha in ("0.1", "1", "10")] == [2, 3.5, 4]
 
 
-def test_the_readme_gives_h9_s_other_readings_as_its_summary_does():
-    summary, text = _summary("outputs_regret_neu_summary.json"), " ".join(_readme().split())
+def test_the_page_gives_h9_s_other_readings_as_its_summary_does():
+    summary, text = _summary("outputs_regret_neu_summary.json"), " ".join(_page().split())
     studies, main = summary["studies"], summary["studies"]["cost 10, alpha 1"]
     costs = [_with_interval(studies[f"cost {c}, alpha 1"]["gain"]) for c in (5, 20, 40)]
     steps = [_with_interval(step) for step in main["steps"].values()]
@@ -218,10 +219,10 @@ def test_the_readme_gives_h9_s_other_readings_as_its_summary_does():
         main["gain_without_band"], main["gain_drawn"], main["policies"]["upper"]))
 
 
-def test_the_readme_says_what_h9_s_size_rests_on_as_the_pilot_found_it():
+def test_the_page_says_what_h9_s_size_rests_on_as_the_pilot_found_it():
     pilot = _summary("outputs_regret_pilot_neu_summary.json")
     after = _summary("outputs_regret_pilot_after_neu_summary.json")
-    text, orders = " ".join(_readme().split()), pilot["orders"]
+    text, orders = " ".join(_page().split()), pilot["orders"]
     least, _, median, _, most = orders["taught"]["gain"]["min_quartiles_max"]
     below = sum(order["stale"]["gain"]["mean"] < 0 for order in orders["each"])
     teaching = _summary("outputs_regret_neu_summary.json")["design"]["teaching_images"]

@@ -843,7 +843,7 @@ def test_the_pages_repeat_the_tracked_counts(tracked):
             f"{shown('h6_random_17')} with uniform draws and {shown('h6_typiclust_17')} with",
             at_least, h7.format("the"),
             f"α = 1, {of['links_between_two_simulated_coils']['1.0']['pool']} linked pairs"),
-        "README.md": (
+        "docs/results-neu.md": (
             twice, f"links {links['all']:,} pairs, of which the first had {had:,}",
             f"{test['linked_to_a_pool_image']} show steel that an image of its pool shows, "
             f"and {test['of_a_place_of_the_pool']} are of a place of the pool",

@@ -31,16 +31,24 @@ summary `results/neu/outputs_neu_p1p2_summary.json`.
 
 ## Readings
 
-What each run gave, in the words of its protocol or of the README. The README reports each
-hypothesis's reading with its estimate, interval and caveats, the served model's criteria with their
-measures, the simulator's counts, the recommendation alone of H6's pilot (its numbers are in its
-plan's Results), of H9's pilot, what it announced for the test and what the size of the gain rests
-on, of the look-alike list, the number that its rule reads and the same under two lights, and, of
-the reading by place, its first two readings. Of the drift check's measure, it says in words what
-was found. The runs' tracked summaries, with the latency files for the served model, hold every
-registered result; this table gives no estimate or interval, so that it cannot drift from them. Four
-protocols ask the README to report a secondary analysis that points the other way in the primary's
-paragraph; the fourth column says how that rule applied.
+What each run gave, in the words of its protocol or of the page that reports it, which the last
+column names. These pages report each hypothesis's reading with its estimate, interval and caveats,
+the served model's criteria with their measures, the simulator's counts, the recommendation alone of
+H6's pilot (its numbers are in its plan's Results), of H9's pilot, what it announced for the test
+and what the size of the gain rests on, of the look-alike list, the number that its rule reads and
+the same under two lights, and, of the reading by place, its first two readings. The runs' tracked
+summaries, with the latency files for the served model, hold every registered result; this table
+gives no estimate or interval, so that it cannot drift from them.
+
+**What the protocols call "the README".** Several of them say that their results go to the README,
+whatever they are, and some also ask it for four decimals, for a secondary analysis that points the
+other way in the primary's paragraph (the fourth column says how that rule applied), and for a list
+of the reads of the test images. Until 30 December 2026 the README did all this. On that day its
+paragraphs moved, with their words and their numbers, to the pages of the last column (that of the
+look-alike list was dropped: its page already gave both numbers), and the list
+of the reads to [results-neu.md](../results-neu.md#reads-of-the-test-images). So where a protocol, a
+note or a program written before says "the README", read these pages. The README keeps one table: the
+reading of each hypothesis, with its estimates, rounded, and most of their intervals.
 
 The units and the groups of these readings are those that the simulator's search found, but for the
 look-alike list, the reading by place and the drift check's measure, which count places of steel,
@@ -49,22 +57,22 @@ The later search, behind these four, found that the simulator's units are not wh
 images of one place lie on both sides of its split: [../neu-photographs.md](../neu-photographs.md)
 says what this changes. The readings below stay as they were registered.
 
-| Protocol | Question | Reading | A secondary that points the other way | In the README |
+| Protocol | Question | Reading | A secondary that points the other way | Reported in |
 |---|---|---|---|---|
-| [H5](h5-perception.md) | a head on 50 labels: frozen DINOv2 against frozen EfficientNet-B0, on a split by image | holds on this split by image | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
-| [H5-G](h5g-perception-by-group.md) | the same, on a split that no near-duplicate group crosses | does not hold: the gain is not shown on 208 groups | not defined by the protocol; the interval by image, which would pass where the primary does not, is in the primary's bullet | [Results](../../README.md#results-on-public-real-data-neu-det) |
-| [The pilot](h6-pilot.md) | the labels budget of H6, on the pool alone | recommended 17 labels | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det), with H6 |
-| [H6](h6-inspection-loop.md) | TypiClust against uniform draws in the inspection loop, at 17 labels | holds; the other budgets hold after Holm's adjustment | none: every interval lies above 0 | [Results](../../README.md#results-on-public-real-data-neu-det) |
-| [The served model](serving.md) | the ONNX model's parity with PyTorch | every criterion passed | no such rule | [Serving](../../README.md#serving) |
-| [H7](h7-monitoring.md) | the distance to the nearest training embedding against the maximum softmax probability as a novelty score; the drift test's level | H7 not shown; both level checks passed | no such rule; the README gives the six folds' gains with their intervals, and the unit-weighted AUROCs, whose difference has the other sign; the notes give every item reported with H7 | [Monitoring](../../README.md#monitoring) |
-| [H8](h8-clustering-dinov2.md) | morphology fused with DINOv2, unit-weighted NMI of k-means | inconclusive: the interval holds 0 and 0.03 | none, by the protocol's rule: no interval excludes 0 on the side opposite the estimate | [Results](../../README.md#results-on-public-real-data-neu-det) |
-| [The pilot of H9](h9-pilot.md) | what the loop's labels are worth to a cutting plan, on the pool alone | both of its checks passed: H9 can be registered | no such rule; two readings have the other sign, the gain on a coil with a scrap band and the gain when the severity model is left wrong: the README gives both in H9's bullet | [Results](../../README.md#results-on-public-real-data-neu-det), with H9 |
-| [H9](h9-cutting-regret.md) | what the loop's labels are worth to a cutting plan, on the test, under the coil simulator | holds; both sizes fall inside the pilot's intervals; a gain is shown at each of the three other costs after Holm's adjustment; the severity intervals pass the design's criterion | the gain had every coil a scrap band, at the declared setting and at four others: in the primary's bullet, with the intervals | [Results](../../README.md#results-on-public-real-data-neu-det) |
-| [The look-alike list](look-alikes.md) | whether a list of the sold pieces that look most like a complaint's, written for the case file, finds a place again, seen in two crops that share at least half of their pixels, had one of them lain on another coil (exploratory) | the plan's rule is not met: the list is left out of the case file | no such rule; the README gives the share under two lights beside the first number, as the plan asks | [Data contract](../../README.md#data-contract), with the case file |
-| [H5-G and H6 by place](by-place.md) | the differences of H5-G and H6 with the places of steel as units, and on the test images whose place no label shows (exploratory) | no reading changes; by place, H6's interval lies above 0 at 17, 28, 39 and 50 labels and H5-G's holds 0; on the places that no label shows, H6's lies above 0 at 17, 28 and 39 labels and holds 0 at 50, where the gain is not shown, and H5-G's holds 0 | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det), with H5-G and H6 |
-| [The drift check when a class appears](check-power.md) | how often the platform's check alarms when a class of defect appears with a new campaign, and whether the loop's next labels would have held it anyway, on the pool, laid on simulated coils (exploratory) | a measure: no hypothesis, no reading; its control is met | no such rule | [Monitoring](../../README.md#monitoring), without a number: [../monitoring.md](../monitoring.md) and [../inspection-loop.md](../inspection-loop.md) give them |
-| [H10](h10-outside-names.md) | would the images that other public sets hold under a defect's name have named it, for a line that never labelled it; six cases | would have named it in cases 1 and 2; would not have named it in cases 3, 5 and 6; not shown in case 4; a line would load the images in case 2 | no such rule; in case 1, two other names do as well as the right one; in cases 1 and 2, three labels of the line's own tell the defect better; the README says both | [Two more public sets](../../README.md#two-more-public-sets-audited) |
-| [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share; the search missed most of the pairs ([../neu-photographs.md](../neu-photographs.md)) | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
+| [H5](h5-perception.md) | a head on 50 labels: frozen DINOv2 against frozen EfficientNet-B0, on a split by image | holds on this split by image | no such rule | [Results on NEU-DET](../results-neu.md#h5-dinov2-against-efficientnet-b0-on-a-split-by-image) |
+| [H5-G](h5g-perception-by-group.md) | the same, on a split that no near-duplicate group crosses | does not hold: the gain is not shown on 208 groups | not defined by the protocol; the interval by image, which would pass where the primary does not, is in the primary's bullet | [Results on NEU-DET](../results-neu.md#h5-g-the-same-on-a-split-by-near-duplicate-group) |
+| [The pilot](h6-pilot.md) | the labels budget of H6, on the pool alone | recommended 17 labels | no such rule | [Results on NEU-DET](../results-neu.md#h6-typiclust-against-uniform-draws-in-the-loop), with H6 |
+| [H6](h6-inspection-loop.md) | TypiClust against uniform draws in the inspection loop, at 17 labels | holds; the other budgets hold after Holm's adjustment | none: every interval lies above 0 | [Results on NEU-DET](../results-neu.md#h6-typiclust-against-uniform-draws-in-the-loop) |
+| [The served model](serving.md) | the ONNX model's parity with PyTorch | every criterion passed | no such rule | [Serving](../serving.md) |
+| [H7](h7-monitoring.md) | the distance to the nearest training embedding against the maximum softmax probability as a novelty score; the drift test's level | H7 not shown; both level checks passed | no such rule; its paragraph gives the six folds' gains with their intervals, and the unit-weighted AUROCs, whose difference has the other sign; the notes give every item reported with H7 | [Monitoring](../monitoring.md#h7-two-novelty-scores) |
+| [H8](h8-clustering-dinov2.md) | morphology fused with DINOv2, unit-weighted NMI of k-means | inconclusive: the interval holds 0 and 0.03 | none, by the protocol's rule: no interval excludes 0 on the side opposite the estimate | [Results on NEU-DET](../results-neu.md#h8-morphology-fused-with-dinov2) |
+| [The pilot of H9](h9-pilot.md) | what the loop's labels are worth to a cutting plan, on the pool alone | both of its checks passed: H9 can be registered | no such rule; two readings have the other sign, the gain on a coil with a scrap band and the gain when the severity model is left wrong: H9's bullet gives both | [Results on NEU-DET](../results-neu.md#h9-what-the-loops-labels-are-worth-to-a-cutting-plan), with H9 |
+| [H9](h9-cutting-regret.md) | what the loop's labels are worth to a cutting plan, on the test, under the coil simulator | holds; both sizes fall inside the pilot's intervals; a gain is shown at each of the three other costs after Holm's adjustment; the severity intervals pass the design's criterion | the gain had every coil a scrap band, at the declared setting and at four others: in the primary's bullet, with the intervals | [Results on NEU-DET](../results-neu.md#h9-what-the-loops-labels-are-worth-to-a-cutting-plan) |
+| [The look-alike list](look-alikes.md) | whether a list of the sold pieces that look most like a complaint's, written for the case file, finds a place again, seen in two crops that share at least half of their pixels, had one of them lain on another coil (exploratory) | the plan's rule is not met: the list is left out of the case file | no such rule; the share under two lights is given beside the first number, as the plan asks | [The case file](../inspection-loop.md#the-case-file-of-a-complaint) |
+| [H5-G and H6 by place](by-place.md) | the differences of H5-G and H6 with the places of steel as units, and on the test images whose place no label shows (exploratory) | no reading changes; by place, H6's interval lies above 0 at 17, 28, 39 and 50 labels and H5-G's holds 0; on the places that no label shows, H6's lies above 0 at 17, 28 and 39 labels and holds 0 at 50, where the gain is not shown, and H5-G's holds 0 | no such rule | [Results on NEU-DET](../results-neu.md#h5-g-the-same-on-a-split-by-near-duplicate-group) and [H6](../results-neu.md#h6-typiclust-against-uniform-draws-in-the-loop) |
+| [The drift check when a class appears](check-power.md) | how often the platform's check alarms when a class of defect appears with a new campaign, and whether the loop's next labels would have held it anyway, on the pool, laid on simulated coils (exploratory) | a measure: no hypothesis, no reading; its control is met | no such rule | [Monitoring](../monitoring.md#the-platforms-drift-check), and [the loop](../inspection-loop.md#two-production-campaigns) for its next labels |
+| [H10](h10-outside-names.md) | would the images that other public sets hold under a defect's name have named it, for a line that never labelled it; six cases | would have named it in cases 1 and 2; would not have named it in cases 3, 5 and 6; not shown in case 4; a line would load the images in case 2 | no such rule; in case 1, two other names do as well as the right one; in cases 1 and 2, three labels of the line's own tell the defect better; its section says both | [Two more public sets](../strip-sets.md#h10-would-their-images-have-named-a-defect-that-a-line-never-labelled) |
+| [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share; the search missed most of the pairs ([../neu-photographs.md](../neu-photographs.md)) | no such rule | [Results on NEU-DET](../results-neu.md#the-overlapping-crops-that-the-first-search-found) |
 
 ## How the move is checked
 
@@ -84,6 +92,14 @@ SHA-256 before the move, and, for each runner, every line the move changed.
   cites an old path (`moves.json`, `stale_references`). One of them,
   `steeldefect_platform/drift.py`, already differed from its recorded digest before the move
   (PR #59).
+- **Two files cite the README for what other pages hold**, and neither can change: the runner
+  `run_simulator_neu.py`, whose text the provenance test compares with its digest, for the laptop,
+  which [../quickstart.md](../quickstart.md#the-other-pipelines) describes (the pixel search took
+  about 50 minutes on it, not the 30 announced there); and `steeldefect_perception/invented.py`,
+  which H10's records hash, for the spectrum of DINOv2's vectors, which the README never gave and
+  which is in [H8's protocol](h8-clustering-dinov2.md#representations), the loop's learning curve
+  ([H6](../results-neu.md#h6-typiclust-against-uniform-draws-in-the-loop)) and the AUROC of a defect
+  that the head never saw ([H7](../monitoring.md#h7-two-novelty-scores)).
 - **Records written before the move** name files by their old paths and hold the digests the
   files had then; the tests translate them through `moves.json`.
 - **The move's own commit** is checked from the git history: it deleted the old paths, added the
@@ -108,8 +124,8 @@ Twelve of these runners have a `--check` mode: those of H5-G, the two pilots, H6
 served model, the look-alike list, the reading by place, the measure of the drift check and H10.
 Nine stop after the inputs' checks. The one of H9's pilot also fits the heads of H6's pilot again,
 on the pool. H5-G's also computes H5 again, which scores H5's test images (72 of them are in the
-simulator's test), and H8's computes H2 again on all 1,800 images: the README lists both among the
-reads of the test images.
+simulator's test), and H8's computes H2 again on all 1,800 images: both are among the [reads of the
+test images](../results-neu.md#reads-of-the-test-images).
 
 The calibration and latency records under `results/neu/` are frozen: `tests/test_provenance.py`
 fails if their bytes change. To check one again, write the new record elsewhere and compare:

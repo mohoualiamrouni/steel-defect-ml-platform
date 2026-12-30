@@ -373,10 +373,10 @@ def test_the_tracked_summary_is_tied_to_h5_and_to_the_run_of_h5_g():
                                                          f1[registered.PRIMARY[1]]["macro_f1"])]
     assert (by_group["B"], by_group["seed"], by_group["unit"]) == (2000, 2026, "group")
     assert by_group["ci_low"] < by_group["estimate"] < by_group["ci_high"]
-    # the bounds as the README and the protocol's notes quote them
+    # the bounds as the page of the results and the protocol's notes quote them
     quoted = f"{by_group['ci_low']:+.4f} to {by_group['ci_high']:+.4f}"
     assert quoted == "+0.0129 to +0.0494"
-    for name in ("README.md", "docs/protocols/h5g-perception-by-group.md"):
+    for name in ("docs/results-neu.md", "docs/protocols/h5g-perception-by-group.md"):
         assert quoted in " ".join((ROOT / name).read_text(encoding="utf-8").split()), name
     # the groups of H5's test images, counted again from the tracked manifest alone
     images = manifest.read()["images"]

@@ -1,7 +1,39 @@
-# Monitoring: the drift test's power and the platform's drift check
+# Monitoring: the drift test, two novelty scores, and the platform's check
 
-The [README](../README.md#monitoring) gives the drift test, its false alarms on windows of the
-simulator's coils, H7 and the limits of an alarm. This file holds the rest.
+`steeldefect_monitoring` watches the perception in its embedding space. It has two parts: a drift
+test between a reference window of coils and a current one, and a study of novelty scores for a
+defect class the head never saw. The protocol was committed and pushed with its code and tests
+before any of its drift statistics or novelty scores was computed on NEU-DET's images
+(`docs/protocols/h7-monitoring.md`). A design review before it had computed some on the embeddings
+of the pool and of the A/B slice ([the simulator's split](inspection-loop.md#the-coil-simulator)),
+and the protocol lists what it found. The runner is `experiments/neu/run_monitoring_neu.py`, and the
+summary is in `results/neu/outputs_monitoring_neu_summary.json`. The test's 360 images were not
+used: the runs read the pool's 1,080 images and the A/B slice's 360.
+
+## The drift test and its false alarms
+
+**The drift test** compares the two windows' DINOv2 embeddings, as the served ONNX model computes
+them. Its statistic is the unbiased MMD², aggregated over six kernel bandwidths, and its p-value
+comes from 500 permutations. On a line, images arrive in whole coils, each with its own mixture
+of defects, so a test that permutes single images counts that coil-to-coil variation as drift.
+`DriftMonitor` permutes whole coils, and refuses to run without them unless told to permute
+images. The false alarms of three tests on windows of whole coils, 20 reference coils against
+10 current ones drawn from the simulator's layouts (500 streams a layout, each one draw of
+both windows, no change applied):
+
+| Test | Class mixing 0.1 | 1 | 10 |
+|---|---|---|---|
+| Images permuted | 1.000 | 1.000 | 1.000 |
+| One image per near-duplicate unit, images permuted | 0.914 | 0.642 | 0.186 |
+| Whole coils permuted (`DriftMonitor`) | 0.036 | 0.044 | 0.064 |
+
+The nominal level is 0.05, and each coil-permuted rate lies in its band fixed beforehand (0.025
+to 0.075). The protocol's two level checks passed. On cohorts of units drawn at random, which are
+exchangeable, the test permuting images alarmed on 49 of 1,000 null streams (band 0.0322 to 0.0678).
+On the windows of whole coils above, the three layouts pooled, the test permuting coils alarmed on 72
+of 1,500 (band 0.0355 to 0.0645).
+
+## The drift test's power
 
 The power under a contrast, a blur, a noise and a shift of the class mixture comes from the run of
 the pre-registered protocol ([D2 and D4](protocols/h7-monitoring.md), published without a criterion;
@@ -35,6 +67,8 @@ and two fifths or more in at least 0.995. On whole coils such a shift was only t
 below alarmed in 253 of 1,200 cases when they made 18% of its images, and in 147 of 360 at 25%
 ([what was known before the measure](protocols/check-power.md#what-is-known-when-this-is-written)).
 A class that appears was measured, below.
+
+## The platform's drift check
 
 **The platform's drift check** runs this test on two campaigns of the OBT (the One Big Table,
 `steeldefect.obt_segmentations`; `steeldefect_monitoring/databricks/01_drift_check.py`; the `drift_monitor` task, run on demand
@@ -71,13 +105,50 @@ from 2 of 50 for inclusion to 34 for crazing.
 | 50 | 17% (3 to 16) | 64% (8 to 50) | 9% (1 to 8) | 27% (5 to 20) |
 | 100 | 33% (2 to 34) | 80% (18 to 50) | 13% (1 to 17) | 61% (9 to 50) |
 
-When nothing changed, it alarmed in 6, 6 and 3% of the cases with 20, 50 and 100 coils a side (17,
-18 and 9 of 300; by the class that neither campaign holds, 0 to 9, 1 to 7 and 0 to 3 of 50). Only
+It misses most of the cases where the class makes a tenth of the images. When nothing changed, it
+alarmed in 6, 6 and 3% of the cases with 20, 50 and 100 coils a side (17, 18 and 9 of 300; by the
+class that neither campaign holds, 0 to 9, 1 to 7 and 0 to 3 of 50). Only
 the class changes in these campaigns, and their coils are independent draws. On a line neither
 holds: there, an alarm does not say that a class is new. And these six classes are easy to tell
 apart in this embedding: a real new defect may be harder for the check to see. The shares are those
 of this embedding alone.
 
-The platform's task triggers nothing. The inspection loop can call the same check on two simulated
-campaigns, where an alarm decides which campaign the next batch of labels comes from
-([docs/inspection-loop.md](inspection-loop.md#two-production-campaigns)).
+## What an alarm says
+
+The check's null hypothesis is that the coils of the two campaigns are independent draws from
+one population. On a line, consecutive coils are not independent, which raises the
+false-alarm rate above alpha, and campaigns differ in products, grades and schedules. An alarm
+then says that the two sets of coils differ, not that
+the camera or the model degraded, and the false-alarm rate on a real line is not known.
+Before acting on alarms, check pairs of past campaigns believed unchanged. A check that does
+not alarm did not detect a drift, which is not the same as there being none. An alarm does
+not fail the task and triggers nothing: a person reads the row. Monitoring with repeated
+looks at a controlled error rate needs a design of its own. The inspection loop can run the same
+check, once, on two simulated production campaigns, where an alarm sends the next batch of labels to
+the new one ([inspection-loop.md](inspection-loop.md#two-production-campaigns)): on
+NEU-DET's pool, where a new class made at least a twentieth of the new campaign's images, such an
+alarm would seldom have brought the first label of the class sooner. TypiClust's own picks mostly
+held an image of it already and, where they did not, the check seldom alarmed. What an alarm is
+worth to the next head was not measured. The monitor is not wired into the API, and the served model
+still has no novelty detection.
+
+## H7: two novelty scores
+
+**Novelty (H7) is not shown.** Six folds each held one defect class out of the head's training.
+On the A/B slice, the distance to the nearest training embedding (kNN with k = 1, the k that H7's own
+pilot chose on the pool) was compared with the maximum softmax probability (MSP) as a score of novelty.
+The mean gain in AUROC of kNN over MSP is -0.0241, with a 95% interval by unit from -0.0569 to
++0.0108 (0.9388 for kNN against 0.9629 for MSP, on average over the folds): neither score is shown to
+be better. The design document's criterion for novelty, a
+lower bound above 0, is not met. Per fold, with 95% intervals not adjusted for six comparisons,
+the gain lies below 0 for crazing (-0.0912, from -0.1476 to -0.0379), inclusion (-0.0804, from
+-0.1373 to -0.0279) and patches (-0.0375, from -0.0719 to -0.0052). It lies above 0 for scratches
+(+0.1033, from +0.0609 to +0.1640), where MSP scores its lowest AUROC (0.8876). For pitted_surface
+(-0.0109, from -0.0426 to +0.0211) and rolled-in_scale (-0.0278, from -0.0661 to +0.0035) the
+interval holds 0. Weighted by unit, the AUROCs average 0.9635 for kNN and 0.9615 for MSP, a
+difference of the other sign (no interval computed). The protocol's notes give the share of known
+images flagged at 95% of novel ones and the scores' one tie. H7's pilot had expected a small gain
+(+0.0073 at the k it chose, optimistic by construction). On the A/B slice, larger k did worse
+(-0.1158 at k = 50). An independent review recomputed H7 with
+code of its own and found the same numbers. The protocol's notes give the exploratory scores,
+among them the Mahalanobis distance and heads of 17 or 50 labels.

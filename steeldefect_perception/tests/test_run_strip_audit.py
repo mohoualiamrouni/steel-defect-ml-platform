@@ -897,9 +897,9 @@ def test_the_tracked_groups_are_the_counted_ones(tracked, key, path):
         assert len({r["group"] for r in rows.values() if r["name"] == name}) == 1
 
 
-def test_the_page_and_the_readme_give_the_tracked_counts(tracked):
-    """The tables of the page, row by row, and what the README repeats: a new audit would leave them
-    as they were."""
+def test_the_page_gives_the_tracked_counts(tracked):
+    """Its tables, row by row, and the counts of its text: a new audit would leave them as they
+    were."""
     def row(*cells):
         return f"| {' | '.join(f'{c:,}' if isinstance(c, int) else c for c in cells)} |"
 
@@ -922,29 +922,21 @@ def test_the_page_and_the_readme_give_the_tracked_counts(tracked):
         rows.append(row(level, *cells))
     page = (runner.HERE / "docs" / "strip-sets.md").read_text("utf-8").splitlines()
     assert len(rows) == 2 + 7 + 1 + 7 + 5 and [r for r in rows if r not in page] == []
-    readme = " ".join((runner.HERE / "README.md").read_text("utf-8").split())
-    for said in (f"{cr7['one_mark']['groups']:,} groups in CR7-DET and "
-                 f"{xsdd['one_mark']['groups']:,} in X-SDD",
-                 f"{cr7['pieces']['files_in_a_piece_of_several']:,} files",
-                 f"{cr7['pieces']['all']:,} pieces of strip",
-                 f"The {cr7['boxes']['in_the_files']:,} boxes are {cr7['boxes']['defects']:,} "
-                 "defects",
-                 f"{xsdd['one_mark']['photographs_that_follow_each_other']['pairs']} pairs of "
-                 "photographs follow each other"):
-        assert said in readme
+    assert (f"### {cr7['boxes']['in_the_files']:,} boxes, {cr7['boxes']['defects']:,} defects"
+            ) in page
+    several = cr7["pieces"]["files_in_a_piece_of_several"]
+    assert (f"- **{several:,} of the {cr7['images']:,} files ({several / cr7['images']:.0%}) share "
+            "pixels with another one.**") in "\n".join(page)
 
 
 def test_the_shares_and_the_counts_of_the_text_are_the_tracked_ones(tracked):
     cr7, xsdd = tracked["cr7_det"], tracked["x_sdd"]
-    page, readme = (" ".join((runner.HERE / name).read_text("utf-8").split())
-                    for name in ("docs/strip-sets.md", "README.md"))
+    page = " ".join((runner.HERE / "docs" / "strip-sets.md").read_text("utf-8").split())
     marks, share = xsdd["one_mark"], "files_seen_again_in_a_split_by_file"
     others, after = marks["the_others"], "photographs_that_follow_each_other"
-    windows = sum(of["windows_of_one_photograph"] for of in xsdd["names"].values())
     for said in (f"{cr7['pieces'][share]:.0%} of CR7-DET's test files",
                  f"{marks[share]:.0%} of X-SDD's show a mark"):
-        assert said in page and said in readme, said
-    assert f"{windows + others['pairs']} other pairs show one place or one texture" in readme
+        assert said in page, said
     first, second = (" | ".join(f"{lead:.0f}" for lead in of["beside_chance"][
         "strongest_of_the_others"].values()) for of in (xsdd, cr7))
     apart, boxes, four = cr7["one_mark"]["between_two_pieces"], cr7["boxes"], cr7["long_scratches"]

@@ -375,7 +375,7 @@ def test_the_text_of_the_results_quotes_the_summary():
 def test_the_other_pages_quote_the_summary():
     summary = json.loads(page(runner.SUMMARY_FILE))
     monitoring = page("docs/monitoring.md").split("\n**When a class appears.** ")[1]
-    monitoring = monitoring.split("\nThe platform's task triggers nothing.")[0]
+    monitoring = monitoring.split("\n## What an alarm says")[0]
     assert rows_of(monitoring) == [
         row("Coils a side", "Spread, a tenth of the images", "Spread, a fifth",
             "In a run, a tenth", "In a run, a fifth"),
@@ -445,13 +445,12 @@ def test_the_other_pages_quote_the_summary():
 
 @pytest.mark.skipif(not os.path.exists(registered_run.path_of(runner.SUMMARY_FILE)),
                     reason="the measure has not run yet")
-def test_the_words_of_the_readme_are_true_of_the_summary():
-    """It gives no number of the measure, and says what was found."""
-    summary, readme = json.loads(page(runner.SUMMARY_FILE)), flat(page("README.md"))
-    assert "(it misses most of the cases where the class makes a tenth of the images)" in readme
+def test_the_words_on_what_the_check_misses_and_what_an_alarm_brings_are_true_of_the_summary():
+    summary, monitoring = json.loads(page(runner.SUMMARY_FILE)), flat(page("docs/monitoring.md"))
+    assert "It misses most of the cases where the class makes a tenth of the images." in monitoring
     assert all(of[p]["0.1"]["share"] < 0.5 for of in summary["alarms"].values() for p in PLACEMENTS)
     assert ("TypiClust's own picks mostly held an image of it already and, where they did not, the "
-            "check seldom alarmed.") in readme
+            "check seldom alarmed.") in monitoring
     cells = [c for of in summary["next_labels"].values() for c in of.values()]
     assert min(c["typiclust"]["share"] for c in cells) > 0.8
     misses = 2 * sum(300 - c["typiclust"]["count"] for c in cells)              # spread, in a run
