@@ -342,3 +342,6 @@ readings*.
   simulator lays a unit on one coil, so two images of one place can lie on two. No reading above
   changes, and none is tested again: [neu-photographs.md](../neu-photographs.md) says what was
   found.
+- **One more read of H6's predictions (added on 30 December 2026).** [by-place.md](by-place.md) read
+  them once more, to give H6's differences by place. It read the names that the heads gave, not
+  their probabilities, laid no image on a coil and made no plan.

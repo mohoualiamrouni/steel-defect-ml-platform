@@ -4,6 +4,7 @@ import functools
 import json
 import os
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
 import pandas as pd
@@ -13,7 +14,7 @@ import registered_run
 import run_by_place_neu as runner
 from registered_run import Stop
 from steeldefect_loop import h6
-from steeldefect_perception import by_place
+from steeldefect_perception import by_place, protocol
 
 
 @pytest.fixture(scope="module")
@@ -251,3 +252,167 @@ def test_what_the_run_reads_and_executes_is_registered():
     read = (registered_run.path_of(runner.IMAGES), runner.h5g.SUMMARY, runner.h6run.SUMMARY)
     assert {os.path.normpath(path) for path in read} <= {
         os.path.normpath(registered_run.path_of(name)) for name in code}
+
+
+# -- the pages, after the run ----------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def summary():
+    with open(registered_run.path_of(runner.SUMMARY_FILE), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def text(name):
+    """A page on one line, its minus signs as in the README."""
+    with open(registered_run.path_of(name), encoding="utf-8") as fh:
+        return " ".join(fh.read().split()).replace("\u2212", "-")
+
+
+def num(x):
+    return f"{x:+.{4 if abs(x) >= 0.00005 else 6}f}"
+
+
+def span(of):
+    return f"{num(of['ci_low'])} to {num(of['ci_high'])}"
+
+
+def the_two_readings(of):
+    return of["by_place"], of["on_places_that_no_label_shows"]
+
+
+def test_the_pages_give_the_numbers_of_the_summary(summary):
+    assert summary["protocol"]["sha256"] == runner.PLAN.protocol_sha256()
+    assert summary["published_numbers_given_back"] is True
+    readme, found = text("README.md"), summary["readings"]
+    results = text(runner.PLAN.protocol).split("## Results")[1]
+    shown = {}
+    for key, of in found.items():
+        name, n = ("H5-G", 50) if key == "h5g" else ("H6", int(key[3:]))
+        place, left = the_two_readings(of)
+        rows = re.findall(re.escape(f"| {name} | {n} | {num(place['estimate'])} | ")
+                          + r"[^|]+ \| ([^|]+) \| [\d.]+ \| ([^|]+) \| ([^|]+) \|", results)
+        assert rows == [(span(place), num(left["estimate"]), span(left))], (key, rows)
+        assert span(place) in readme, key
+        assert f"{num(left['estimate'])} ({span(left)})" in readme, key
+        assert str(left["images_kept"]["least"]) in readme, key
+        for side, worth in of["worth_of_a_seen_place"].items():
+            assert f"| {num(worth['estimate'])} | {span(worth)} |" in results, (key, side)
+        shown[key] = [r["ci_low"] > 0 for r in (place, left)]
+    # where an interval of H6 holds 0, the README says that the gain is not shown there
+    bullets = {key: re.search(re.escape(opening) + r".*?(?= - )", readme).group() for key, opening in
+               (("h6_17", "**H6 holds.**"), ("others", "The gain shrinks as labels accumulate"))}
+    assert ("the gain is not shown" in bullets["h6_17"]) is not all(shown["h6_17"])
+    assert ("the gain is not shown" in bullets["others"]) is not all(
+        all(shown[f"h6_{b}"]) for b in h6.SECONDARY_BUDGETS)
+    for k, where in enumerate(("by place", "on the images left")):
+        missed = [str(b) for b in h6.SECONDARY_BUDGETS if not shown[f"h6_{b}"][k]]
+        said = re.findall(rf"at ([\d, and]+) labels the gain is not shown {where}", bullets["others"])
+        assert [re.findall(r"\d+", one) for one in said] == ([missed] if missed else []), where
+
+
+def test_the_plan_gives_the_scores_and_the_places_left(summary):
+    results, found = text(runner.PLAN.protocol).split("## Results")[1], summary["readings"]
+    for key, of in found.items():
+        exposed = of["exposure"]
+        share, images = exposed["test_images_of_a_labelled_place"], exposed["images_left"]
+        mean = Decimal(str(images["mean"])).quantize(Decimal("0.1"), ROUND_HALF_UP)
+        for arm, letter in zip(of["arms"], "ab"):
+            on_360, on_the_left = (r[f"macro_f1_{letter}"] for r in the_two_readings(of))
+            assert (f" | {100 * share.get(arm, share.get('both')):.1f}% | {images['least']}, {mean}"
+                    f" | {on_360:.4f} | {on_the_left:.4f} |") in results, (key, arm)
+    by_class = [of["exposure"]["places_left_by_class"] for of in found.values()]
+    for name, first in by_class[0].items():
+        least = " | ".join(str(of[name]["least"]) for of in by_class)
+        assert f"| {name} | {first['of']} | {least} |" in results, name
+
+
+def test_the_places_left_by_class_come_from_several_sets(images, published, summary):
+    """The plan's page says that no labelled set leaves as few places in every class."""
+    for key, sets in runner.labelled_sets(published).items():
+        seen, _ = runner.exposure(images, sets)
+        left, places = ~np.any(list(seen.values()), axis=0), images.of_the_test(images.place)
+        fewest = min(len(set(places[of])) for of in left)
+        by_class = summary["readings"][key]["exposure"]["places_left_by_class"]
+        assert sum(of["least"] for of in by_class.values()) < fewest, key
+
+
+def test_every_page_gives_the_widths_and_the_two_readings(published, summary):
+    """The published intervals and how much wider those by place are; then, where the README and
+    the notes of H5-G and H6 say it, the interval by place, and the images left with their gain."""
+    found, h6_run = summary["readings"], published["h6"]["results"]
+    was = {"h5g": published["h5g"]["primary"], "h6_17": h6_run["primary"],
+           **{f"h6_{r['budget']}": r for r in h6_run["secondary_budgets"]}}
+    readme, results = text("README.md"), text(runner.PLAN.protocol).split("## Results")[1]
+    wide = {key: "{:.2f}".format((of["by_place"]["ci_high"] - of["by_place"]["ci_low"])
+                                 / (was[key]["ci_high"] - was[key]["ci_low"]))
+            for key, of in found.items()}
+    for key, of in found.items():
+        assert f"| {span(was[key])} | {span(of['by_place'])} | {wide[key]} |" in results, key
+    said = ("H5-G's is {} times as wide as the registered one, and H6's {}, {}, {} and {} times at "
+            "17, 28, 39 and 50 labels").format(*wide.values())
+    assert said in readme and said in text("docs/neu-photographs.md")
+    for key, row, bullet, note in (
+            ("h5g", "| H5-G: ", "- **H5-G does not hold.**", "h5g-perception-by-group.md"),
+            ("h6_17", "| H6: ", "- **H6 holds.**", "h6-inspection-loop.md")):
+        place, left = the_two_readings(found[key])
+        line = readme.split(row)[1].split("](docs/protocols/")[0]
+        assert f"; by place, exploratory: {span(place)} |" in line, key
+        for where in (readme.split(bullet)[1].split(" - ")[0],
+                      text(f"docs/protocols/{note}").split("by place (added on")[1]):
+            assert f" runs from {span(place)}. On the test images whose place " in where, key
+            assert f", at least {left['images_kept']['least']} for each " in where, key
+            assert f" is {num(left['estimate'])} ({span(left)})." in where, key
+    others = [the_two_readings(found[f"h6_{b}"]) for b in h6.SECONDARY_BUDGETS]
+    assert ("the three intervals run from {} at 28 labels, {} at 39 and {} at 50; on the images "
+            "left, at least {}, {} and {} for each seed, the gains are {}, {} and {}.").format(
+        *(span(place) for place, _ in others),
+        *(left["images_kept"]["least"] for _, left in others),
+        *(f"{num(left['estimate'])} ({span(left)})" for _, left in others)) in readme
+
+
+def test_the_pages_say_which_intervals_hold_0(summary):
+    found = summary["readings"]
+    by_place_too, on_the_images_left = (
+        [key for key, of in found.items() if the_two_readings(of)[k]["ci_low"] <= 0]
+        for k in (0, 1))
+    assert (by_place_too, on_the_images_left) == (["h5g"], ["h5g", "h6_50"])
+    assert all(of["ci_high"] > 0 for v in found.values() for of in the_two_readings(v))
+    results = text(runner.PLAN.protocol).split("## Results")[1]
+    everywhere = "interval lies above 0 at 17, 28, 39 and 50 labels"
+    but_at_50 = ("lies above 0 at 17, 28 and 39 labels and holds 0 at 50, where the gain is not "
+                 "shown")
+    assert f"By place, H6's {everywhere}. H5-G's holds 0, as the registered one does." in results
+    assert f"On the images left, H6's interval {but_at_50}." in results
+    assert (f"| no reading changes; by place, H6's {everywhere} and H5-G's holds 0; on the places "
+            f"that no label shows, H6's {but_at_50}, and H5-G's holds 0 |"
+            ) in text("docs/protocols/README.md")
+    of_h5g = text("README.md").split("- **H5-G does not hold.**")[1].split(" - ")[0]
+    assert f"({span(the_two_readings(found['h5g'])[1])}). Both intervals hold 0." in of_h5g
+    worth = {(key, side): of for key, v in found.items()
+             for side, of in v["worth_of_a_seen_place"].items() if side != "first_less_second"}
+    above = [at for at, of in worth.items() if of["ci_low"] > 0]
+    assert above == [("h5g", "dinov2_vits14"), ("h6_28", "random")] and len(worth) == 10
+    assert all(of["ci_high"] > 0 for of in worth.values())
+    assert ("The interval lies above 0 for DINOv2's heads in H5-G and for those of the uniform "
+            "draws at 28 labels. It holds 0 for the heads of the eight other sides,") in results
+
+
+def test_the_bounds_that_the_noise_of_the_draws_could_move(summary):
+    """The standard error of a bound at 2.5% over 2,000 draws is 0.06 SD of the draws, if they are
+    normal. On the images left, the bounds of H6 at 39 and 50 labels are nearer to 0 than that, and
+    no other: the pages say so."""
+    density = np.exp(-1.96 ** 2 / 2) / np.sqrt(2 * np.pi)
+    near = {}
+    for budget in runner.BUDGETS:
+        for of in the_two_readings(summary["readings"][f"h6_{budget}"]):
+            sd = (of["ci_high"] - of["ci_low"]) / (2 * 1.96)
+            noise = sd * np.sqrt(0.025 * 0.975 / protocol.BOOTSTRAP_B) / density
+            if abs(of["ci_low"]) < noise:
+                near[budget] = num(of["ci_low"]), noise
+    assert list(near) == [39, 50]
+    assert max(noise for _, noise in near.values()) == pytest.approx(0.0008, abs=5e-5)
+    said = ("the bounds at 39 and 50 labels, {} and {}, are nearer to 0 than the noise of the "
+            "2,000 draws, about 0.0008 by the width of these intervals").format(
+        *(low for low, _ in near.values()))
+    for page in ("README.md", runner.PLAN.protocol):
+        assert said in text(page).replace("The bounds", "the bounds"), page

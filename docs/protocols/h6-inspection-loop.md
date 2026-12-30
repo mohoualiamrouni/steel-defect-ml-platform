@@ -299,3 +299,8 @@ above this heading (`42dca30e…`), and a test compares it.
   known. No reading above changes, and none is tested again:
   [neu-photographs.md](../neu-photographs.md) says what was found, and an analysis of its own, its
   plan first, will give this difference with the places as units.
+- **The differences by place (added on 30 December 2026).** [by-place.md](by-place.md), exploratory,
+  its plan committed first, read the saved predictions once more. With the test's 147 places as
+  units, the interval of the primary difference runs from +0.0672 to +0.1334. On the test images
+  whose place neither strategy's labels show, at least 259 for each seed, the difference is +0.0938
+  (+0.0617 to +0.1362). That page gives the three other budgets. No reading above changes.
