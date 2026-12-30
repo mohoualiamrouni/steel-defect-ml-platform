@@ -119,7 +119,7 @@ def test_the_images_are_exchanged_inside_each_class():
     assert (classes[mixed] == classes).all()
 
 
-def test_the_count_is_the_one_that_the_file_prints():
+def test_the_count_is_the_one_made_by_hand():
     elsewhere = np.array([0.9, 0.8, 0.7, 0.6, 0.95, 0.5])
     places, classes = np.array(["Q", "Q", "B", "C", "B", "Q"]), np.array([0, 1, 0, 0, 1, 1])
 
@@ -373,7 +373,7 @@ def test_the_order_is_read_where_one_photograph_holds_both_kinds(fewer):
     assert (order["places"], order["images"]) == (63, 63)
 
 
-def test_two_cosines_that_the_file_prints_alike_are_a_tie(fewer, monkeypatch):
+def test_two_cosines_equal_to_six_decimals_are_a_tie(fewer, monkeypatch):
     # a stranger is as far from the first image as the second is, but for a billionth
     monkeypatch.setattr(runner, "LINES", 1)
     angles = np.radians([0, 30, 90, -30.0000001])
@@ -743,3 +743,27 @@ def test_the_results_of_the_plan_are_those_of_the_summary(tracked):
     assert found["within_one_photograph"]["interval"][0] > 0.5
     assert ("and the interval of the order is above one half. Both were asked for: the option is "
             "not merged.") in results
+
+
+def test_the_pages_that_name_the_list_say_what_the_run_found(tracked):
+    found = tracked["measure"]
+    lights, chance = found["two_lights"], found["by_chance"]["mean"]
+    places = {7: "seven"}[lights["places"]]
+    for page, says in (
+            ("README.md",
+             f"Asked about one of two crops that share at least half of their pixels, it had the "
+             f"other among its first five lines {_pct(found['found'])} of the time, averaged over "
+             f"{found['places']} places ({_pct(lights['found'])} under two lights, over {places} "
+             f"places). Its rule, set before the run, asked for {100 * runner.LEAST:.0f}%"),
+            ("docs/inspection-loop.md",
+             f"Of two crops that share at least half of their pixels, had one lain on another "
+             f"coil, the list would have shown it among its first five lines "
+             f"{_pct(found['found'])} of the time, averaged over {found['places']} places, against "
+             f"{_pct(chance)} when the images of a class are exchanged at random. The "
+             f"{lights['pairs']} pairs taken under two lights are the nearest to the case of two "
+             f"coils: their share, averaged over {places} places, is {_pct(lights['found'])}. The "
+             f"rule, set before the run, asked for {100 * runner.LEAST:.0f}%: the option was left "
+             f"out."),
+            ("docs/protocols/README.md",
+             "the plan's rule is not met: the list is left out of the case file")):
+        assert says in _text(page), page

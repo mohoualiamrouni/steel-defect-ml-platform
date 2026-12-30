@@ -28,8 +28,10 @@ if shutil.which("java") is None and not os.environ.get("JAVA_HOME"):
         raise RuntimeError("STEELDEFECT_REQUIRE_SPARK is set, but Java is missing")
     pytest.skip("Spark needs Java", allow_module_level=True)
 
-from steeldefect_decision import campaign, case, case_facts, evaluation, step  # noqa: E402
-from steeldefect_decision.tests.listed import by_hand, without_rows  # noqa: E402
+from steeldefect_decision import (  # noqa: E402
+    alike, campaign, case, case_facts, evaluation, step,
+)
+from steeldefect_decision.tests.listed import by_hand  # noqa: E402
 from steeldefect_loop import ci_embeddings, loop  # noqa: E402
 from steeldefect_loop.oracle import Oracle  # noqa: E402
 from steeldefect_loop.scoring import segmentation_id  # noqa: E402
@@ -153,15 +155,11 @@ def test_the_step_plans_on_delta_beside_the_plans_of_an_older_schema(spark, tmp_
     assert severities["n"].iloc[0] == summary["severities_written"] == summary["defects"]
     assert contract.violations(store) == []
 
-    # the case file of a complaint, on the coil that the older plan is of, with its look-alikes
+    # the case file of a complaint, on the coil that the older plan is of
     image = world.ids("pool")[0]
     coil, place = world.coil_of[image], world.position[image]
     found = case_facts.case_file(store, case_facts.Complaint(
-        "whole", coil, *place, tolerance_m=0.01), n_alike=3, defect_id=segmentation_id(image))
-    listed = without_rows(found["D3"]["look_alikes"])
-    assert listed == by_hand(store, "whole", segmentation_id(image), 3)
-    assert listed["of_the_coil"] and len(listed["of_other_coils"]) == 3
-    assert "### Where a defect looks like this one" in case.render(found)
+        "whole", coil, *place, tolerance_m=0.01))
     assert image in {d["place"]["image_id"] for d in found["D2"]["defects_at_the_place"]}
     assert found["D4"]["plan"]["created_ts"].endswith("+00:00")
     assert found["D4"]["other_plans_of_the_coil"] == ["older", f"stopped-{coil}"]
@@ -172,3 +170,7 @@ def test_the_step_plans_on_delta_beside_the_plans_of_an_older_schema(spark, tmp_
     assert not any(d["judged_the_promotion"] for d in found["D2"]["defects_at_the_place"])
     assert f"`models:/{config.severity_name}/1`" in case.render(found)
     assert json.loads(case.as_json(found))["D2"]["coil"]["key"] == {"coil_id": coil}
+
+    # the look-alikes of the defect that this image shows
+    asked = (store, "whole", segmentation_id(image), 3)
+    assert alike.look_alikes(*asked) == by_hand(*asked)

@@ -5,10 +5,6 @@
 :mod:`steeldefect_decision.case_facts` gathers the facts from the store; this module writes them, as
 Markdown in the order of an 8D report or as JSON, and is the command. It adds no fact of its own:
 the parts of the report that the store says nothing of are left to the quality team.
-
-With ``--alike N``, D3 also lists the other sold pieces whose recorded defects look most like the
-complaint's (:mod:`steeldefect_decision.alike`), and ``--sheet FILE --images FOLDER`` draws their
-images side by side.
 """
 from __future__ import annotations
 
@@ -25,7 +21,6 @@ from typing import Any, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from steeldefect_decision.alike import likeliest
 from steeldefect_decision.case_facts import (
     ON_THE_CUT_M, SCRAP, Complaint, Row, case_file, move_of,
 )
@@ -71,13 +66,9 @@ def _table(head: Sequence[str], lines: Sequence[Sequence[str]]) -> List[str]:
     return ["", *(f"| {' | '.join(cells)} |" for cells in (head, ["---"] * len(head), *lines)), ""]
 
 
-def _place(place: Row) -> str:
-    return f"{place['pos_x_m']:.2f}, {place['pos_y_m']:.2f}"
-
-
 def _likeliest(known: Row) -> str:
     """The class that the plan's classifier found the likeliest, and its probability."""
-    name, chance = likeliest(known["class_probabilities"])
+    name, chance = max(json.loads(known["class_probabilities"]).items(), key=lambda kv: kv[1])
     return f"{name} ({chance:.2f})"
 
 
@@ -89,8 +80,8 @@ def _defect_table(case: Mapping[str, Any], defects: Sequence[Mapping[str, Any]])
         severity, low, high = (_figure(known[of], 2, *limits)
                                for of in ("severity", "severity_lo", "severity_hi"))
         lines.append([
-            known["segmentation_id"], _place(place), _figure(d["distance_m"], 2, within),
-            f"{piece['piece_idx']}, {piece['grade']}",
+            known["segmentation_id"], f"{place['pos_x_m']:.2f}, {place['pos_y_m']:.2f}",
+            _figure(d["distance_m"], 2, within), f"{piece['piece_idx']}, {piece['grade']}",
             _likeliest(known), f"{severity} ({low} to {high})", f"{known['p_scrap']:.3f}",
             place["image_id"], said[d["taught"]["classifier"]], said[d["judged_the_promotion"]],
             said[d["taught"]["severity_model"]]])
@@ -174,108 +165,6 @@ def _what_was_sold(case: Mapping[str, Any]) -> List[str]:
     return [*of_the_coil, *of_the_customer, f"Sold from all the coils of the run `{run}`:",
             *_totals(case["D3"]["sold_in_the_run"]),
             "What is expected comes from the chances of the plan, whose limits D4 gives.", ""]
-
-
-def _passed(place: Row) -> str:
-    """When a defect passed under the camera, in UTC and to the minute."""
-    return place["event_ts"][:16].replace("T", " ")
-
-
-def _likeness(of: Mapping[str, Any], found: Mapping[str, Any]) -> str:
-    return f"{of['common']} of {found['common_of']} ({of['cosine']:.3f})"
-
-
-def _alike_table(title: str, lines: Sequence[Mapping[str, Any]], first: int,
-                 found: Mapping[str, Any]) -> List[str]:
-    """The lines of a list under its title, numbered from ``first``."""
-    if not lines:
-        return [f"{title}: none.", ""]
-    return [f"{title}:", *_table(
-        ("look-alike", "coil, piece", "customer", "sold as", "area (m²)", "passed (UTC)",
-         "place (m)", "how common such a likeness is (cosine)", "likeliest class", "defect",
-         "image"),
-        [[str(k), f"{of['coil']['coil_id']}, {of['piece']['piece_idx']}",
-          _said(of["coil"]["customer"]), of["piece"]["grade"], f"{of['piece']['area_m2']:.1f}",
-          _passed(of["place"]), _place(of["place"]), _likeness(of, found), _likeliest(of["known"]),
-          of["known"]["segmentation_id"], of["place"]["image_id"]]
-         for k, of in enumerate(lines, first)])]
-
-
-def _not_in_the_list(found: Mapping[str, Any], end: str) -> List[str]:
-    """What the two tables leave out."""
-    listed, out = found["of_other_coils"], []
-
-    def at(of: Mapping[str, Any]) -> str:
-        return f"{of['coil_id']}, {of['piece_idx']}, at {_likeness(of, found)}"
-
-    if listed and found["next"] is not None:
-        out.append(f"- The next piece would be {at(found['next'])}. {end}")
-    elif listed and not (found["in_no_piece"] or found["lost"]):
-        out.append("- No other sold piece of the run holds a recorded defect.")
-    every = "that hold a recorded defect"
-    for coils, which, scrap in (
-            ("this coil", every, found["scrap_of_the_coil"]),
-            ("the other coils", "at least as alike as the last line" if listed else every,
-             found["scrap_of_other_coils"])):
-        if scrap["pieces"]:
-            out.append(f"- Pieces of {coils} cut out as scrap {which}, not listed: "
-                       f"{scrap['pieces']}. The nearest is {at(scrap['nearest'])}.")
-    if found["in_no_piece"]:
-        out.append(f"- Defects recorded on the coils of the run that their plans do not hold, not "
-                   f"compared: {found['in_no_piece']}.")
-    if found["lost"]:
-        out.append(f"- Defects that the plans of the run hold and `obt_segmentations` does not, "
-                   f"not compared: {found['lost']}.")
-    if found["coils_not_planned"]:
-        out.append(f"- Coils with a recorded defect that this run did not plan, not compared: "
-                   f"{found['coils_not_planned']}.")
-    return out
-
-
-def _look_alike_lines(case: Mapping[str, Any]) -> List[str]:
-    """Where else the run recorded a defect that looks like the complaint's."""
-    found, near = case["D3"]["look_alikes"], case["D2"]["defects_at_the_place"]
-    compared, notes, within = found["compared"], case["notes"], case["complaint"]["tolerance_m"]
-    title = ["### Where a defect looks like this one", ""]
-    if compared is None:
-        return [*title, f"No defect is recorded within {within:g} m of the place: there is nothing "
-                        f"to compare. `--defect ID` compares one that you name.", ""]
-    name = compared["known"]["segmentation_id"]
-    which = (f"the nearest of the {len(near)} recorded at the place"
-             if near and name == near[0]["known"]["segmentation_id"]
-             else f"recorded {_figure(compared['distance_m'], 2, within)} m from the place")
-    own, others = found["of_the_coil"], found["of_other_coils"]
-    several = len(near) > 1 and name == near[0]["known"]["segmentation_id"]
-    another = (f" The complaint may be about another of the {len(near)}: `--defect ID` compares it."
-               if several else "")
-    out = [*title,
-           f"The defect compared is `{name}`, {which}. It passed at {_passed(compared['place'])} "
-           f"UTC, and its likeliest class is {_likeliest(compared['known'])}.{another} Each line "
-           f"is a sold piece of the run that holds a recorded defect, with the one most like it by "
-           f"the cosine of their vectors (`{found['model']}`), the most alike first. "
-           f"{notes['lead']}"]
-    if notes["likeness"]:
-        out.append(notes["likeness"])
-    if own or others or found["scrap_of_the_coil"]["pieces"] or \
-            found["scrap_of_other_coils"]["pieces"]:
-        out += ["", notes["common"]]
-    out += ["", *_alike_table(
-        "On this coil, the other sold pieces that hold a recorded defect", own, 1, found)]
-    out += _alike_table(f"On the other coils, the {len(others)} most alike" if others
-                        else "On the other coils", others, len(own) + 1, found)
-    at = compared["place"]
-    beside = [str(k) for k, of in enumerate(own, 1) if np.hypot(
-        of["place"]["pos_x_m"] - at["pos_x_m"], of["place"]["pos_y_m"] - at["pos_y_m"]) <= within]
-    if beside:
-        out.append(f"- Within {within:g} m of the defect compared: look-alike {', '.join(beside)}. "
-                   f"{notes['twice']}")
-    out += [*_not_in_the_list(found, notes["end"]), f"- {notes['unseen']}"]
-    if others or found["scrap_of_other_coils"]["pieces"]:
-        out.append(f"- {notes['customers']}")
-    if own or others:
-        out.append("- The store holds the digest of each image, not the image: `--sheet FILE "
-                   "--images FOLDER` puts them side by side, under the numbers of these lines.")
-    return [*out, ""]
 
 
 def _the_promise(case: Mapping[str, Any]) -> List[str]:
@@ -366,13 +255,10 @@ def render(case: Mapping[str, Any]) -> str:
            f"use: {seen['recorded_groups']}." if seen["recorded_groups"] else ""),
         *_the_place(case), notes["taught"], "",
         "## D3, what else was sold", "", notes["sold"], "", *_what_was_sold(case),
-        *(_look_alike_lines(case) if "look_alikes" in case["D3"] else []),
         "## D4, why the inspection promised this quality", "", *_the_promise(case),
         *_the_models(case), *_the_drift(case), f"- {notes['cause']}", "",
         "## D5 to D8", "", "To be written by the quality team.", "",
         "## How to check this file", "", notes["computed"]]
-    if case["D3"].get("look_alikes", {}).get("compared"):
-        lines += ["", notes["computed_of_a_likeness"]]
     return "\n".join(lines) + "\n"
 
 
@@ -408,29 +294,16 @@ def main(argv=None) -> int:
     parser.add_argument("--tolerance", type=float, default=Complaint.tolerance_m,
                         help="how far from the place the defect and its piece may be (m)")
     parser.add_argument("--words", default="", help="what the customer wrote")
-    parser.add_argument("--alike", type=int, metavar="N",
-                        help="also list the sold pieces whose defects look most like the one at "
-                             "the place: those of the coil, and N of other coils (say 5)")
-    parser.add_argument("--defect", metavar="ID",
-                        help="with --alike: compare this defect of the coil, not the nearest one")
-    parser.add_argument("--sheet", metavar="FILE",
-                        help="with --alike and --images: draw the images of the lines side by side")
-    parser.add_argument("--images", metavar="FOLDER", help="where the images of the store are "
-                                                         "(.bmp, .jpeg, .jpg, .png, .tif or .tiff)")
     parser.add_argument("--json", action="store_true", help="the facts as JSON")
     parser.add_argument("--output", help="write the file there, in UTF-8, instead of printing it")
     args = parser.parse_args(argv)
-    if args.alike is None and (args.defect or args.sheet):
-        parser.error("--defect and --sheet go with --alike")
-    if bool(args.sheet) != bool(args.images):
-        parser.error("--sheet and --images go together")
     root = Path(args.folder) / "store"
     if not (root / "steeldefect.sqlite").is_file():
         parser.error(f"{args.folder} has no store/steeldefect.sqlite")
     complaint = Complaint(args.run, args.coil, args.x, args.y, args.tolerance, args.words)
     try:
         with contextlib.closing(SQLiteStore(root, read_only=True)) as store:
-            case = case_file(store, complaint, args.alike, args.defect)
+            case = case_file(store, complaint)
     except KeyError as exc:
         parser.error(f"a row of the store names {exc}, which the store does not hold")
     except (LookupError, ValueError) as exc:
@@ -446,25 +319,10 @@ def main(argv=None) -> int:
             Path(args.output).write_bytes(said.encode("utf-8"))
         except OSError as exc:
             parser.error(f"{args.output} cannot be written: {exc}")
-    else:
-        if hasattr(sys.stdout, "reconfigure"):     # a pipe on Windows takes no letter out of cp1252
-            sys.stdout.reconfigure(encoding="utf-8")
-        print(said, end="")
-    if args.sheet and not case["D3"]["look_alikes"]["compared"]:
-        print(f"there is nothing to compare: no sheet is drawn, and {args.sheet} is not written",
-              file=sys.stderr)
-    elif args.sheet:
-        from steeldefect_decision.alike_sheet import sheet
-
-        try:
-            drawn, missing = sheet(case, args.images)
-            drawn.save(args.sheet)
-        except (OSError, ValueError, KeyError) as exc:       # KeyError: a kind that is only read
-            parser.error(f"{args.sheet} cannot be written: {exc}")
-        if missing:
-            print(f"{args.images} does not hold {len(missing)} of the images, or not as files that "
-                  f"can be read (.bmp, .jpeg, .jpg, .png, .tif, .tiff): {', '.join(missing)}",
-                  file=sys.stderr)
+        return 0
+    if hasattr(sys.stdout, "reconfigure"):     # a pipe on Windows takes no letter outside cp1252
+        sys.stdout.reconfigure(encoding="utf-8")
+    print(said, end="")
     return 0
 
 

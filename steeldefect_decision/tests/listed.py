@@ -8,17 +8,6 @@ from steeldefect_platform import contract
 from steeldefect_platform.obt_schema import OBT_TABLE
 
 
-def without_rows(look_alikes):
-    """The list of a case file as ``alike.look_alikes`` gives it, each line without its rows."""
-    def line(of):
-        return {"segmentation_id": of["known"]["segmentation_id"], "coil_id": of["coil"]["coil_id"],
-                "plan_id": of["piece"]["plan_id"], "piece_idx": of["piece"]["piece_idx"],
-                "cosine": of["cosine"], "common": of["common"]}
-
-    return {name: [line(of) for of in held] if name in ("of_the_coil", "of_other_coils") else held
-            for name, held in look_alikes.items() if name != "compared"}
-
-
 def by_hand(store, run_id, defect_id, n):
     """What ``alike.look_alikes`` must give, on a store whose vectors are all of one model."""
     def rows(table):

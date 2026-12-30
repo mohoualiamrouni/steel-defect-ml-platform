@@ -196,4 +196,5 @@ reading: over seven places or five groups, they are rough.
 
 **The rule.** 78.8% is below 80%, and the interval of the order is above one half. Both were asked
 for: the option is not merged. The interval of the first number holds 80%, and that changes nothing:
-the rule reads the number alone.
+the rule reads the number alone. The option and its tests stay in the history, at commit `4950330`;
+`steeldefect_decision/alike.py` is kept as the run read it.
