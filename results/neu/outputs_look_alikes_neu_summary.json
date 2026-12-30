@@ -1,0 +1,919 @@
+{
+  "source_version": "neu-det-v1",
+  "dataset": "NEU-DET (public): the pool's stored vectors",
+  "exploratory": "whether the look-alike list of a case file finds a place again, seen twice in two crops, were one of them on another coil",
+  "protocol": {
+    "file": "docs/protocols/look-alikes.md",
+    "sha256": "87df6213f7b98774f6de4dd4d14b4555c97b28ff3790e3ba976fa37fa738d598"
+  },
+  "code": {
+    "commit": "f3d16913112923d488650504416708d2b40ebe26",
+    "branch": "feat/look-alikes",
+    "remote_branches": [
+      "origin/feat/look-alikes"
+    ],
+    "protocol_blob": "b97f505fa3c8f9846d2f66344f76e5b951a9124a",
+    "files": {
+      "experiments/neu/run_look_alikes_neu.py": "36ebb5cccbaac662cb7052e2b30b2f8fda4de442389bfe81269ee98a561c91f7",
+      "experiments/neu/registered_run.py": "76ce0d3dfe919dd608cda08c01778f650665cdb1cb924d4c95abc91faa0cd4a0",
+      "experiments/neu/run_loop_pilot_neu.py": "95edbebe18074fc5481d1376223e4b7d20bf39da08730367461a5e811785006a",
+      "experiments/neu/run_neu_p1p2.py": "aadf7ec5bebad8335a2a383d00e1405d9c2437f9e61002a4421bfc09b4308365",
+      "experiments/neu/run_perception_neu_groups.py": "4b66971c44be03a06881aa526ac11f8a11330352fd38001c3657dd72f9ac1514",
+      "steeldefect_decision/alike.py": "906f6a0adf825e6df7b32eeab0ec1151b7fe102da5539b7e90a155a913bcf592",
+      "steeldefect_simulator/manifest.py": "720cdf732f0007d0db73b541371ca556ef740928125a83e5c61a775e3514c049",
+      "steeldefect_simulator/neardup.py": "55cfd16c74f58e43767660f3f539952342565ee7cba6a48121b0626f49561b2c",
+      "steeldefect_perception/manifest/neu_det.csv": "37f2b3fadca5cea1263e926128337346577f3ea0268fe922bc441c325cd274e3",
+      "steeldefect_perception/manifest/neu_det_links.csv": "48b6c16c0009d29a70f3a727528754752d5afee903cffd696b60226a8de8e652",
+      "results/neu/outputs_neu_photographs_summary.json": "1bcab630884fba0dee048e0185347d2f8f3a902974694e2dd3404df9f584f327",
+      "requirements-lock.txt": "2bd3217b7aa9837a996d16e0d988a27bf1e7f334f99de00a590c5b1fee1cc2a2"
+    }
+  },
+  "read": {
+    "cache": {
+      "file": "steeldefect_perception/outputs/neu_dinov2_vits14.npy",
+      "array_sha256": "414dae7b791a491a800373a31c3c09a4dabc14cfcb30c44ff40ef2474b78460c",
+      "origin": "read from a cache"
+    },
+    "images": {
+      "count": 1800,
+      "sha256": "c63a3607cde9ad6015917328ffe42bfe4439f82ac596e430424a659224eba6cf"
+    },
+    "manifest_source_version": "neu-det-v1+sim-coil-v1",
+    "manifest_files": {
+      "neu_images.csv": "14209554d9fc637bcfe5dbc3e2539ead7c17b40d439922eabd636d93a3bed509",
+      "neu_coils.csv": "8dc73316ea5ccdcd40f1a7af890f719f78aa00002909f5095b63aac99f30fed1",
+      "neu_layouts.csv": "af252fd4b74b7446f3da5edd831eacb8ad8a68835bb4fd854ce296902f630afa",
+      "neu_near_duplicates.csv": "b2ca2591ed08a1a9b0465fafa64019188f482ec77247c8306f707de2644fec29"
+    }
+  },
+  "design": {
+    "lines": 5,
+    "least": 0.8,
+    "in_common": 0.5,
+    "shuffles": 200,
+    "draws": 2000,
+    "seed": 2026,
+    "rare": 0.05
+  },
+  "measure": {
+    "pairs": 397,
+    "images": 478,
+    "places": 93,
+    "found": 0.7877939234854324,
+    "interval": [
+      0.7106832491225797,
+      0.8552249638536253
+    ],
+    "by_chance": {
+      "mean": 0.034527175838810355,
+      "95th_percentile": 0.05898753115472719
+    },
+    "nothing_in_common": {
+      "pairs": 2223,
+      "images": 624,
+      "places": 82,
+      "found": 0.22021991743039981,
+      "interval": [
+        0.15768438271251004,
+        0.2835668766051946
+      ]
+    },
+    "within_one_photograph": {
+      "images": 327,
+      "places": 51,
+      "half_in_common_comes_first": 0.9294359511149624,
+      "interval": [
+        0.8669478476399707,
+        0.9778813694113778
+      ]
+    },
+    "two_lights": {
+      "pairs": 72,
+      "images": 82,
+      "places": 7,
+      "found": 0.3629179998745216,
+      "interval": [
+        0.11666666666666668,
+        0.6041369439739004
+      ]
+    },
+    "less_than_half_in_common": {
+      "pairs": 1316,
+      "images": 781,
+      "places": 138,
+      "found": 0.44780233980078027,
+      "interval": [
+        0.37812707612983415,
+        0.5143392475758973
+      ]
+    },
+    "marks_on_two_steels": {
+      "pairs": 10,
+      "images": 15,
+      "groups": 5,
+      "found": 0.06666666666666667,
+      "interval": [
+        0.0,
+        0.2
+      ]
+    },
+    "count_beside_the_other_crop": {
+      "median": 0.37131782945736436,
+      "rare": 0.29017483394745597
+    },
+    "count_beside_the_first_line_without_it": {
+      "median": 0.4774011299435028,
+      "rare": 0.05938882581238822
+    },
+    "by_class": {
+      "crazing": {
+        "places": 32,
+        "found": 0.7465029761904762,
+        "count_beside_the_other_crop": {
+          "median": 0.4759621593697533,
+          "rare": 0.309375
+        },
+        "count_beside_the_first_line_without_it": {
+          "median": 0.45298252529234007,
+          "rare": 0.08854166666666666
+        }
+      },
+      "inclusion": {
+        "places": 11,
+        "found": 0.7312987012987012,
+        "count_beside_the_other_crop": {
+          "median": 0.3606060606060605,
+          "rare": 0.1549553135037006
+        },
+        "count_beside_the_first_line_without_it": {
+          "median": 0.4965156794425087,
+          "rare": 0.11818181818181818
+        }
+      },
+      "patches": {
+        "places": 17,
+        "found": 0.7647058823529411,
+        "count_beside_the_other_crop": {
+          "median": 0.11173184357541899,
+          "rare": 0.35294117647058826
+        },
+        "count_beside_the_first_line_without_it": {
+          "median": 0.4742857142857143,
+          "rare": 0.0196078431372549
+        }
+      },
+      "pitted_surface": {
+        "places": 8,
+        "found": 0.708015873015873,
+        "count_beside_the_other_crop": {
+          "median": 0.4651397890456221,
+          "rare": 0.2184160052910053
+        },
+        "count_beside_the_first_line_without_it": {
+          "median": 0.5859165754178169,
+          "rare": 0.05718253968253968
+        }
+      },
+      "rolled-in_scale": {
+        "places": 17,
+        "found": 0.8804466230936818,
+        "count_beside_the_other_crop": {
+          "median": 0.38997184318821754,
+          "rare": 0.29651416122004354
+        },
+        "count_beside_the_first_line_without_it": {
+          "median": 0.536723163841808,
+          "rare": 0.029411764705882353
+        }
+      },
+      "scratches": {
+        "places": 8,
+        "found": 0.9625917943805875,
+        "count_beside_the_other_crop": {
+          "median": 0.2063241192473277,
+          "rare": 0.32421029068798934
+        },
+        "count_beside_the_first_line_without_it": {
+          "median": 0.5027815808689302,
+          "rare": 0.012379227053140096
+        }
+      }
+    },
+    "each_place": [
+      {
+        "place": "crazing_1",
+        "class": "crazing",
+        "images": 3,
+        "found": 0.5,
+        "count": 0.485632
+      },
+      {
+        "place": "crazing_10",
+        "class": "crazing",
+        "images": 2,
+        "found": 0.5,
+        "count": 0.595506
+      },
+      {
+        "place": "crazing_104",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.318436
+      },
+      {
+        "place": "crazing_106",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005618
+      },
+      {
+        "place": "crazing_114",
+        "class": "crazing",
+        "images": 3,
+        "found": 0.5,
+        "count": 0.508427
+      },
+      {
+        "place": "crazing_123",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.01676
+      },
+      {
+        "place": "crazing_131",
+        "class": "crazing",
+        "images": 4,
+        "found": 1.0,
+        "count": 0.25
+      },
+      {
+        "place": "crazing_146",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005587
+      },
+      {
+        "place": "crazing_15",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.717514
+      },
+      {
+        "place": "crazing_171",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.644068
+      },
+      {
+        "place": "crazing_175",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005587
+      },
+      {
+        "place": "crazing_183",
+        "class": "crazing",
+        "images": 5,
+        "found": 0.9,
+        "count": 0.376301
+      },
+      {
+        "place": "crazing_195",
+        "class": "crazing",
+        "images": 7,
+        "found": 0.571429,
+        "count": 0.803987
+      },
+      {
+        "place": "crazing_20",
+        "class": "crazing",
+        "images": 4,
+        "found": 0.75,
+        "count": 0.508621
+      },
+      {
+        "place": "crazing_205",
+        "class": "crazing",
+        "images": 2,
+        "found": 0.5,
+        "count": 0.960894
+      },
+      {
+        "place": "crazing_211",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.322034
+      },
+      {
+        "place": "crazing_220",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.011173
+      },
+      {
+        "place": "crazing_231",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.407821
+      },
+      {
+        "place": "crazing_239",
+        "class": "crazing",
+        "images": 3,
+        "found": 0.0,
+        "count": 0.823864
+      },
+      {
+        "place": "crazing_246",
+        "class": "crazing",
+        "images": 4,
+        "found": 1.0,
+        "count": 0.272989
+      },
+      {
+        "place": "crazing_255",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005618
+      },
+      {
+        "place": "crazing_258",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.117318
+      },
+      {
+        "place": "crazing_260",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005587
+      },
+      {
+        "place": "crazing_262",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.466292
+      },
+      {
+        "place": "crazing_27",
+        "class": "crazing",
+        "images": 4,
+        "found": 0.0,
+        "count": 0.968391
+      },
+      {
+        "place": "crazing_289",
+        "class": "crazing",
+        "images": 2,
+        "found": 0.0,
+        "count": 0.955056
+      },
+      {
+        "place": "crazing_55",
+        "class": "crazing",
+        "images": 3,
+        "found": 0.166667,
+        "count": 0.716292
+      },
+      {
+        "place": "crazing_69",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005587
+      },
+      {
+        "place": "crazing_73",
+        "class": "crazing",
+        "images": 3,
+        "found": 1.0,
+        "count": 0.5
+      },
+      {
+        "place": "crazing_79",
+        "class": "crazing",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.655367
+      },
+      {
+        "place": "crazing_91",
+        "class": "crazing",
+        "images": 2,
+        "found": 0.5,
+        "count": 0.786517
+      },
+      {
+        "place": "crazing_99",
+        "class": "crazing",
+        "images": 2,
+        "found": 0.0,
+        "count": 1.0
+      },
+      {
+        "place": "inclusion_1",
+        "class": "inclusion",
+        "images": 4,
+        "found": 1.0,
+        "count": 0.126218
+      },
+      {
+        "place": "inclusion_11",
+        "class": "inclusion",
+        "images": 14,
+        "found": 0.964286,
+        "count": 0.360606
+      },
+      {
+        "place": "inclusion_143",
+        "class": "inclusion",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.201117
+      },
+      {
+        "place": "inclusion_184",
+        "class": "inclusion",
+        "images": 2,
+        "found": 0.5,
+        "count": 0.706215
+      },
+      {
+        "place": "inclusion_195",
+        "class": "inclusion",
+        "images": 2,
+        "found": 0.0,
+        "count": 0.988636
+      },
+      {
+        "place": "inclusion_196",
+        "class": "inclusion",
+        "images": 10,
+        "found": 0.2,
+        "count": 0.564706
+      },
+      {
+        "place": "inclusion_231",
+        "class": "inclusion",
+        "images": 10,
+        "found": 0.88,
+        "count": 0.518968
+      },
+      {
+        "place": "inclusion_260",
+        "class": "inclusion",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.128492
+      },
+      {
+        "place": "inclusion_46",
+        "class": "inclusion",
+        "images": 4,
+        "found": 1.0,
+        "count": 0.049006
+      },
+      {
+        "place": "inclusion_57",
+        "class": "inclusion",
+        "images": 31,
+        "found": 1.0,
+        "count": 0.316178
+      },
+      {
+        "place": "inclusion_98",
+        "class": "inclusion",
+        "images": 5,
+        "found": 0.5,
+        "count": 0.534113
+      },
+      {
+        "place": "patches_1",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.00565
+      },
+      {
+        "place": "patches_12",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.017045
+      },
+      {
+        "place": "patches_122",
+        "class": "patches",
+        "images": 2,
+        "found": 0.0,
+        "count": 1.0
+      },
+      {
+        "place": "patches_130",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.111732
+      },
+      {
+        "place": "patches_17",
+        "class": "patches",
+        "images": 3,
+        "found": 0.666667,
+        "count": 0.514045
+      },
+      {
+        "place": "patches_189",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005682
+      },
+      {
+        "place": "patches_198",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005618
+      },
+      {
+        "place": "patches_227",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.414773
+      },
+      {
+        "place": "patches_245",
+        "class": "patches",
+        "images": 2,
+        "found": 0.0,
+        "count": 0.966102
+      },
+      {
+        "place": "patches_31",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.672316
+      },
+      {
+        "place": "patches_39",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.102857
+      },
+      {
+        "place": "patches_46",
+        "class": "patches",
+        "images": 2,
+        "found": 0.0,
+        "count": 0.853107
+      },
+      {
+        "place": "patches_54",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.016949
+      },
+      {
+        "place": "patches_66",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.061798
+      },
+      {
+        "place": "patches_78",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.269663
+      },
+      {
+        "place": "patches_85",
+        "class": "patches",
+        "images": 3,
+        "found": 0.333333,
+        "count": 0.962644
+      },
+      {
+        "place": "patches_9",
+        "class": "patches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.01676
+      },
+      {
+        "place": "pitted_surface_1",
+        "class": "pitted_surface",
+        "images": 45,
+        "found": 0.74,
+        "count": 0.558962
+      },
+      {
+        "place": "pitted_surface_148",
+        "class": "pitted_surface",
+        "images": 5,
+        "found": 0.633333,
+        "count": 0.371318
+      },
+      {
+        "place": "pitted_surface_157",
+        "class": "pitted_surface",
+        "images": 21,
+        "found": 0.984127,
+        "count": 0.308695
+      },
+      {
+        "place": "pitted_surface_176",
+        "class": "pitted_surface",
+        "images": 25,
+        "found": 0.94,
+        "count": 0.271024
+      },
+      {
+        "place": "pitted_surface_201",
+        "class": "pitted_surface",
+        "images": 10,
+        "found": 0.866667,
+        "count": 0.292998
+      },
+      {
+        "place": "pitted_surface_209",
+        "class": "pitted_surface",
+        "images": 2,
+        "found": 0.0,
+        "count": 0.988764
+      },
+      {
+        "place": "pitted_surface_277",
+        "class": "pitted_surface",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.595506
+      },
+      {
+        "place": "pitted_surface_89",
+        "class": "pitted_surface",
+        "images": 2,
+        "found": 0.5,
+        "count": 0.988439
+      },
+      {
+        "place": "rolled-in_scale_112",
+        "class": "rolled-in_scale",
+        "images": 4,
+        "found": 0.916667,
+        "count": 0.521893
+      },
+      {
+        "place": "rolled-in_scale_118",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.480447
+      },
+      {
+        "place": "rolled-in_scale_12",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 0.0,
+        "count": 0.98324
+      },
+      {
+        "place": "rolled-in_scale_122",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005587
+      },
+      {
+        "place": "rolled-in_scale_148",
+        "class": "rolled-in_scale",
+        "images": 4,
+        "found": 0.625,
+        "count": 0.427857
+      },
+      {
+        "place": "rolled-in_scale_165",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005618
+      },
+      {
+        "place": "rolled-in_scale_170",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.189944
+      },
+      {
+        "place": "rolled-in_scale_19",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.062857
+      },
+      {
+        "place": "rolled-in_scale_192",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.016854
+      },
+      {
+        "place": "rolled-in_scale_196",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.726257
+      },
+      {
+        "place": "rolled-in_scale_198",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005618
+      },
+      {
+        "place": "rolled-in_scale_244",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.488764
+      },
+      {
+        "place": "rolled-in_scale_281",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.342697
+      },
+      {
+        "place": "rolled-in_scale_287",
+        "class": "rolled-in_scale",
+        "images": 5,
+        "found": 1.0,
+        "count": 0.397143
+      },
+      {
+        "place": "rolled-in_scale_33",
+        "class": "rolled-in_scale",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.156425
+      },
+      {
+        "place": "rolled-in_scale_59",
+        "class": "rolled-in_scale",
+        "images": 4,
+        "found": 0.5,
+        "count": 0.502825
+      },
+      {
+        "place": "rolled-in_scale_64",
+        "class": "rolled-in_scale",
+        "images": 9,
+        "found": 0.925926,
+        "count": 0.389972
+      },
+      {
+        "place": "scratches_1",
+        "class": "scratches",
+        "images": 15,
+        "found": 0.933333,
+        "count": 0.349216
+      },
+      {
+        "place": "scratches_108",
+        "class": "scratches",
+        "images": 29,
+        "found": 0.827586,
+        "count": 0.44437
+      },
+      {
+        "place": "scratches_151",
+        "class": "scratches",
+        "images": 23,
+        "found": 1.0,
+        "count": 0.167139
+      },
+      {
+        "place": "scratches_187",
+        "class": "scratches",
+        "images": 10,
+        "found": 1.0,
+        "count": 0.245509
+      },
+      {
+        "place": "scratches_20",
+        "class": "scratches",
+        "images": 9,
+        "found": 1.0,
+        "count": 0.120426
+      },
+      {
+        "place": "scratches_205",
+        "class": "scratches",
+        "images": 18,
+        "found": 0.939815,
+        "count": 0.422052
+      },
+      {
+        "place": "scratches_84",
+        "class": "scratches",
+        "images": 2,
+        "found": 1.0,
+        "count": 0.005587
+      },
+      {
+        "place": "scratches_93",
+        "class": "scratches",
+        "images": 3,
+        "found": 1.0,
+        "count": 0.161017
+      }
+    ]
+  },
+  "the_option_is_merged": false,
+  "seconds": 11.5,
+  "modules": {
+    "experiments/neu/registered_run.py": "76ce0d3dfe919dd608cda08c01778f650665cdb1cb924d4c95abc91faa0cd4a0",
+    "experiments/neu/run_look_alikes_neu.py": "36ebb5cccbaac662cb7052e2b30b2f8fda4de442389bfe81269ee98a561c91f7",
+    "experiments/neu/run_loop_pilot_neu.py": "95edbebe18074fc5481d1376223e4b7d20bf39da08730367461a5e811785006a",
+    "experiments/neu/run_neu_p1p2.py": "aadf7ec5bebad8335a2a383d00e1405d9c2437f9e61002a4421bfc09b4308365",
+    "experiments/neu/run_perception_neu_groups.py": "4b66971c44be03a06881aa526ac11f8a11330352fd38001c3657dd72f9ac1514",
+    "flatness_clustering/__init__.py": "1103fe9279522a32f3aab5e3eaa67e3b1bb61c927321769ff6f393b1007dde10",
+    "flatness_clustering/data/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "flatness_clustering/data/generate_flatness_data.py": "76d79749b19cb801001181d18cc5bfeadcfee706cc92b54a9e82b17e825c0b6d",
+    "steeldefect_decision/__init__.py": "88f7ddcfdfc69c33f37c2e6827cddcbd7dcff1bb7a7dda1323928bdc4e0118f0",
+    "steeldefect_decision/alike.py": "906f6a0adf825e6df7b32eeab0ec1151b7fe102da5539b7e90a155a913bcf592",
+    "steeldefect_loop/__init__.py": "4239bc48dae389995bd25e404459db4b02e69586f1bd4e521a030724826d45d7",
+    "steeldefect_loop/pilot.py": "b7f32ca98c525cce129c5dcaa80a80727f2f4509cf3be5751f7493bf93aeff94",
+    "steeldefect_loop/selection.py": "c253365eef4e77270e4816613a624e49aaa1dee89abf6d27a197d7e37a56e23a",
+    "steeldefect_perception/__init__.py": "ac8abeaf177e9a9b97f452e8cae54de0a533ec042345f2969b4db9162bdf38a0",
+    "steeldefect_perception/groups.py": "bea068ab51accaa20cc53c1f0ee25951ad27ca7f22af54da3a9656bb2f14b16c",
+    "steeldefect_perception/protocol.py": "953f341cebf6c5046eeb6573e81bc1554dbbdcda0194a5f596535143e86a4f59",
+    "steeldefect_platform/__init__.py": "723778445875f55c22286e843bfa24cdf76fb41397ebb8ac34a0db14025ffb58",
+    "steeldefect_platform/contract.py": "bc403f535bdd3873db5c66086331cc97dcbe84912d5d91853288e44eff44bfd2",
+    "steeldefect_platform/drift.py": "23d4b79ac327bd6133740b5e616058508f9887fc058b22b3778681f9e525f990",
+    "steeldefect_platform/io_utils.py": "fe90a70623d734a3eadadb424458d52e7edee1713a5ab4153a1d2ccaff1c1f50",
+    "steeldefect_platform/mlflow_registry.py": "a691b50031b23a79a545476ee874c70f6051e9f06cc9569a805d4737fd76db5b",
+    "steeldefect_platform/obt_schema.py": "e587607d8a4f8187e367c3dee38d1799cdd42f0894a47c1e33fe7947395aeff9",
+    "steeldefect_simulator/__init__.py": "004aa7d48611378d4a33a0272344a426b69ada257c4ba73a6080dbcb764e5eb5",
+    "steeldefect_simulator/coils.py": "3b7eceffda9e1fc7e8cb5bd4cf919c068ad8a0c6c9052f1b2c0344836dc7af94",
+    "steeldefect_simulator/manifest.py": "720cdf732f0007d0db73b541371ca556ef740928125a83e5c61a775e3514c049",
+    "steeldefect_simulator/neardup.py": "55cfd16c74f58e43767660f3f539952342565ee7cba6a48121b0626f49561b2c",
+    "steeldefect_simulator/split.py": "778918bb513463de22dc34035f6551c423b1f2ca646c0b302bca90a188689c6b"
+  },
+  "environment": {
+    "python": "3.12.2",
+    "platform": "win-amd64",
+    "machine": "ARM64",
+    "packages": {
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.10.0",
+      "scikit-image": "0.26.0",
+      "pandas": "3.1.2",
+      "torch": "2.15.0+cpu",
+      "torchvision": "0.29.2+cpu",
+      "pillow": "13.0.0",
+      "opencv-python-headless": "5.1.0.95"
+    },
+    "cv2": "5.1.0",
+    "thread_pools": [
+      {
+        "internal_api": "openblas",
+        "version": "0.3.34.237.2",
+        "architecture": "Haswell",
+        "num_threads": 1
+      }
+    ]
+  },
+  "environment_locked": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "pandas": "3.1.2",
+    "threadpoolctl": "3.8.0"
+  }
+}

@@ -676,3 +676,70 @@ def test_the_plan_holds_the_numbers_of_the_code_and_of_the_lists(frames, pool, p
             f"the {len(of)} places are not spread evenly",
             f"There is one run, and its draws come from the seed {runner.SEED}."):
         assert says in plan, says
+
+
+# -- the one run -----------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def tracked():
+    with open(registered_run.path_of(runner.SUMMARY_FILE), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _text(name):
+    with open(registered_run.path_of(name), encoding="utf-8") as fh:
+        return " ".join(fh.read().split())
+
+
+def _pct(share):
+    return f"{100 * share:.1f}%"
+
+
+def test_the_one_run_follows_the_plan_and_the_code_that_is_kept(tracked):
+    assert tracked["protocol"] == {"file": runner.PLAN.protocol,
+                                   "sha256": runner.PLAN.protocol_sha256()}
+    for name in ("experiments/neu/run_look_alikes_neu.py", "steeldefect_decision/alike.py"):
+        now = registered_run.sha256_file(registered_run.path_of(name))
+        assert tracked["code"]["files"][name] == now, f"{name} changed since the run"
+    assert tracked["the_option_is_merged"] is runner.to_be_merged(tracked["measure"]) is False
+
+
+def test_the_results_of_the_plan_are_those_of_the_summary(tracked):
+    def counts(of):
+        return [_pct(of[f"count_beside_the_{which}"][k])
+                for which in ("other_crop", "first_line_without_it") for k in ("median", "rare")]
+
+    found, results = tracked["measure"], _text(runner.PLAN.protocol).split("## Results")[1]
+    for title, of, key, over in (
+            ("Found again", found, "found", "averaged over the {places} places; "
+             f"{_pct(found['two_lights']['found'])} for the pairs under two lights (4)."),
+            ("The photograph alone", found["nothing_in_common"], "found", "over {places} places"),
+            ("The order", found["within_one_photograph"], "half_in_common_comes_first",
+             "averaged over {places} places"),
+            ("Two lights", found["two_lights"], "found",
+             "for the {pairs} pairs of two photographs, averaged over {places} places"),
+            ("Less in common", found["less_than_half_in_common"], "found",
+             "averaged over {places} places"),
+            ("Marks on two steels", found["marks_on_two_steels"], "found",
+             "for {pairs} pairs, averaged over {groups} groups")):
+        low, high = of["interval"]
+        said = f"**{title}: {_pct(of[key])}** [{_pct(low)}, {_pct(high)}]"
+        assert results.count(said) == 1, said
+        assert over.format(**of) in results.split(said)[1].split("**")[0], title
+    chance = found["by_chance"]
+    assert (f"**By chance: {_pct(chance['mean'])}** on average over the {runner.SHUFFLES} "
+            f"exchanges, {_pct(chance['95th_percentile'])} at their 95th percentile.") in results
+    median, rare, usual, usually_rare = counts(found)
+    assert (f"Beside the other crop, c / M is {median} at the median, and at 5% or less {rare} of "
+            f"the time. Beside the first line without it, {usual} at the median, and at 5% or less "
+            f"{usually_rare} of the time.") in results
+    for name, of in (("all", found), *found["by_class"].items()):
+        assert " | ".join([f"| {name}", str(of["places"]), _pct(of["found"]), *counts(of)]
+                          ) + " |" in results, name
+    assert f"at commit `{tracked['code']['commit'][:7]}`" in results
+    assert f"**The rule.** {_pct(found['found'])} is below 80%" in results
+    low, high = found["interval"]
+    assert low < runner.LEAST < high and "The interval of the first number holds 80%" in results
+    assert found["within_one_photograph"]["interval"][0] > 0.5
+    assert ("and the interval of the order is above one half. Both were asked for: the option is "
+            "not merged.") in results

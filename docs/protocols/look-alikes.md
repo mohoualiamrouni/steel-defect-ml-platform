@@ -165,4 +165,35 @@ try of a refused option.
 
 ## Results
 
-Not run yet.
+Run on 30 December 2026, at commit `f3d1691`, in 12 seconds. Every number below is in
+`results/neu/outputs_look_alikes_neu_summary.json`, with the reading of each place. The intervals
+that the plan does not describe are drawn as the first one, over the places or the groups of their
+reading: over seven places or five groups, they are rough.
+
+1. **Found again: 78.8%** [71.1%, 85.5%], averaged over the 93 places; 36.3% for the pairs under
+   two lights (4).
+2. **By chance: 3.5%** on average over the 200 exchanges, 5.9% at their 95th percentile.
+3. **The photograph alone: 22.0%** [15.8%, 28.4%] for two crops of one photograph that share no
+   pixel, averaged over 82 places. **The order: 92.9%** [86.7%, 97.8%]: how often the crop with at
+   least half in common is more alike than the one with nothing, in one photograph, averaged over 51
+   places.
+4. **Two lights: 36.3%** [11.7%, 60.4%] for the 72 pairs of two photographs, averaged over 7 places.
+   **Less in common: 44.8%** [37.8%, 51.4%], averaged over 138 places. **Marks on two steels: 6.7%**
+   [0.0%, 20.0%] for 10 pairs, averaged over 5 groups.
+5. **How common the file would call it.** Beside the other crop, c / M is 37.1% at the median, and
+   at 5% or less 29.0% of the time. Beside the first line without it, 47.7% at the median, and at 5%
+   or less 5.9% of the time.
+
+| class | places | found again | c / M beside the other crop, median | at 5% or less | beside the first line without it, median | at 5% or less |
+| --- | --- | --- | --- | --- | --- | --- |
+| all | 93 | 78.8% | 37.1% | 29.0% | 47.7% | 5.9% |
+| crazing | 32 | 74.7% | 47.6% | 30.9% | 45.3% | 8.9% |
+| inclusion | 11 | 73.1% | 36.1% | 15.5% | 49.7% | 11.8% |
+| patches | 17 | 76.5% | 11.2% | 35.3% | 47.4% | 2.0% |
+| pitted_surface | 8 | 70.8% | 46.5% | 21.8% | 58.6% | 5.7% |
+| rolled-in_scale | 17 | 88.0% | 39.0% | 29.7% | 53.7% | 2.9% |
+| scratches | 8 | 96.3% | 20.6% | 32.4% | 50.3% | 1.2% |
+
+**The rule.** 78.8% is below 80%, and the interval of the order is above one half. Both were asked
+for: the option is not merged. The interval of the first number holds 80%, and that changes nothing:
+the rule reads the number alone.
