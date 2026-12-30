@@ -351,3 +351,46 @@ are exchanged at random. The 72 pairs taken under two lights are the nearest to 
 coils: their share, averaged over seven places, is 36.3%. The rule, set before the run, asked for
 80%: the option was left out. `alike.py`, which made the list, is kept as the run read it: the
 measure takes from it how common a likeness is, and no command calls it.
+
+### A draft of D2 to D4
+
+The case file is long: it quotes every row with its key, and every limit with its reason.
+`python -m steeldefect_decision.draft`, with the same arguments except `--json`, writes a shorter
+text from the same facts, for the quality team (`draft.py`, about 1,000 words): the pieces at the
+place, what the plan made of them and what was recorded there; what to settle first, with the
+customer or in the plant; the sold pieces of the coil besides these, by quality; the rule of the
+plan and the chances that it saw. For what the store does not hold, it has a line for people to
+complete: the answers, what was blocked or recalled, what made the defect. It is no answer to the
+customer, and says so. From D2 of the complaint above:
+
+```
+| piece | in the plan | the place is | recorded within 1 m of the place, by likeliest class | recorded elsewhere on it |
+| --- | --- | --- | --- | --- |
+| 17 | sold as B | on it | none | 2 |
+| 18 | scrapped | 0.02 m from it | 1 crazing | 0 |
+
+The nearest recorded defect is 0.03 m from the place, on piece 18 (scrapped). Its likeliest class is crazing, with a probability of 1.00, and its image is `neu-0061`. The plan takes a defect as a point: one that it has on a piece may reach the piece beside.
+
+To settle first, with the customer or in the plant:
+
+- From which end and which edge did they count, of the coil or of the piece that they hold? The place is taken at 1000.06 m from the end of the coil that the inspection saw first (141.51 m from the other), and at 1.05 m from the edge where it counts 0, which the store does not name (0.73 m from the other). If they counted otherwise, the complaint may be about another place or other pieces: write this draft again with the place counted from this end and this edge. The case file gives where each piece begins and ends, except those scrapped elsewhere on the coil.
+- Which piece do they hold: 17 (28.54 m by 1.07 m) or 18 (28.54 m by 0.71 m)? No other piece is within 1 m of the place: another size may mean a place farther off, or another end, coil or plan.
+```
+
+The defect there is recorded on the piece that was scrapped, less than 2 cm from the one that was
+sold, which it may reach. Which of the two the customer holds changes the complaint, and so does the
+way they counted: a coil may be unwound from the end that the inspection saw last, and a person who
+holds a piece measures on it.
+
+`--check FILE` compares a text that came back with the draft, written again from the store with the
+same arguments. It gives the lines of the draft that are changed, moved or gone, with an exit code
+of 1, and the other lines of the text: the lines that people completed, in their place, and what
+they added. It does not judge these: "The rest of the coil is sound", written by hand, is shown as a
+line that nobody checked. A list of forbidden words would not do better, for the same words serve
+true and false sentences. Nor can the check tell whether the place is right, or why a line differs:
+a person changed it, the store has changed, or a mail program has marked or wrapped the lines. The
+command replaces no file that is there: it may hold what people wrote.
+
+**No language model writes the draft.** All that it says of a coil follows from the store, so a
+program writes it and invents nothing. The one free text of a complaint is the customer's: the draft
+quotes it on one line, and nothing here reads it. No quality engineer has read such a draft yet.

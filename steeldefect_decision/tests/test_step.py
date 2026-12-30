@@ -16,6 +16,7 @@ from datamining.cutting.guillotine_optimizer import n_cuts  # noqa: E402
 from steeldefect_decision import (  # noqa: E402
     alike, campaign, case, case_facts, evaluation, planning, regret, severity, step, truth,
 )
+from steeldefect_decision.tests.beside import agrees_with_the_file  # noqa: E402
 from steeldefect_decision.tests.listed import by_hand  # noqa: E402
 from steeldefect_loop import ci_embeddings, loop  # noqa: E402
 from steeldefect_loop import world as world_module  # noqa: E402
@@ -228,7 +229,8 @@ def test_a_piece_s_row_follows_from_its_defects(looped, world):
 
 
 def test_a_complaint_at_a_defect_finds_its_piece_and_what_taught_the_models(looped, world):
-    """The case file of a run of the loop, asked for at the places of its defects."""
+    """The case file of a run of the loop, asked for at the places of its defects, and the draft of
+    D2 to D4 that is written from it, there and within the usual tolerance."""
     defects, pieces = looped.rows(DEFECTS), looped.rows(PIECES)
     manifest, decided, of_a_decision, coils = (
         looped.store.query(f"SELECT * FROM {table}") for table in (
@@ -244,6 +246,9 @@ def test_a_complaint_at_a_defect_finds_its_piece_and_what_taught_the_models(loop
         found = case_facts.case_file(looped.store, case_facts.Complaint(
             RUN, coil, *place, tolerance_m=0.01))
         assert found["D3"]["plans_at_fault"] == []
+        for within in (found, case_facts.case_file(looped.store, case_facts.Complaint(
+                RUN, coil, *place))):
+            agrees_with_the_file(within)
         near = {e["known"]["segmentation_id"]: e for e in found["D2"]["defects_at_the_place"]}
         mine = near[d.segmentation_id]
         assert mine["distance_m"] == pytest.approx(0, abs=1e-3)
