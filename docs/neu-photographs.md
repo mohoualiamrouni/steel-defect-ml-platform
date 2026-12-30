@@ -4,9 +4,9 @@ NEU-DET is 1,800 images of 200 × 200 pixels, 300 for each of six names of defec
 larger photographs, and the set does not say which crops go together. This page says it, from the
 pixels alone. There is no model here and no score.
 
-It matters because every score on real images in this repository comes from NEU-DET, and because the
-first search for its overlapping crops, on which the split of the coil simulator rests, had missed
-most of the pairs.
+It matters because every score on real images in this repository, but those of
+[H10](protocols/h10-outside-names.md), comes from NEU-DET, and because the first search for its
+overlapping crops, on which the split of the coil simulator rests, had missed most of the pairs.
 
 ## What was found
 

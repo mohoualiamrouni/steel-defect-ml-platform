@@ -302,4 +302,118 @@ fail. Scale and inclusion are open. "No label" is hard to beat.
 
 ## Results
 
-To be written after the run.
+Run on 30 December 2026, at commit `26a1871`, in 122 minutes. The computer slept for 98 of them, its
+lid closed; the same processes then went on to the end, and no task was run again. Every number
+below is in `results/strips/outputs_outside_names_summary.json`, with the share of each usual defect
+that each head names and the 20 nearest pairs of each case. The names of the sets were matched by
+hand before the run. CR7-DET's notice describes its *linear* defects as scratches, made "by rollers
+or other structures".
+
+These numbers were then computed a second time, by other code written from this plan and from a
+second embedding of the images. Each S is the same but one, which no reading uses and which differs
+by 0.0006 (case 1, no label, the two together). Each AUROC agrees to 0.00001, each SD to 0.02% of
+itself, and every reading is the same.
+
+**1. Would they have named it?**
+
+| Case | The line | The new defect | S | Its interval | Reading |
+|---|---|---|---|---|---|
+| 1 | X-SDD | oxide scale of temperature system | 0.71 | 0.51 to 0.92 | would have named it |
+| 2 | X-SDD | surface scratch | 0.99 | 0.98 to 1.00 | would have named it |
+| 3 | X-SDD | slag inclusion | 0.04 | 0.00 to 0.10 | would not have named it |
+| 4 | CR7-DET | linear | 0.65 | 0.48 to 0.81 | not shown |
+| 5 | CR7-DET | inclusions | 0.02 | 0.00 to 0.06 | would not have named it |
+| 6 | CR7-DET | pits | 0.07 | 0.00 to 0.13 | would not have named it |
+
+The interval lies above 0.50 in cases 1 and 2: the outside images would have named the defect; it
+lies below 0.50 in cases 3, 5 and 6: they would not; it holds 0.50 in case 4, where nothing is
+shown. The six intervals of S share an error of 5% where S lies between 0.10 and 0.90. Nearer to 0
+or 1, in cases 2, 3, 5 and 6, an interval says the side of 0.50 more surely than the value, and an
+end that would lie below 0 or above 1 is written 0 or 1.
+
+In case 1 the lower end, 0.5065, is close to the bar. The SD of 1,000 repetitions is known to about
+2%, and this alone moves the end by 0.005. *k* is known less well: it rests on the third largest of
+the pilot's 364 errors, and 3.2% more would bring the end to 0.50.
+
+**2. What are they worth?** Differences of AUROC, each interval at 95% and taken by itself.
+
+| Case | AUROC of the outside head | less no label | less 1 label of its own | less 3 labels of its own | less 10 labels of its own |
+|---|---|---|---|---|---|
+| 1 | 0.915 | −0.006 (−0.065 to +0.052) | −0.080 (−0.105 to −0.054) | −0.082 (−0.108 to −0.056) | −0.084 (−0.113 to −0.056) |
+| 2 | 0.987 | +0.085 (+0.034 to +0.136) | −0.006 (−0.015 to +0.003) | −0.012 (−0.019 to −0.005) | −0.013 (−0.020 to −0.006) |
+| 3 | 0.370 | −0.612 (−0.706 to −0.517) | −0.586 (−0.688 to −0.485) | −0.612 (−0.705 to −0.519) | −0.623 (−0.714 to −0.533) |
+| 4 | 0.897 | +0.011 (−0.038 to +0.060) | +0.034 (−0.012 to +0.079) | −0.032 (−0.076 to +0.011) | −0.077 (−0.106 to −0.049) |
+| 5 | 0.347 | −0.579 (−0.643 to −0.515) | −0.439 (−0.495 to −0.382) | −0.536 (−0.605 to −0.467) | −0.598 (−0.654 to −0.541) |
+| 6 | 0.451 | −0.443 (−0.517 to −0.369) | −0.375 (−0.433 to −0.316) | −0.456 (−0.521 to −0.391) | −0.508 (−0.562 to −0.454) |
+
+Beside "no label", the outside head tells the new defect better in case 2; worse in cases 3, 5 and
+6; nothing is shown in cases 1 and 4. Beside one label of the line's own, the outside head tells the
+new defect worse in cases 1, 3, 5 and 6; nothing is shown in cases 2 and 4. Beside three labels of
+the line's own, the outside head tells the new defect worse in cases 1, 2, 3, 5 and 6; nothing is
+shown in case 4. Beside 10 labels of the line's own, the outside head tells the new defect worse in
+cases 1, 2, 3, 4, 5 and 6.
+
+**3. Is it the name?** The S of each.
+
+| Case | The right name, at its best | The best of the other names | That do as well |
+|---|---|---|---|
+| 1 | 0.71 (all its sets) | 0.85 (NEU-DET's pitted_surface) | 2 of 5 |
+| 2 | 0.99 (all its sets) | 0.34 (CR7-DET's pits) | none of 9 |
+| 3 | 0.12 (NEU-DET alone) | 0.64 (NEU-DET's scratches) | 3 of 9 |
+| 4 | 0.74 (X-SDD alone) | 0.42 (NEU-DET's crazing) | none of 9 |
+| 5 | 0.03 (X-SDD alone) | 0.49 (X-SDD's iron sheet ash) | 6 of 9 |
+| 6 | 0.07 (all its sets) | 0.44 (NEU-DET's rolled-in_scale) | 3 of 5 |
+
+In cases 2 and 4, no other name does as well as the right one, out of 9 and 9. In cases 1, 3, 5 and
+6, another name does: nothing shows there that the right one matters.
+
+**4. What a line would do.**
+
+A line would load the outside images before the first coil in case 2. In cases 1, 3, 4, 5 and 6:
+hold the coils, label, and fit again. The plan adds "as the loop does", which is not exact: the loop
+labels and fits again, but it holds no coil. And the rule is read after the fact, from labels of the
+new defect that a line does not have before the first coil.
+
+**Without a reading: S, then the AUROC, of every head but those taught by another name, which the
+summary gives.**
+
+| Taught by | Case 1 | Case 2 | Case 3 | Case 4 | Case 5 | Case 6 |
+|---|---|---|---|---|---|---|
+| Outside, all its sets | 0.71 / 0.915 | 0.99 / 0.987 | 0.04 / 0.370 | 0.65 / 0.897 | 0.02 / 0.347 | 0.07 / 0.451 |
+| Outside, NEU-DET alone | - | 0.88 / 0.954 | 0.12 / 0.492 | 0.28 / 0.736 | 0.02 / 0.359 | - |
+| Outside, X-SDD alone | - | - | - | 0.74 / 0.931 | 0.03 / 0.350 | - |
+| Outside, CR7-DET alone | - | 0.96 / 0.977 | 0.01 / 0.238 | - | - | - |
+| Outside, with 3 labels of its own | 0.99 / 0.995 | 1.00 / 0.995 | 0.64 / 0.893 | 0.85 / 0.954 | 0.40 / 0.724 | 0.59 / 0.833 |
+| 1 label of its own | 0.99 / 0.994 | 0.99 / 0.993 | 0.87 / 0.957 | 0.63 / 0.863 | 0.45 / 0.786 | 0.55 / 0.826 |
+| 3 labels of its own | 0.99 / 0.997 | 1.00 / 0.999 | 0.95 / 0.982 | 0.79 / 0.929 | 0.68 / 0.883 | 0.73 / 0.907 |
+| 10 labels of its own | 1.00 / 0.999 | 1.00 / 1.000 | 0.98 / 0.994 | 0.92 / 0.974 | 0.84 / 0.945 | 0.87 / 0.959 |
+| No label: the softmax | 0.80 / 0.934 | 0.75 / 0.933 | 0.87 / 0.953 | 0.73 / 0.926 | 0.76 / 0.926 | 0.47 / 0.827 |
+| No label: the nearest image | 0.15 / 0.762 | 0.13 / 0.721 | 0.88 / 0.964 | 0.32 / 0.720 | 0.34 / 0.791 | 0.50 / 0.835 |
+| No label: the two together | 0.73 / 0.921 | 0.58 / 0.902 | 0.96 / 0.982 | 0.60 / 0.886 | 0.76 / 0.926 | 0.63 / 0.894 |
+
+**The mistakes of the outside head, and the nearest pair of each case.**
+
+| Case | The usual defect that the outside head names most | Its share | The nearest of the pairs, cosine | Its files |
+|---|---|---|---|---|
+| 1 | iron sheet ash | 0.37 | 0.781 | `x_sdd: oxide scale of temperature system/7019.jpg` and `neu_det: rolled-in_scale/rolled-in_scale_244.jpg` |
+| 2 | slag inclusion | 0.32 | 0.925 | `x_sdd: surface scratch/4018.jpg` and `cr7_det: image/linear170.jpg` |
+| 3 | iron sheet ash | 0.36 | 0.832 | `x_sdd: slag inclusion/1193.jpg` and `cr7_det: image/inclusions38.jpg` |
+| 4 | pits | 0.17 | 0.925 | `cr7_det: image/linear170.jpg` and `x_sdd: surface scratch/4018.jpg` |
+| 5 | oil spots | 0.20 | 0.836 | `cr7_det: image/inclusions34.jpg` and `neu_det: inclusion/inclusion_227.jpg` |
+| 6 | macular | 0.32 | 0.761 | `cr7_det: image/pits165.jpg` and `neu_det: pitted_surface/pitted_surface_157.jpg` |
+
+An AUROC of 0.995 or more was reached in cases 1 and 2, by the outside images together with three
+labels of the line's own; these three labels alone reach 0.997 and 0.999. The twenty nearest pairs
+of each of these two cases were looked at, side by side: none is one photograph. Two surfaces that
+differ show small dark marks in most pairs of case 1, and a thin dark line or two in case 2.
+
+**Beside what was expected.**
+
+Scratch at X-SDD does best, as expected: S is 0.99. CR7-DET alone gives 0.96 there. NEU-DET alone
+was expected to fail there, for its scratches are lighter than the strip and those of X-SDD darker.
+It does not: it gives 0.88, for which no interval was planned. Pits were expected to fail, and they
+do: S is 0.07, and its interval lies below 0.50. Scale and inclusion were open. Scale is named, S
+being 0.71, but two other names of NEU-DET do as well. Inclusion is not, on either line: S is 0.04
+and 0.02, and the AUROC 0.370 and 0.347. A head taught by the inclusions of the other sets ranks a
+usual image above one of the line's inclusions more often than below. "No label" was expected to be
+hard to beat: the outside head is shown better than it in case 2 only.

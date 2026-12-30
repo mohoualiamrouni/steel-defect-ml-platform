@@ -43,8 +43,9 @@ protocols ask the README to report a secondary analysis that points the other wa
 paragraph; the fourth column says how that rule applied.
 
 The units and the groups of these readings are those that the simulator's search found, but for the
-look-alike list, the reading by place and the drift check's measure, which count places of steel.
-The later search behind these three found that the simulator's units are not whole places, and that
+look-alike list, the reading by place and the drift check's measure, which count places of steel,
+and for H10, which takes at most one image of each group of the lists of its three sets.
+The later search, behind these four, found that the simulator's units are not whole places, and that
 images of one place lie on both sides of its split: [../neu-photographs.md](../neu-photographs.md)
 says what this changes. The readings below stay as they were registered.
 
@@ -62,6 +63,7 @@ says what this changes. The readings below stay as they were registered.
 | [The look-alike list](look-alikes.md) | whether a list of the sold pieces that look most like a complaint's, written for the case file, finds a place again, seen in two crops that share at least half of their pixels, had one of them lain on another coil (exploratory) | the plan's rule is not met: the list is left out of the case file | no such rule; the README gives the share under two lights beside the first number, as the plan asks | [Data contract](../../README.md#data-contract), with the case file |
 | [H5-G and H6 by place](by-place.md) | the differences of H5-G and H6 with the places of steel as units, and on the test images whose place no label shows (exploratory) | no reading changes; by place, H6's interval lies above 0 at 17, 28, 39 and 50 labels and H5-G's holds 0; on the places that no label shows, H6's lies above 0 at 17, 28 and 39 labels and holds 0 at 50, where the gain is not shown, and H5-G's holds 0 | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det), with H5-G and H6 |
 | [The drift check when a class appears](check-power.md) | how often the platform's check alarms when a class of defect appears with a new campaign, and whether the loop's next labels would have held it anyway, on the pool, laid on simulated coils (exploratory) | a measure: no hypothesis, no reading; its control is met | no such rule | [Monitoring](../../README.md#monitoring), without a number: [../monitoring.md](../monitoring.md) and [../inspection-loop.md](../inspection-loop.md) give them |
+| [H10](h10-outside-names.md) | would the images that other public sets hold under a defect's name have named it, for a line that never labelled it; six cases | would have named it in cases 1 and 2; would not have named it in cases 3, 5 and 6; not shown in case 4; a line would load the images in case 2 | no such rule; in case 1, two other names do as well as the right one; in cases 1 and 2, three labels of the line's own tell the defect better; the README says both | [Two more public sets](../../README.md#two-more-public-sets-audited) |
 | [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share; the search missed most of the pairs ([../neu-photographs.md](../neu-photographs.md)) | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
 
 ## How the move is checked

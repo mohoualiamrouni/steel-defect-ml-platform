@@ -1104,5 +1104,299 @@ def test_the_text_of_the_plan_gives_what_was_published_and_what_follows(plan):
     assert "Cases 2 and 4 use the same images" in text and "so do cases 3 and 5." in text
 
 
-def test_the_committed_search_and_pilot_let_the_run_start():
-    assert runner.allowed()["not_met"] == []
+# -- the pages, after the run ----------------------------------------------------------------------
+
+SAYS = {"above": "would have named it", "below": "would not have named it",
+        "not shown": "not shown"}
+MINUS = "\u2212"
+
+
+def a_share(x):
+    """At two decimals, or at four where these would hide on which side of the bar it lies."""
+    return f"{x:.{2 if abs(x - runner.BAR) >= 0.005 else 4}f}"
+
+
+def of_a_share(r):
+    """The interval of a share, inside 0 to 1."""
+    return " to ".join(a_share(min(1.0, max(0.0, r[end]))) for end in ("low", "high"))
+
+
+def a_gain(r):
+    """A difference and its interval, at three decimals, or at five near 0."""
+    said = [f"{r[k]:+.{3 if abs(r[k]) >= 0.0005 else 5}f}" if r[k] else "0"
+            for k in ("estimate", "low", "high")]
+    return said[0], f"{said[1]} to {said[2]}"
+
+
+def called(head):
+    """A head of the summary, as the page names it."""
+    if " of " in head:
+        name, its = head.rsplit(" of ", 1)
+        return f"{SETS[its]}'s {name}"
+    return "all its sets" if head == outside.OUTSIDE else f"{SETS[head[:-len(' alone')]]} alone"
+
+
+@pytest.fixture(scope="module")
+def ran():
+    summary = json.loads(page(runner.SUMMARY))
+    assert summary["protocol"] == {"file": runner.PLAN.protocol,
+                                   "sha256": runner.PLAN.protocol_sha256()}
+    cells = [summary["cells"][f"{cell.unseen} at {cell.line}"] for cell in runner.CELLS]
+    for its in cells:
+        s = its["readings"][NAMED]
+        assert (s["low"] > runner.BAR, s["high"] < runner.BAR) == (
+            s["reading"] == "above", s["reading"] == "below")
+        assert its["load"] == runner.would_load(its["readings"], its["other_names_as_good"])
+    return summary, cells
+
+
+def test_the_search_the_pilot_and_the_run_had_the_same_code_units_and_design(ran):
+    """What let the run start, by the digests that each of the three wrote."""
+    of, search, pilot = ran[0], *(json.loads(page(name)) for name in (runner.SHARED, runner.PILOT))
+    files = of["code"]["files"]
+    assert search["code"] == pilot["code"] == {
+        name: digest for name, digest in files.items() if name.endswith(".py")}
+    assert search["units_sha256"] == pilot["units_sha256"] == files[runner.UNITS]
+    assert pilot["shared_sha256"] == files[runner.SHARED] == runner.sha256_of(runner.SHARED)
+    assert files[runner.PILOT] == runner.sha256_of(runner.PILOT)
+    assert (pilot["not_met"], pilot["design"], pilot["units"]) == ([], of["design"], of["units"])
+
+
+def test_the_tables_of_the_results_give_what_the_run_gave(ran):
+    summary, cells = ran
+    own = [f"own {n}" for n in runner.OWN]
+    first = [row("Case", "The line", "The new defect", "S", "Its interval", "Reading")]
+    worth = [row("Case", "AUROC of the outside head", "less no label",
+                 *(f"less {n} label{'s' * (n > 1)} of its own" for n in runner.OWN))]
+    names = [row("Case", "The right name, at its best", "The best of the other names",
+                 "That do as well")]
+    usual = [row("Case", "The usual defect that the outside head names most", "Its share",
+                 "The nearest of the pairs, cosine", "Its files")]
+    for c, (cell, its) in enumerate(zip(runner.CELLS, cells), 1):
+        heads, s = its["heads"], its["readings"][NAMED]
+        first.append(row(c, SETS[cell.line], cell.unseen, a_share(s["estimate"]), of_a_share(s),
+                         SAYS[s["reading"]]))
+        gains = [a_gain(its["readings"][rival]) for rival in (NO_LABEL, *own)]
+        worth.append(row(c, f"{heads[outside.OUTSIDE]['told apart']:.3f}",
+                         *(f"{gain} ({span})".replace("-", MINUS) for gain, span in gains)))
+        right = [h for h in heads if h == outside.OUTSIDE or h.endswith(" alone")]
+        others = [h for h in heads if " of " in h]
+        a, b = (max(some, key=lambda h: heads[h][D]) for some in (right, others))
+        names.append(row(c, *(f"{a_share(heads[h][D])} ({called(h)})" for h in (a, b)),
+                         f"{sum(heads[h][D] >= heads[a][D] for h in others) or 'none'} of "
+                         f"{len(others)}"))
+        mistakes = {k: v for k, v in heads[outside.OUTSIDE].items() if k not in (D, "told apart")}
+        most, pair = max(mistakes, key=mistakes.get), its["closest"][0]
+        usual.append(row(c, most, f"{mistakes[most]:.2f}", f"{pair['cosine']:.3f}",
+                         " and ".join(f"`{file}`" for file in pair["files"])))
+    every = [row("Taught by", *(f"Case {c}" for c in range(1, 7)))]
+    for head, words in ((outside.OUTSIDE, "Outside, all its sets"),
+                        *((f"{key} alone", f"Outside, {said} alone") for key, said in SETS.items()),
+                        ("outside and own 3", "Outside, with 3 labels of its own"),
+                        *((f"own {n}", f"{n} label{'s' * (n > 1)} of its own") for n in runner.OWN),
+                        ("softmax", "No label: the softmax"),
+                        ("nearest", "No label: the nearest image"),
+                        (NO_LABEL, "No label: the two together")):
+        every.append(row(words, *(
+            f"{its['heads'][head][D]:.2f} / {its['heads'][head]['told apart']:.3f}"
+            if head in its["heads"] else "-" for its in cells)))
+    results = page(runner.PLAN.protocol).split(runner.PLAN.mark)[1]
+    assert rows_of(results) == [*first, *worth, *names, *every, *usual]
+    assert (f"at commit `{summary['code']['commit'][:7]}`, in {summary['seconds'] / 60:.0f} "
+            "minutes.") in " ".join(results.split())
+
+
+def test_the_readme_gives_the_six_cases(ran):
+    rows = [row("Case", "The line", "The new defect", "Its name elsewhere", "S, its interval",
+                "Reading", "AUROC, less that of the novelty score")]
+    for c, (cell, its) in enumerate(zip(runner.CELLS, ran[1]), 1):
+        s = its["readings"][NAMED]
+        rows.append(row(c, SETS[cell.line], cell.unseen,
+                        " and ".join(f"{SETS[k]}'s {name}" for k, name in cell.others.items()),
+                        f"{a_share(s['estimate'])}, {of_a_share(s)}", SAYS[s["reading"]],
+                        ", ".join(a_gain(its["readings"][NO_LABEL]))))
+    section = page("README.md").split("\n### H10: ")[1].split("\n#")[0]
+    assert rows_of(section) == rows and runner.PLAN.protocol in section
+
+
+def in_cases(numbers):
+    *first, last = map(str, numbers)
+    return f"in cases {', '.join(first)} and {last}" if first else f"in case {last}"
+
+
+def cases(cells, what, reading):
+    """The cases, from 1, where a figure has a reading."""
+    return [c for c, its in enumerate(cells, 1) if its["readings"][what]["reading"] == reading]
+
+
+def flat(text):
+    return " ".join(text.split())
+
+
+def missing(said, text):
+    """The sentences that a text does not hold."""
+    return [sentence for sentence in said if sentence not in text]
+
+
+def test_the_sentences_of_the_results_follow_the_run(ran):
+    summary, cells = ran
+    text = flat(page(runner.PLAN.protocol).split(runner.PLAN.mark)[1])
+    s = [its["readings"][NAMED] for its in cells]
+    above, below, neither = (cases(cells, NAMED, reading) for reading in SAYS)
+    low, high = runner.MIDDLE
+    beyond = [c for c, r in enumerate(s, 1) if not low <= r["estimate"] <= high]
+    assert beyond == [c for c, r in enumerate(s, 1) if r["low"] < 0 or r["high"] > 1]
+    of_an_sd = (2 * (runner.REPETITIONS - 1)) ** -0.5       # the error of an SD, as a share of it
+    k, sd = s[0]["width"], s[0]["sd"]
+    judged = sum(its["intervals"][NAMED]["worlds"]
+                 for its in json.loads(page(runner.PILOT))["cells"].values())
+    larger = judged - np.ceil(runner.PRIMARY * (judged + 1))
+    assert larger == 2                                      # k rests on the third largest error
+    said = [f"the {runner.PAIRS} nearest pairs of each case.",
+            f"Differences of AUROC, each interval at {runner.SECONDARY:.0%} and taken by itself.",
+            f"The interval lies above {runner.BAR:.2f} {in_cases(above)}: the outside images would "
+            f"have named the defect; it lies below {runner.BAR:.2f} {in_cases(below)}: they would "
+            f"not; it holds {runner.BAR:.2f} {in_cases(neither)}, where nothing is shown.",
+            f"The six intervals of S share an error of {(1 - runner.PRIMARY) * 6:.0%} where S lies "
+            f"between {low:.2f} and {high:.2f}. Nearer to 0 or 1, {in_cases(beyond)}, an interval "
+            f"says the side of {runner.BAR:.2f} more surely than the value, and an end that would "
+            "lie below 0 or above 1 is written 0 or 1.",
+            f"In case 1 the lower end, {s[0]['low']:.4f}, is close to the bar. The SD of "
+            f"{runner.REPETITIONS:,} repetitions is known to about {of_an_sd:.0%}, and this alone "
+            f"moves the end by {k * sd * of_an_sd:.3f}. *k* is known less well: it rests on the "
+            f"third largest of the pilot's {judged} errors, and "
+            f"{(s[0]['estimate'] - runner.BAR) / sd / k - 1:.1%} more would bring the end to "
+            f"{runner.BAR:.2f}."]
+    for rival, words in ((NO_LABEL, '"no label"'), ("own 1", "one label of the line's own"),
+                         ("own 3", "three labels of the line's own"),
+                         ("own 10", "10 labels of the line's own")):
+        better, worse, nothing = (cases(cells, rival, reading) for reading in SAYS)
+        parts = [f"{way} {in_cases(which)}" for way, which in (
+            ("better", better), ("worse", worse), ("nothing is shown", nothing)) if which]
+        said.append(f"Beside {words}, the outside head tells the new defect {'; '.join(parts)}.")
+    alone, rest = ([c for c, its in enumerate(cells, 1) if bool(its["other_names_as_good"]) == b]
+                   for b in (False, True))
+    names = [sum(" of " in head for head in cells[c - 1]["heads"]) for c in alone]
+    loads, holds = ([c for c, its in enumerate(cells, 1) if its["load"] == b]
+                    for b in (True, False))
+    said += [f"I{in_cases(alone)[1:]}, no other name does as well as the right one, out of "
+             f"{' and '.join(map(str, names))}. I{in_cases(rest)[1:]}, another name does: nothing "
+             "shows there that the right one matters.",
+             f"A line would load the outside images before the first coil {in_cases(loads)}. "
+             f"I{in_cases(holds)[1:]}: hold the coils, label, and fit again.",
+             "the rule is read after the fact, from labels of the new defect that a line does not "
+             "have before the first coil."]
+    assert missing(said, text) == []
+
+
+def test_what_is_said_of_a_high_auroc_and_beside_the_expectations(ran):
+    cells, text = ran[1], flat(page(runner.PLAN.protocol).split(runner.PLAN.mark)[1])
+    high = [c for c, its in enumerate(cells, 1) if its["too_good"]]
+    assert {head for its in cells for head in its["too_good"]} == {"outside and own 3"}
+    assert (len(high), runner.PAIRS) == (2, 20)
+    own = [f"{cells[c - 1]['heads']['own 3']['told apart']:.3f}" for c in high]
+    s = [its["readings"][NAMED]["estimate"] for its in cells]
+    scratch, inclusion = cells[1]["heads"], [cells[c]["heads"][outside.OUTSIDE] for c in (2, 4)]
+    apart = [i["told apart"] for i in inclusion]
+    assert np.argmax(s) == 1 and max(apart) < 0.5 and scratch["neu_det alone"][D] > runner.BAR
+    assert cells[0]["other_names_as_good"] == AS_GOOD
+    assert cases(cells, NAMED, "above") == [1, 2] and cases(cells, NAMED, "below") == [3, 5, 6]
+    said = [f"An AUROC of {runner.TOO_GOOD} or more was reached {in_cases(high)}, by the outside "
+            "images together with three labels of the line's own; these three labels alone reach "
+            f"{' and '.join(own)}. The twenty nearest pairs of each of these two cases were looked "
+            "at, side by side: none is one photograph.",
+            f"Scratch at X-SDD does best, as expected: S is {s[1]:.2f}. CR7-DET alone gives "
+            f"{scratch['cr7_det alone'][D]:.2f} there. NEU-DET alone was expected to fail there,",
+            f"It does not: it gives {scratch['neu_det alone'][D]:.2f}, for which no interval was "
+            f"planned. Pits were expected to fail, and they do: S is {s[5]:.2f}, and its interval "
+            f"lies below {runner.BAR:.2f}. Scale and inclusion were open. Scale is named, S being "
+            f"{s[0]:.2f}, but two other names of NEU-DET do as well. Inclusion is not, on either "
+            f"line: S is {s[2]:.2f} and {s[4]:.2f}, and the AUROC {apart[0]:.3f} and "
+            f"{apart[1]:.3f}. A head taught by the inclusions of the other sets ranks a usual "
+            "image above one of the line's inclusions more often than below. \"No label\" was "
+            "expected to be hard to beat: the outside head is shown better than it "
+            f"{in_cases(cases(cells, NO_LABEL, 'above'))} only."]
+    assert missing(said, text) == []
+
+
+#: The names of NEU-DET that name the scale of X-SDD at least as often as its rolled-in scale does.
+AS_GOOD = ["crazing of neu_det", "pitted_surface of neu_det"]
+
+
+def test_what_the_readme_says_of_the_six_cases(ran):
+    summary, cells = ran
+    text = flat(page("README.md").split("\n### H10: ")[1].split("\n#")[0])
+    s = [its["readings"][NAMED] for its in cells]
+    assert [its["load"] for its in cells] == [False, True, False, False, False, False]
+    assert [cases(cells, NAMED, reading) for reading in SAYS] == [[1, 2], [3, 5, 6], [4]]
+    assert [cases(cells, NO_LABEL, reading) for reading in SAYS] == [[2], [3, 5, 6], [1, 4]]
+    assert [c for c, its in enumerate(cells, 1) if not its["other_names_as_good"]] == [2, 4]
+    assert cells[0]["other_names_as_good"] == AS_GOOD and outside.MISTAKES == 0.10
+    assert cases(cells, "own 10", "below") == [1, 2, 3, 4, 5, 6]
+    others = sum(" of " in head for head in cells[1]["heads"])
+    rests_on = summary["units"]["x_sdd"][runner.CELLS[1].unseen]
+    assert (others, rests_on["blocks"]) == (9, 8)           # in words below
+    mistakes = {k: v for k, v in cells[1]["heads"][outside.OUTSIDE].items()
+                if k not in (D, "told apart")}
+    assert max(mistakes, key=mistakes.get) == "slag inclusion"
+    named, (low, high) = s[1]["estimate"], runner.MIDDLE
+    right = [named * n / (named * n + outside.MISTAKES * (1 - n)) for n in (1 / 7, 1 / 100)]
+    beyond = [c for c, r in enumerate(s, 1) if not low <= r["estimate"] <= high]
+    said = ["**For the scratches of X-SDD, yes. For its scale, yes too, but two other names do as "
+            "well. For inclusions and pits, no. For the linear defects of CR7-DET, it is not "
+            "shown.**",
+            "to one image in ten of the usual defects, on average over these defects. The images "
+            f"*would have named* the defect if the interval of *S* lies above {runner.BAR:.2f}, "
+            f"and would not if it lies below; if it holds {runner.BAR:.2f}, this is *not shown*.",
+            "**By the plan's rule, a line would load the outside images, before a first coil "
+            "shows the defect, in one case of six**: the scratches of X-SDD (case 2). They are "
+            "named, none of the nine other names of these sets does as well, and the images tell "
+            "them better than the novelty score does. Even so, this head also calls "
+            f"{mistakes['slag inclusion']:.0%} of the slag inclusions scratches. The case rests "
+            f"on {rests_on['units']} images in eight blocks, each of which may be one coil.",
+            f"In case 1, the interval of *S* barely lies above {runner.BAR:.2f}: it starts at "
+            f"{s[0]['low']:.3f}. NEU-DET's crazing and its pitted surface name this scale at least "
+            "as often as its rolled-in scale does, so nothing shows that the right name matters.",
+            "The inclusions of the other sets name neither X-SDD's nor CR7-DET's (cases 3 and 5), "
+            "and NEU-DET's pitted surface does not name CR7-DET's pits (case 6): *S* is "
+            f"{s[2]['estimate']:.2f}, {s[4]['estimate']:.2f} and {s[5]['estimate']:.2f}. In these "
+            "three cases the novelty score does better. In case 4, *S* is not shown to lie above "
+            f"{runner.BAR:.2f}, though no other name does as well.",
+            "Ten labels of the line's own tell the new defect better than the outside images in "
+            f"each case, three do {in_cases(cases(cells, 'own 3', 'below'))}, and a single one "
+            f"{in_cases(cases(cells, 'own 1', 'below'))}.",
+            f"in case 2, {right[0]:.0%} if the new defect is one image in seven, and "
+            f"{right[1]:.0%} if it is one in a hundred. The bar of one in ten was set on the "
+            "tested images themselves.",
+            f"The six intervals of *S* share an error of {(1 - runner.PRIMARY) * 6:.0%} where *S* "
+            f"lies between {low:.2f} and {high:.2f}; nearer to 0 or 1, {in_cases(beyond)}, an "
+            f"interval tells the side of {runner.BAR:.2f} more surely than the value. The other "
+            f"intervals are at {runner.SECONDARY:.0%}, each taken by itself."]
+    assert missing(said, text) == []
+
+
+def test_the_list_of_the_protocols_gives_the_reading_of_h10(ran):
+    cells = ran[1]
+    given = "; ".join(f"{said} {in_cases(cases(cells, NAMED, reading))}"
+                      for reading, said in SAYS.items())
+    loads = [c for c, its in enumerate(cells, 1) if its["load"]]
+    line, = (x for x in page("docs/protocols/README.md").splitlines()
+             if x.startswith("| [H10](h10-outside-names.md) |"))
+    assert f"| {given}; a line would load the images {in_cases(loads)} |" in line
+    named = cases(cells, NAMED, "above")
+    assert set(named) <= set(cases(cells, "own 3", "below"))
+    assert cells[0]["other_names_as_good"] == AS_GOOD
+    assert (f"| no such rule; in case 1, two other names do as well as the right one; "
+            f"{in_cases(named)}, three labels of the line's own tell the defect better; the README "
+            "says both |") in line
+
+
+def test_the_pages_of_the_sets_say_what_h10_read(ran):
+    """It reads the units of three sets, and scores those of the two that play the line."""
+    assert {cell.line for cell in runner.CELLS} == {"x_sdd", "cr7_det"}
+    told = flat(page("docs/strip-sets.md"))
+    assert (f"looked for one, on the {len(runner.listed_units()):,} images that it takes from the "
+            "three sets, and found no photograph that two of them hold.") in told
+    assert ("every score on real images in this repository, but those of "
+            "[H10](protocols/h10-outside-names.md), comes from NEU-DET") in flat(
+                page("docs/neu-photographs.md"))
