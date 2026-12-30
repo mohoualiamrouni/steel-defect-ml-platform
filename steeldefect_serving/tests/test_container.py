@@ -80,8 +80,12 @@ def test_the_ci_job_runs_the_container_hardened():
                  "127.0.0.1:8000:8000"):
         assert flag in run, flag
     assert "check-freeze" in job and "pip check" in job and "--threads 2" in job
-    # the base image is pulled before the build, by the name that the Dockerfile gives
-    assert "sed -n 's/^FROM //p' Dockerfile" in job.split("docker build", 1)[0]
+    # the base image is pulled before the build, by the name that the Dockerfile gives; if its
+    # registry refuses, the same digest is asked of Docker Hub, whose name the build then reads
+    before = job.split("docker build", 1)[0]
+    assert "sed -n 's/^FROM //p' Dockerfile" in before
+    assert 'hub="docker.io/library/${base##*/}"' in before
+    assert 'docker pull "$hub" && sed -i "s|^FROM .*|FROM $hub|" Dockerfile' in before
     assert "docker push" not in job
 
 
