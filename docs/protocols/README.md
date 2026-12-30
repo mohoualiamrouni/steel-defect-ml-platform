@@ -2,8 +2,9 @@
 
 Each protocol here was committed before the run it governs. Notes written after a run go below the
 document's notes mark (`## Notes after the run`, or `## Results` in the plans of the two pilots, of
-the look-alike list, of the reading by place and of the measure of the drift check). The text above
-the mark does not change: where a summary records a protocol's SHA-256, it is that text's.
+the look-alike list, of the reading by place, of the measure of the drift check and of H10). The
+text above the mark does not change: where a summary records a protocol's SHA-256, it is that
+text's.
 
 The files moved on 26/12/2026, out of the repository root and out of the packages. The
 protocols' own text cites the old paths: this table gives where each file is now.
@@ -22,6 +23,7 @@ protocols' own text cites the old paths: this table gives where each file is now
 | [look-alikes.md](look-alikes.md) (the look-alike list of a case file; exploratory) | written here | `run_look_alikes_neu.py` | `outputs_look_alikes_neu_summary.json` | |
 | [by-place.md](by-place.md) (H5-G and H6 read again by place; exploratory) | written here | `run_by_place_neu.py` | `outputs_by_place_neu_summary.json` | |
 | [check-power.md](check-power.md) (the drift check when a class of defect appears; exploratory) | written here | `run_check_power_neu.py` | `outputs_check_power_neu_summary.json` | |
+| [h10-outside-names.md](h10-outside-names.md) (H10, on two sets of strip images and NEU-DET) | written here | in `experiments/strips/`: `run_outside_names.py` | in `results/strips/`: `outputs_outside_names_summary.json`; made before the run: `outputs_outside_names_shared_summary.json`, `outputs_outside_names_pilot_summary.json` | |
 | [../simulator.md](../simulator.md) (the simulator's rules) | `steeldefect_simulator/SIMULATOR.md` | `run_simulator_neu.py` | `outputs_simulator_neu_summary.json` | |
 
 P1 and P2 on NEU-DET have no protocol: their runner is `experiments/neu/run_neu_p1p2.py`, their
@@ -100,10 +102,10 @@ move and whether it had its notes mark.
 python experiments/neu/run_loop_h6_neu.py --check   # the inputs' checks only
 ```
 
-Eleven of these runners have a `--check` mode: those of H5-G, the two pilots, H6, H7, H8, H9, the
-served model, the look-alike list, the reading by place and the measure of the drift check. Eight
-stop after the inputs' checks. The one of H9's pilot also fits the heads of H6's pilot again, on the
-pool. H5-G's also computes H5 again, which scores H5's test images (72 of them are in the
+Twelve of these runners have a `--check` mode: those of H5-G, the two pilots, H6, H7, H8, H9, the
+served model, the look-alike list, the reading by place, the measure of the drift check and H10.
+Nine stop after the inputs' checks. The one of H9's pilot also fits the heads of H6's pilot again,
+on the pool. H5-G's also computes H5 again, which scores H5's test images (72 of them are in the
 simulator's test), and H8's computes H2 again on all 1,800 images: the README lists both among the
 reads of the test images.
 
