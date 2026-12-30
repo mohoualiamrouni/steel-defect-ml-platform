@@ -1,6 +1,6 @@
 # Quickstart
 
-The [README](../README.md) gives the commands of the inspection loop, of its cutting plans and
+The [README](../README.md#try-it) gives the commands of the inspection loop, of its cutting plans and
 of the case file of a complaint; [inspection-loop.md](inspection-loop.md) says what each one does. The
 runs on NEU-DET need its images: [where to get them and where to put
 them](results-neu.md#the-images-where-to-get-them-and-where-to-put-them). With them,

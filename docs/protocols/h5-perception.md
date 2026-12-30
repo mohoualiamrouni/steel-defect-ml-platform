@@ -110,3 +110,10 @@ least 0.9963 with this embedding. Nothing else in the protocol changes.
   cites are the old ones (`docs/protocols/README.md` maps them). In the runner only paths changed:
   `docs/provenance/moves.json` lists each edited line and `tests/test_provenance.py` replays them.
   The protocol had no notes before this one.
+- **When it was pushed (added on 30 December 2026).** GitHub's activity log of the branch
+  `feat/perception` gives the push of this protocol (commit `2d28345`) on 16 December 2026 at 11:52
+  UTC, that of the run's code (`0e111fc`) at 12:56 and that of the results (`76acf9d`) at 13:52.
+- **Where this is reported (added on 30 December 2026).** The README became a short page, which
+  keeps the estimate and the interval, rounded, and the reading. What it said of these results
+  moved, with its words and its numbers, to
+  [results-neu.md](../results-neu.md#h5-dinov2-against-efficientnet-b0-on-a-split-by-image).

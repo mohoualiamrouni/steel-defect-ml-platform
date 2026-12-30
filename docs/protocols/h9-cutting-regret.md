@@ -345,3 +345,8 @@ readings*.
 - **One more read of H6's predictions (added on 30 December 2026).** [by-place.md](by-place.md) read
   them once more, to give H6's differences by place. It read the names that the heads gave, not
   their probabilities, laid no image on a coil and made no plan.
+- **Where this is reported (added on 30 December 2026).** The README became a short page, which
+  keeps the estimate and the interval, rounded, and the reading. The paragraph that this protocol
+  asks of the README moved, with its words and its numbers, to
+  [results-neu.md](../results-neu.md#h9-what-the-loops-labels-are-worth-to-a-cutting-plan), and so
+  did the [list of the reads of these images](../results-neu.md#reads-of-the-test-images).

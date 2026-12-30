@@ -290,3 +290,9 @@ the text above this heading with it.
   units, the interval of the primary difference runs from −0.0012 to +0.0436. On the test images
   whose place no labeled image shows, at least 241 for each labeled set, the difference is +0.0174
   (−0.0085 to +0.0461). No reading above changes.
+- **Where this is reported (added on 30 December 2026).** The README became a short page, which
+  keeps the estimate and the interval, rounded, and the reading. What this protocol asks of the
+  README moved, with its words and its numbers, to
+  [results-neu.md](../results-neu.md#h5-g-the-same-on-a-split-by-near-duplicate-group): the
+  estimate, its interval, the analyses in the same paragraph, and the [list of the reads of these
+  images](../results-neu.md#reads-of-the-test-images).
