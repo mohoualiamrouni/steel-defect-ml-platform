@@ -139,6 +139,31 @@ it. In the first, the gate promotes no challenger in the four cycles (with the v
 first head, of five labels, but on pitted_surface on 10 images of 22, against 14: the gate cannot
 rule out a loss of 25 points on that class.
 
+What an alarm could bring was measured apart, on NEU-DET's images laid on simulated coils: two
+campaigns of 15 to 20 coils, and a class that makes 5, 10 or 20% of the images of the second, about
+half as much of all those that the loop picks from ([plan and results](protocols/check-power.md)).
+The loop holds 5 labels, one for each known class, or 16, after one more batch, and picks the next
+eleven. In a run, the class is on a quarter of the coils. In brackets, the smallest and the largest
+count by class, of 50:
+
+| Cases of 300, with 5 labels held / with 16 | 5% of the new campaign's images | 10% | 20% |
+|---|---|---|---|
+| The batch picked without an alarm holds the class | 263 (30 to 50) / 249 (32 to 48) | 300 (50) / 299 (49 to 50) | 299 (49 to 50) / 300 (50) |
+| It does not, and the batch picked in the new campaign does | 29 (0 to 16) / 43 (2 to 17) | 0 / 1 (0 to 1) | 1 (0 to 1) / 0 |
+| The same, and the check alarms: the class is spread over the coils | 1 (0 to 1) / 2 (0 to 2) | 0 / 0 | 0 / 0 |
+| The same, and the check alarms: it lies in a run of them | 3 (0 to 1) / 2 (0 to 1) | 0 / 0 | 0 / 0 |
+
+An alarm could bring the first label of the class a batch sooner in the cases of the last two lines,
+and in no others. It could also put it off, for its batch takes the place of the loop's: at 5%, the
+batch picked without an alarm holds the class and the other does not in 5 cases of 300, with 5
+labels held as with 16 (0 to 3 by class). The check alarms in 2 of them when the class is spread,
+and in 1 when it lies in a run. TypiClust mostly takes an image of the class without an alarm. Where
+it misses the class most often, at 5%, the check alarmed in 16 of the 300 cases when the class is
+spread and in 12 when it lies in a run (2 to 4 and 0 to 5 by class), where chance alone gives 15.
+The six classes are easy to tell apart in this embedding; a real new defect may not be. What an
+alarm is worth to the next head was not measured. With 16 labels held, its batch even holds fewer
+images of the class than the loop's own: 2.18 on average against 2.86 at 20%.
+
 `--campaigns alike` draws the first campaign at random, half of the 44 coils. With a class named,
 the first campaign is drawn among the coils that hold no image of it, or is all of them when they
 are fewer than 22. The draw has a seed of its own: `--seed` changes neither the campaigns nor the

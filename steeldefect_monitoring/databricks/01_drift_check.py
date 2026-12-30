@@ -16,8 +16,9 @@ computed the embeddings, as well as the camera or the model. Consecutive coils o
 not independent (roll wear, grade blocks, shifts): dependence between the coils of a campaign
 raises the false-alarm rate above alpha, by an amount that no data of this repository
 measures. Before acting on alarms, check pairs of past campaigns believed unchanged. ``drift =
-false`` means "not detected": a check on few coils has little power, and the power of this
-configuration (coils capped at ``max_rows_per_coil`` rows) was not measured.
+false`` means "not detected": a check on few coils has little power. The power of this configuration
+(coils capped at ``max_rows_per_coil`` rows) was measured for one kind of change, a class of defect
+that appears, on simulated coils (``docs/monitoring.md``).
 
 **A campaign is checked once.** Checking a pair again, as rows keep arriving, in the other order
 or under another embedding model, until it alarms or until it stops alarming, is a multiple test
