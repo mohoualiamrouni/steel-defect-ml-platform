@@ -1,0 +1,2199 @@
+{
+  "dataset": "NEU-DET, X-SDD and CR7-DET (public)",
+  "design": {
+    "seed": 2026,
+    "cuts": 10,
+    "repetitions": 1000,
+    "bar": 0.5,
+    "primary": 0.9916666666666667,
+    "secondary": 0.95,
+    "ten": 10,
+    "rows": 128,
+    "window": 248,
+    "fewest": 4,
+    "too_good": 0.995,
+    "pairs": 20,
+    "own": [
+      1,
+      3,
+      10
+    ],
+    "draws": 5,
+    "mistakes": 0.1,
+    "least": 10,
+    "cells": [
+      {
+        "line": "x_sdd",
+        "unseen": "oxide scale of temperature system",
+        "others": {
+          "neu_det": "rolled-in_scale"
+        }
+      },
+      {
+        "line": "x_sdd",
+        "unseen": "surface scratch",
+        "others": {
+          "neu_det": "scratches",
+          "cr7_det": "linear"
+        }
+      },
+      {
+        "line": "x_sdd",
+        "unseen": "slag inclusion",
+        "others": {
+          "neu_det": "inclusion",
+          "cr7_det": "inclusions"
+        }
+      },
+      {
+        "line": "cr7_det",
+        "unseen": "linear",
+        "others": {
+          "neu_det": "scratches",
+          "x_sdd": "surface scratch"
+        }
+      },
+      {
+        "line": "cr7_det",
+        "unseen": "inclusions",
+        "others": {
+          "neu_det": "inclusion",
+          "x_sdd": "slag inclusion"
+        }
+      },
+      {
+        "line": "cr7_det",
+        "unseen": "pits",
+        "others": {
+          "neu_det": "pitted_surface"
+        }
+      }
+    ]
+  },
+  "protocol": {
+    "file": "docs/protocols/h10-outside-names.md",
+    "sha256": "ab68140177e9bb71ca9bd4c4aba11041218f99f32b7e9eeebf5ef48abd2e5f59"
+  },
+  "code": {
+    "commit": "26a1871f484ad208b699143f38f0d73563c214d1",
+    "branch": "feat/outside-names",
+    "remote_branches": [
+      "origin/feat/outside-names"
+    ],
+    "protocol_blob": "025c66af7673a9377211110562ae04cfa75e1cef",
+    "files": {
+      "experiments/strips/run_outside_names.py": "e6ed5070a22fe6612cba59df5f0811c03fe35d009a4d2d571aa700285bc07b97",
+      "experiments/strips/run_strip_audit.py": "3e55bd491282a2b565e91d708a0a526ce331858a074e26383718e28c1d5e9ab0",
+      "experiments/neu/registered_run.py": "76ce0d3dfe919dd608cda08c01778f650665cdb1cb924d4c95abc91faa0cd4a0",
+      "steeldefect_perception/outside.py": "6ff7c663975cc44729ac07d2eea25928b907ebdfa4b66bfde94b88e83f201e87",
+      "steeldefect_perception/invented.py": "24602e57b69a4ab418e20056c8e7ed4e80d18f699229783e78575b31b8a8c3f0",
+      "steeldefect_perception/strips.py": "03f6927e35688c7d6e401d17734d9a45f34704fbddd61fb9a41ee38dd1e45c52",
+      "steeldefect_perception/photographs.py": "7f47efe0d836dacdb8f825f4a9f99c31dc533ecb9d5f1e01fa95b569671877a2",
+      "steeldefect_perception/backbones.py": "2bdd013983b6a2c453370f965d31c4f7f3832aec72fa83d0fe28d34caa69fe94",
+      "steeldefect_perception/protocol.py": "953f341cebf6c5046eeb6573e81bc1554dbbdcda0194a5f596535143e86a4f59",
+      "steeldefect_monitoring/novelty.py": "9f7807639b94238ac219b15b76844186118e3df27e8bba8048feb333dec894e6",
+      "steeldefect_simulator/neardup.py": "55cfd16c74f58e43767660f3f539952342565ee7cba6a48121b0626f49561b2c",
+      "steeldefect_simulator/manifest/neu_images.csv": "14209554d9fc637bcfe5dbc3e2539ead7c17b40d439922eabd636d93a3bed509",
+      "steeldefect_perception/manifest/outside_units.csv": "9e8f1084b761783508390f3b0e10dc8bbd628b38f6d3503d211294c8c5da4f59",
+      "steeldefect_perception/manifest/neu_det.csv": "37f2b3fadca5cea1263e926128337346577f3ea0268fe922bc441c325cd274e3",
+      "steeldefect_perception/manifest/x_sdd.csv": "889dfa74f729adef449f3bf2fc0d8099f9c6cb1594a13c9b7f1c52517c7b2af2",
+      "steeldefect_perception/manifest/cr7_det.csv": "096ecf773825752103dbb5c0220aff0c03c035834c71d905c4ca2557f740a0ec",
+      "results/strips/outputs_outside_names_pilot_summary.json": "f3afa78c8bf00b0c735c17dd3c31a2f10bb8de0d0a3aca046bfc66632215afe4",
+      "results/strips/outputs_outside_names_shared_summary.json": "d299f2e5cad4696b90f52977212746679a64f5b161e32f27fe2cbe5ae0b84c16",
+      "requirements-lock.txt": "2bd3217b7aa9837a996d16e0d988a27bf1e7f334f99de00a590c5b1fee1cc2a2"
+    }
+  },
+  "model": "dinov2_vits14:timm/vit_small_patch14_dinov2.lvd142m@4610ca143709#sha256=04d27f3400d059fc",
+  "units": {
+    "neu_det": {
+      "crazing": {
+        "units": 93,
+        "blocks": 93
+      },
+      "inclusion": {
+        "units": 47,
+        "blocks": 47
+      },
+      "patches": {
+        "units": 107,
+        "blocks": 107
+      },
+      "pitted_surface": {
+        "units": 18,
+        "blocks": 18
+      },
+      "rolled-in_scale": {
+        "units": 112,
+        "blocks": 112
+      },
+      "scratches": {
+        "units": 19,
+        "blocks": 19
+      }
+    },
+    "x_sdd": {
+      "iron sheet ash": {
+        "units": 101,
+        "blocks": 6
+      },
+      "oxide scale of temperature system": {
+        "units": 178,
+        "blocks": 16
+      },
+      "red iron": {
+        "units": 322,
+        "blocks": 24
+      },
+      "slag inclusion": {
+        "units": 175,
+        "blocks": 12
+      },
+      "surface scratch": {
+        "units": 121,
+        "blocks": 8
+      }
+    },
+    "cr7_det": {
+      "inclusions": {
+        "units": 258,
+        "blocks": 258
+      },
+      "linear": {
+        "units": 230,
+        "blocks": 230
+      },
+      "macular": {
+        "units": 313,
+        "blocks": 313
+      },
+      "oil spots": {
+        "units": 314,
+        "blocks": 314
+      },
+      "pits": {
+        "units": 236,
+        "blocks": 236
+      }
+    }
+  },
+  "cells": {
+    "oxide scale of temperature system at x_sdd": {
+      "readings": {
+        "named": {
+          "estimate": 0.7109553246490975,
+          "sd": 0.06624946544814894,
+          "width": 3.086,
+          "low": 0.5065094742761098,
+          "high": 0.9154011750220852,
+          "reading": "above"
+        },
+        "no label": {
+          "estimate": -0.006190096122100086,
+          "sd": 0.027379540611383257,
+          "width": 2.135,
+          "low": -0.06464541532740334,
+          "high": 0.05226522308320316,
+          "reading": "not shown"
+        },
+        "own 1": {
+          "estimate": -0.07966352017574296,
+          "sd": 0.01257625609463662,
+          "width": 2.016,
+          "low": -0.1050172524625304,
+          "high": -0.05430978788895553,
+          "reading": "below"
+        },
+        "own 3": {
+          "estimate": -0.08191703184899113,
+          "sd": 0.012425604202675754,
+          "width": 2.118,
+          "low": -0.10823446155025837,
+          "high": -0.05559960214772389,
+          "reading": "below"
+        },
+        "own 10": {
+          "estimate": -0.0843578589220344,
+          "sd": 0.012928358876971455,
+          "width": 2.178,
+          "low": -0.11251582455607823,
+          "high": -0.05619989328799058,
+          "reading": "below"
+        }
+      },
+      "other_names_as_good": [
+        "crazing of neu_det",
+        "pitted_surface of neu_det"
+      ],
+      "load": false,
+      "too_good": [
+        "outside and own 3"
+      ],
+      "heads": {
+        "outside": {
+          "told apart": 0.9147728743620462,
+          "d": 0.7109553246490975,
+          "iron sheet ash": 0.36764801537020725,
+          "red iron": 0.004339524578126518,
+          "slag inclusion": 0.01568892178643564,
+          "surface scratch": 0.0
+        },
+        "own 1": {
+          "told apart": 0.9944363945377892,
+          "d": 0.9861614797364414,
+          "iron sheet ash": 0.06683531319814619,
+          "red iron": 0.14623053361741836,
+          "slag inclusion": 0.03596346274516821,
+          "surface scratch": 0.14407991893423291
+        },
+        "own 3": {
+          "told apart": 0.9966899062110374,
+          "d": 0.9906969459903561,
+          "iron sheet ash": 0.05619376720758014,
+          "red iron": 0.14696506345681243,
+          "slag inclusion": 0.02938670012795036,
+          "surface scratch": 0.16023637782357042
+        },
+        "outside and own 3": {
+          "told apart": 0.9952471456248186,
+          "d": 0.9869109562439405,
+          "iron sheet ash": 0.2595861957299087,
+          "red iron": 0.059967919817299896,
+          "slag inclusion": 0.015135598450368604,
+          "surface scratch": 0.055540781222474425
+        },
+        "own 10": {
+          "told apart": 0.9991307332840806,
+          "d": 0.9986488049523068,
+          "iron sheet ash": 0.053917153543262375,
+          "red iron": 0.1549905343679132,
+          "slag inclusion": 0.029069364764856952,
+          "surface scratch": 0.15448338546852988
+        },
+        "crazing of neu_det": {
+          "told apart": 0.9245243010055246,
+          "d": 0.7960901737149498,
+          "iron sheet ash": 0.08927872692873634,
+          "red iron": 0.1942540642903324,
+          "slag inclusion": 0.016081886651460205,
+          "surface scratch": 0.09384845782453022
+        },
+        "inclusion of neu_det": {
+          "told apart": 0.5238166520129033,
+          "d": 0.035492407805987544,
+          "iron sheet ash": 0.042738040052667584,
+          "red iron": 0.18040128045430193,
+          "slag inclusion": 0.10522750807066691,
+          "surface scratch": 0.06480469753679799
+        },
+        "patches of neu_det": {
+          "told apart": 0.07742669999784996,
+          "d": 0.0,
+          "iron sheet ash": 0.31353075108294665,
+          "red iron": 0.04733460441323535,
+          "slag inclusion": 0.027685132882993107,
+          "surface scratch": 0.0
+        },
+        "pitted_surface of neu_det": {
+          "told apart": 0.9532179812634165,
+          "d": 0.8489489915020677,
+          "iron sheet ash": 0.10432834117762002,
+          "red iron": 0.07903752969394535,
+          "slag inclusion": 0.0059804490964693565,
+          "surface scratch": 0.2013519922884422
+        },
+        "scratches of neu_det": {
+          "told apart": 0.04730035627173425,
+          "d": 0.0,
+          "iron sheet ash": 0.0,
+          "red iron": 0.0,
+          "slag inclusion": 0.23427039176918138,
+          "surface scratch": 0.15590297560937563
+        },
+        "no label": {
+          "told apart": 0.9209629704841463,
+          "d": 0.7346469217846683,
+          "iron sheet ash": 0.22544494486708494,
+          "red iron": 0.00029239766081871346,
+          "slag inclusion": 0.14855672238003778,
+          "surface scratch": 0.015940103899700908
+        },
+        "softmax": {
+          "told apart": 0.934486417705854,
+          "d": 0.7963754425245599,
+          "iron sheet ash": 0.1696490952969612,
+          "red iron": 0.0212412059843229,
+          "slag inclusion": 0.10148002116957437,
+          "surface scratch": 0.09797554593118411
+        },
+        "nearest": {
+          "told apart": 0.7619925817165247,
+          "d": 0.14853071136742785,
+          "iron sheet ash": 0.09932553724096901,
+          "red iron": 0.0,
+          "slag inclusion": 0.2914810048322579,
+          "surface scratch": 0.0
+        }
+      },
+      "closest": [
+        {
+          "cosine": 0.7811563853247956,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7019.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_244.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7783380863938327,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7019.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_300.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7743564214625929,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7147.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_244.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7649921882826722,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7126.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_254.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7610547779035994,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7118.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_219.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7596946208479667,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7031.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_300.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7566769840454173,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7118.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_244.jpg"
+          ]
+        },
+        {
+          "cosine": 0.756117953015971,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7126.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_300.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7546490835705498,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7042.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_300.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7529622125886895,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7126.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_219.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7520701056582546,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7126.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_251.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7513072666954134,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7175.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_300.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7512907407845272,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7146.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_244.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7499518371238407,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7118.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_300.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7494648665632079,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7004.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_244.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7487592680343949,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7116.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_300.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7484677873649438,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7014.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_244.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7471016849210871,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7169.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_244.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7470693545982607,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7042.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_221.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7451560265298551,
+          "files": [
+            "x_sdd: oxide scale of temperature system/7106.jpg",
+            "neu_det: rolled-in_scale/rolled-in_scale_189.jpg"
+          ]
+        }
+      ]
+    },
+    "surface scratch at x_sdd": {
+      "readings": {
+        "named": {
+          "estimate": 0.9941281062403308,
+          "sd": 0.005857862269680702,
+          "width": 3.086,
+          "low": 0.9760507432760961,
+          "high": 1.0122054692045654,
+          "reading": "above"
+        },
+        "no label": {
+          "estimate": 0.08471152705166285,
+          "sd": 0.02390584393274741,
+          "width": 2.135,
+          "low": 0.03367255025524713,
+          "high": 0.13575050384807857,
+          "reading": "above"
+        },
+        "own 1": {
+          "estimate": -0.006222216873567277,
+          "sd": 0.0045065687097929205,
+          "width": 2.016,
+          "low": -0.015307459392509805,
+          "high": 0.0028630256453752514,
+          "reading": "not shown"
+        },
+        "own 3": {
+          "estimate": -0.012072990338320322,
+          "sd": 0.003262758960680559,
+          "width": 2.118,
+          "low": -0.018983513817041747,
+          "high": -0.005162466859598898,
+          "reading": "below"
+        },
+        "own 10": {
+          "estimate": -0.012942491698746061,
+          "sd": 0.0033981572478854805,
+          "width": 2.178,
+          "low": -0.020343678184640637,
+          "high": -0.005541305212851485,
+          "reading": "below"
+        }
+      },
+      "other_names_as_good": [],
+      "load": true,
+      "too_good": [
+        "outside and own 3"
+      ],
+      "heads": {
+        "outside": {
+          "told apart": 0.9867547007201717,
+          "d": 0.9941281062403308,
+          "iron sheet ash": 0.0,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.07382957200835717,
+          "slag inclusion": 0.3209806201806361
+        },
+        "own 1": {
+          "told apart": 0.992976917593739,
+          "d": 0.9891009476143051,
+          "iron sheet ash": 0.04175881381801285,
+          "oxide scale of temperature system": 0.10665102843729421,
+          "red iron": 0.05576696644807352,
+          "slag inclusion": 0.188293376099775
+        },
+        "own 3": {
+          "told apart": 0.998827691058492,
+          "d": 0.9994665718349929,
+          "iron sheet ash": 0.032303224003082144,
+          "oxide scale of temperature system": 0.1061487715147694,
+          "red iron": 0.05683429715266858,
+          "slag inclusion": 0.19713394948378665
+        },
+        "outside and own 3": {
+          "told apart": 0.9952856209105574,
+          "d": 0.9964640795634185,
+          "iron sheet ash": 0.0,
+          "oxide scale of temperature system": 0.00833000664400067,
+          "red iron": 0.07425844273739504,
+          "slag inclusion": 0.31124997559443024
+        },
+        "own 10": {
+          "told apart": 0.9996971924189177,
+          "d": 1.0,
+          "iron sheet ash": 0.03219717329243737,
+          "oxide scale of temperature system": 0.09786481367436518,
+          "red iron": 0.0686372860858258,
+          "slag inclusion": 0.19478168854719585
+        },
+        "neu_det alone": {
+          "told apart": 0.9538570641997733,
+          "d": 0.8806317571484625,
+          "iron sheet ash": 0.0,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.0,
+          "slag inclusion": 0.3957119458671593
+        },
+        "cr7_det alone": {
+          "told apart": 0.9769918023127151,
+          "d": 0.958888892941248,
+          "iron sheet ash": 0.0,
+          "oxide scale of temperature system": 0.024608634760614985,
+          "red iron": 0.13474815469574852,
+          "slag inclusion": 0.23676135934178166
+        },
+        "crazing of neu_det": {
+          "told apart": 0.6549320628500389,
+          "d": 0.16159629735336542,
+          "iron sheet ash": 0.02813753863240987,
+          "oxide scale of temperature system": 0.2611880577552138,
+          "red iron": 0.08677374159686116,
+          "slag inclusion": 0.019031431405423575
+        },
+        "inclusion of neu_det": {
+          "told apart": 0.7734332933962612,
+          "d": 0.26679276602613244,
+          "iron sheet ash": 0.02849231135268892,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.07195217872424824,
+          "slag inclusion": 0.29193481967650087
+        },
+        "patches of neu_det": {
+          "told apart": 0.29721696421038735,
+          "d": 0.0,
+          "iron sheet ash": 0.2673608993182869,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.07712626969311448,
+          "slag inclusion": 0.04512194284120356
+        },
+        "pitted_surface of neu_det": {
+          "told apart": 0.6698410358027534,
+          "d": 0.3272913159668508,
+          "iron sheet ash": 0.07115334263713792,
+          "oxide scale of temperature system": 0.2156098986389484,
+          "red iron": 0.059446766858694336,
+          "slag inclusion": 0.04334822755157329
+        },
+        "rolled-in_scale of neu_det": {
+          "told apart": 0.1140507998265716,
+          "d": 0.0,
+          "iron sheet ash": 0.24163891510737864,
+          "oxide scale of temperature system": 0.14419664214657762,
+          "red iron": 0.0,
+          "slag inclusion": 0.005960129171409576
+        },
+        "inclusions of cr7_det": {
+          "told apart": 0.5958345753618004,
+          "d": 0.08757944236289683,
+          "iron sheet ash": 0.35535619384129863,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.013506002384843563,
+          "slag inclusion": 0.01677196533522984
+        },
+        "macular of cr7_det": {
+          "told apart": 0.3531282957221177,
+          "d": 0.02823881824605325,
+          "iron sheet ash": 0.09896896442946203,
+          "oxide scale of temperature system": 0.16045077331154728,
+          "red iron": 0.10013702444151658,
+          "slag inclusion": 0.03493363632207981
+        },
+        "oil spots of cr7_det": {
+          "told apart": 0.5946514939690165,
+          "d": 0.011770584521819406,
+          "iron sheet ash": 0.006436618580605923,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.289944350245879,
+          "slag inclusion": 0.09891527913736611
+        },
+        "pits of cr7_det": {
+          "told apart": 0.8230933397050524,
+          "d": 0.33893154945216086,
+          "iron sheet ash": 0.14291342877822583,
+          "oxide scale of temperature system": 0.08395201921107603,
+          "red iron": 0.0,
+          "slag inclusion": 0.1674875519284445
+        },
+        "no label": {
+          "told apart": 0.9020431736685088,
+          "d": 0.5769591778804939,
+          "iron sheet ash": 0.22773866880125065,
+          "oxide scale of temperature system": 0.009442856060411977,
+          "red iron": 0.0,
+          "slag inclusion": 0.15468536078123055
+        },
+        "softmax": {
+          "told apart": 0.9331436929855597,
+          "d": 0.7528324499348239,
+          "iron sheet ash": 0.20736536663642732,
+          "oxide scale of temperature system": 0.06614928691325003,
+          "red iron": 0.01925122369330271,
+          "slag inclusion": 0.09901416873222588
+        },
+        "nearest": {
+          "told apart": 0.7208712329402495,
+          "d": 0.1262585837272821,
+          "iron sheet ash": 0.10081230252116327,
+          "oxide scale of temperature system": 0.000588235294117647,
+          "red iron": 0.0,
+          "slag inclusion": 0.2924666159063255
+        }
+      },
+      "closest": [
+        {
+          "cosine": 0.9253582884710906,
+          "files": [
+            "x_sdd: surface scratch/4018.jpg",
+            "cr7_det: image/linear170.jpg"
+          ]
+        },
+        {
+          "cosine": 0.9199595238910429,
+          "files": [
+            "x_sdd: surface scratch/4129.jpg",
+            "cr7_det: image/linear170.jpg"
+          ]
+        },
+        {
+          "cosine": 0.9055887371854416,
+          "files": [
+            "x_sdd: surface scratch/4106.jpg",
+            "cr7_det: image/linear441.jpg"
+          ]
+        },
+        {
+          "cosine": 0.9055883924188164,
+          "files": [
+            "x_sdd: surface scratch/4009.jpg",
+            "cr7_det: image/linear170.jpg"
+          ]
+        },
+        {
+          "cosine": 0.905253193345611,
+          "files": [
+            "x_sdd: surface scratch/4075.jpg",
+            "cr7_det: image/linear240.jpg"
+          ]
+        },
+        {
+          "cosine": 0.9006557689024,
+          "files": [
+            "x_sdd: surface scratch/4018.jpg",
+            "cr7_det: image/linear79.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8971966425204623,
+          "files": [
+            "x_sdd: surface scratch/4074.jpg",
+            "cr7_det: image/linear210.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8956921465110619,
+          "files": [
+            "x_sdd: surface scratch/4112.jpg",
+            "cr7_det: image/linear132.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8888380521580226,
+          "files": [
+            "x_sdd: surface scratch/4072.jpg",
+            "cr7_det: image/linear170.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8854343538033875,
+          "files": [
+            "x_sdd: surface scratch/4106.jpg",
+            "cr7_det: image/linear57.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8845454028990325,
+          "files": [
+            "x_sdd: surface scratch/4036.jpg",
+            "cr7_det: image/linear181.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8844532374893277,
+          "files": [
+            "x_sdd: surface scratch/4029.jpg",
+            "cr7_det: image/linear170.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8842750080745388,
+          "files": [
+            "x_sdd: surface scratch/4008.jpg",
+            "cr7_det: image/linear181.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8842246065706363,
+          "files": [
+            "x_sdd: surface scratch/4111.jpg",
+            "cr7_det: image/linear169.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8837034321960204,
+          "files": [
+            "x_sdd: surface scratch/4106.jpg",
+            "cr7_det: image/linear132.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8832704785708686,
+          "files": [
+            "x_sdd: surface scratch/4003.jpg",
+            "cr7_det: image/linear5.jpg"
+          ]
+        },
+        {
+          "cosine": 0.883115577187735,
+          "files": [
+            "x_sdd: surface scratch/4009.jpg",
+            "cr7_det: image/linear79.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8812691812079354,
+          "files": [
+            "x_sdd: surface scratch/4052.jpg",
+            "cr7_det: image/linear190.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8802810903448717,
+          "files": [
+            "x_sdd: surface scratch/4036.jpg",
+            "cr7_det: image/linear416.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8781152559528567,
+          "files": [
+            "x_sdd: surface scratch/4011.jpg",
+            "cr7_det: image/linear416.jpg"
+          ]
+        }
+      ]
+    },
+    "slag inclusion at x_sdd": {
+      "readings": {
+        "named": {
+          "estimate": 0.03619216141750707,
+          "sd": 0.020663422323804182,
+          "width": 3.086,
+          "low": -0.027575159873752628,
+          "high": 0.09995948270876677,
+          "reading": "below"
+        },
+        "no label": {
+          "estimate": -0.611642974561425,
+          "sd": 0.04416990815165036,
+          "width": 2.135,
+          "low": -0.7059457284651985,
+          "high": -0.5173402206576515,
+          "reading": "below"
+        },
+        "own 1": {
+          "estimate": -0.5862715523940948,
+          "sd": 0.05047033843614623,
+          "width": 2.016,
+          "low": -0.6880197546813656,
+          "high": -0.484523350106824,
+          "reading": "below"
+        },
+        "own 3": {
+          "estimate": -0.6119543777045636,
+          "sd": 0.04405409156823254,
+          "width": 2.118,
+          "low": -0.7052609436460802,
+          "high": -0.5186478117630471,
+          "reading": "below"
+        },
+        "own 10": {
+          "estimate": -0.6234373791454864,
+          "sd": 0.04149926834129751,
+          "width": 2.178,
+          "low": -0.7138227855928323,
+          "high": -0.5330519726981404,
+          "reading": "below"
+        }
+      },
+      "other_names_as_good": [
+        "scratches of neu_det",
+        "oil spots of cr7_det",
+        "pits of cr7_det"
+      ],
+      "load": false,
+      "too_good": [],
+      "heads": {
+        "outside": {
+          "told apart": 0.37049391115039654,
+          "d": 0.03619216141750707,
+          "iron sheet ash": 0.3606926477583586,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.02641452045180933,
+          "surface scratch": 0.0
+        },
+        "own 1": {
+          "told apart": 0.9567654635444913,
+          "d": 0.8660271599325691,
+          "iron sheet ash": 0.1602255986664335,
+          "oxide scale of temperature system": 0.010262262034857151,
+          "red iron": 0.08340295992930016,
+          "surface scratch": 0.13619775749667976
+        },
+        "own 3": {
+          "told apart": 0.9824482888549602,
+          "d": 0.9504839942900194,
+          "iron sheet ash": 0.15671878782290888,
+          "oxide scale of temperature system": 0.006176612822150945,
+          "red iron": 0.08347324643413534,
+          "surface scratch": 0.14373755711558686
+        },
+        "outside and own 3": {
+          "told apart": 0.893299817955663,
+          "d": 0.6401934890849571,
+          "iron sheet ash": 0.35267452376909464,
+          "oxide scale of temperature system": 0.000540045766590389,
+          "red iron": 0.020823562707836505,
+          "surface scratch": 0.011689681459741797
+        },
+        "own 10": {
+          "told apart": 0.9939312902958829,
+          "d": 0.9849606406413214,
+          "iron sheet ash": 0.15808968100566273,
+          "oxide scale of temperature system": 0.0022374266769597966,
+          "red iron": 0.08373757433873102,
+          "surface scratch": 0.14536121313817346
+        },
+        "neu_det alone": {
+          "told apart": 0.4915647769325582,
+          "d": 0.11651378363081533,
+          "iron sheet ash": 0.04293967377849038,
+          "oxide scale of temperature system": 0.036502481217803806,
+          "red iron": 0.24360531722067114,
+          "surface scratch": 0.06926551112061888
+        },
+        "cr7_det alone": {
+          "told apart": 0.23781647881141038,
+          "d": 0.013241062865090683,
+          "iron sheet ash": 0.35618346342163043,
+          "oxide scale of temperature system": 0.004862664664630413,
+          "red iron": 0.0069652924938116995,
+          "surface scratch": 0.01669365434261479
+        },
+        "crazing of neu_det": {
+          "told apart": 0.21340623086234708,
+          "d": 0.0,
+          "iron sheet ash": 0.007025954169500724,
+          "oxide scale of temperature system": 0.28358778308045973,
+          "red iron": 0.07879363236348508,
+          "surface scratch": 0.02408991565436713
+        },
+        "patches of neu_det": {
+          "told apart": 0.4683182565900367,
+          "d": 0.025806593922806348,
+          "iron sheet ash": 0.30478701596606417,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.08515056758739085,
+          "surface scratch": 0.0
+        },
+        "pitted_surface of neu_det": {
+          "told apart": 0.13710336977380105,
+          "d": 0.0,
+          "iron sheet ash": 0.032907135491698894,
+          "oxide scale of temperature system": 0.18968498170692377,
+          "red iron": 0.06303997893581126,
+          "surface scratch": 0.10778942628705176
+        },
+        "rolled-in_scale of neu_det": {
+          "told apart": 0.2803993208487908,
+          "d": 0.0,
+          "iron sheet ash": 0.2071493665139315,
+          "oxide scale of temperature system": 0.18146652399828067,
+          "red iron": 0.0,
+          "surface scratch": 0.0
+        },
+        "scratches of neu_det": {
+          "told apart": 0.9106925146449413,
+          "d": 0.6433295435493496,
+          "iron sheet ash": 0.0,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.0025180930349650594,
+          "surface scratch": 0.3883310939465075
+        },
+        "linear of cr7_det": {
+          "told apart": 0.37141688854192056,
+          "d": 0.05505568440147642,
+          "iron sheet ash": 0.0,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.026037974576411993,
+          "surface scratch": 0.3627826858967319
+        },
+        "macular of cr7_det": {
+          "told apart": 0.2820876950995371,
+          "d": 0.023271665269943488,
+          "iron sheet ash": 0.12339777101327878,
+          "oxide scale of temperature system": 0.13714510297727572,
+          "red iron": 0.10318594900592234,
+          "surface scratch": 0.03195158892869253
+        },
+        "oil spots of cr7_det": {
+          "told apart": 0.6275704867532337,
+          "d": 0.1764717923797669,
+          "iron sheet ash": 0.006359287502834057,
+          "oxide scale of temperature system": 0.0,
+          "red iron": 0.3905953136187033,
+          "surface scratch": 0.0
+        },
+        "pits of cr7_det": {
+          "told apart": 0.516611924983366,
+          "d": 0.1413688978922226,
+          "iron sheet ash": 0.29576289709362646,
+          "oxide scale of temperature system": 0.08517571290486704,
+          "red iron": 0.0,
+          "surface scratch": 0.006414569896149083
+        },
+        "no label": {
+          "told apart": 0.9821368857118216,
+          "d": 0.962635055538254,
+          "iron sheet ash": 0.3017698098423231,
+          "oxide scale of temperature system": 0.023217089368199224,
+          "red iron": 0.009296009514829149,
+          "surface scratch": 0.058007966139504305
+        },
+        "softmax": {
+          "told apart": 0.9529931467432131,
+          "d": 0.8682189224148342,
+          "iron sheet ash": 0.1509561184291925,
+          "oxide scale of temperature system": 0.08336941837941358,
+          "red iron": 0.04518077433604496,
+          "surface scratch": 0.11344729559077338
+        },
+        "nearest": {
+          "told apart": 0.9635838328729008,
+          "d": 0.8830564222511803,
+          "iron sheet ash": 0.36270708452759076,
+          "oxide scale of temperature system": 0.0015715615214989432,
+          "red iron": 0.00195144290641304,
+          "surface scratch": 0.019731069843315442
+        }
+      },
+      "closest": [
+        {
+          "cosine": 0.8324389573745526,
+          "files": [
+            "x_sdd: slag inclusion/1193.jpg",
+            "cr7_det: image/inclusions38.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8207046751088141,
+          "files": [
+            "x_sdd: slag inclusion/1194.jpg",
+            "cr7_det: image/inclusions38.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8181290449134999,
+          "files": [
+            "x_sdd: slag inclusion/1191.jpg",
+            "cr7_det: image/inclusions140.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8016600028489881,
+          "files": [
+            "x_sdd: slag inclusion/1193.jpg",
+            "cr7_det: image/inclusions315.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7968510536397398,
+          "files": [
+            "x_sdd: slag inclusion/1214.jpg",
+            "cr7_det: image/inclusions38.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7931358430097792,
+          "files": [
+            "x_sdd: slag inclusion/1193.jpg",
+            "cr7_det: image/inclusions478.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7927899637660736,
+          "files": [
+            "x_sdd: slag inclusion/1182.jpg",
+            "neu_det: inclusion/inclusion_184.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7868993742773553,
+          "files": [
+            "x_sdd: slag inclusion/1191.jpg",
+            "cr7_det: image/inclusions228.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7722165868315515,
+          "files": [
+            "x_sdd: slag inclusion/1093.jpg",
+            "cr7_det: image/inclusions228.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7707246325620729,
+          "files": [
+            "x_sdd: slag inclusion/1093.jpg",
+            "cr7_det: image/inclusions140.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7696474075439339,
+          "files": [
+            "x_sdd: slag inclusion/1191.jpg",
+            "cr7_det: image/inclusions217.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7649816665344433,
+          "files": [
+            "x_sdd: slag inclusion/1191.jpg",
+            "cr7_det: image/inclusions47.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7624159432300633,
+          "files": [
+            "x_sdd: slag inclusion/1191.jpg",
+            "cr7_det: image/inclusions478.jpg"
+          ]
+        },
+        {
+          "cosine": 0.762059335098521,
+          "files": [
+            "x_sdd: slag inclusion/1191.jpg",
+            "cr7_det: image/inclusions238.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7592141277233293,
+          "files": [
+            "x_sdd: slag inclusion/1182.jpg",
+            "neu_det: inclusion/inclusion_133.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7554843855148506,
+          "files": [
+            "x_sdd: slag inclusion/1144.jpg",
+            "cr7_det: image/inclusions105.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7553494888634398,
+          "files": [
+            "x_sdd: slag inclusion/1236.jpg",
+            "neu_det: inclusion/inclusion_299.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7534523075604944,
+          "files": [
+            "x_sdd: slag inclusion/1144.jpg",
+            "cr7_det: image/inclusions250.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7505004160027248,
+          "files": [
+            "x_sdd: slag inclusion/1192.jpg",
+            "cr7_det: image/inclusions38.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7486929238241393,
+          "files": [
+            "x_sdd: slag inclusion/1236.jpg",
+            "cr7_det: image/inclusions283.jpg"
+          ]
+        }
+      ]
+    },
+    "linear at cr7_det": {
+      "readings": {
+        "named": {
+          "estimate": 0.6456521739130434,
+          "sd": 0.04210447702434905,
+          "width": 3.892,
+          "low": 0.4817815493342769,
+          "high": 0.8095227984918099,
+          "reading": "not shown"
+        },
+        "no label": {
+          "estimate": 0.011391717697827097,
+          "sd": 0.01601372784495786,
+          "width": 3.066,
+          "low": -0.037706371874813696,
+          "high": 0.06048980727046789,
+          "reading": "not shown"
+        },
+        "own 1": {
+          "estimate": 0.033575182715433805,
+          "sd": 0.02778185872142679,
+          "width": 1.63,
+          "low": -0.011709247000491863,
+          "high": 0.07885961243135947,
+          "reading": "not shown"
+        },
+        "own 3": {
+          "estimate": -0.032187133719981054,
+          "sd": 0.020559242528887058,
+          "width": 2.118,
+          "low": -0.07573160939616383,
+          "high": 0.011357341956201729,
+          "reading": "not shown"
+        },
+        "own 10": {
+          "estimate": -0.07745543458255744,
+          "sd": 0.011623884019618417,
+          "width": 2.457,
+          "low": -0.10601531761875989,
+          "high": -0.048895551546354984,
+          "reading": "below"
+        }
+      },
+      "other_names_as_good": [],
+      "load": false,
+      "too_good": [],
+      "heads": {
+        "outside": {
+          "told apart": 0.8969257772881454,
+          "d": 0.6456521739130434,
+          "inclusions": 0.08992248062015502,
+          "macular": 0.03196553976808754,
+          "oil spots": 0.10477707006369426,
+          "pits": 0.16991525423728812
+        },
+        "own 1": {
+          "told apart": 0.8633505945727116,
+          "d": 0.6263478260869565,
+          "inclusions": 0.11984496124031008,
+          "macular": 0.03859056018291688,
+          "oil spots": 0.10044585987261145,
+          "pits": 0.1376271186440678
+        },
+        "own 3": {
+          "told apart": 0.9291129110081264,
+          "d": 0.7917391304347825,
+          "inclusions": 0.11139534883720932,
+          "macular": 0.029774211987587784,
+          "oil spots": 0.09872611464968152,
+          "pits": 0.15644067796610167
+        },
+        "outside and own 3": {
+          "told apart": 0.9543089678652455,
+          "d": 0.853304347826087,
+          "inclusions": 0.095968992248062,
+          "macular": 0.017442021884697047,
+          "oil spots": 0.08878980891719744,
+          "pits": 0.19415254237288135
+        },
+        "own 10": {
+          "told apart": 0.9743812118707028,
+          "d": 0.9219999999999999,
+          "inclusions": 0.11271317829457365,
+          "macular": 0.017706598072840113,
+          "oil spots": 0.09496815286624202,
+          "pits": 0.1711864406779661
+        },
+        "neu_det alone": {
+          "told apart": 0.7357710654046812,
+          "d": 0.27695652173913043,
+          "inclusions": 0.06124031007751938,
+          "macular": 0.015337661277151724,
+          "oil spots": 0.15636942675159235,
+          "pits": 0.163135593220339
+        },
+        "x_sdd alone": {
+          "told apart": 0.9309392840986803,
+          "d": 0.7443478260869565,
+          "inclusions": 0.1189922480620155,
+          "macular": 0.03482769884043769,
+          "oil spots": 0.0589171974522293,
+          "pits": 0.1830508474576271
+        },
+        "crazing of neu_det": {
+          "told apart": 0.8130059822499673,
+          "d": 0.4208695652173913,
+          "inclusions": 0.0693798449612403,
+          "macular": 0.04502286460885187,
+          "oil spots": 0.13121019108280255,
+          "pits": 0.15042372881355934
+        },
+        "inclusion of neu_det": {
+          "told apart": 0.6001235552048375,
+          "d": 0.12260869565217392,
+          "inclusions": 0.038372093023255824,
+          "macular": 0.13450922750285807,
+          "oil spots": 0.13662420382165605,
+          "pits": 0.08686440677966101
+        },
+        "patches of neu_det": {
+          "told apart": 0.41727369143760373,
+          "d": 0.010434782608695653,
+          "inclusions": 0.13759689922480622,
+          "macular": 0.06804466764657847,
+          "oil spots": 0.17961783439490447,
+          "pits": 0.011016949152542374
+        },
+        "pitted_surface of neu_det": {
+          "told apart": 0.2791575161762516,
+          "d": 0.005217391304347827,
+          "inclusions": 0.03217054263565892,
+          "macular": 0.25524456965539766,
+          "oil spots": 0.037261146496815285,
+          "pits": 0.07161016949152543
+        },
+        "rolled-in_scale of neu_det": {
+          "told apart": 0.5658869503647881,
+          "d": 0.06217391304347826,
+          "inclusions": 0.11705426356589148,
+          "macular": 0.015654091131798137,
+          "oil spots": 0.006369426751592357,
+          "pits": 0.25720338983050844
+        },
+        "iron sheet ash of x_sdd": {
+          "told apart": 0.2307435671113316,
+          "d": 0.0,
+          "inclusions": 0.27519379844961245,
+          "macular": 0.0418422341989221,
+          "oil spots": 0.006687898089171975,
+          "pits": 0.07330508474576272
+        },
+        "oxide scale of temperature system of x_sdd": {
+          "told apart": 0.5564911750125999,
+          "d": 0.08782608695652175,
+          "inclusions": 0.03062015503875969,
+          "macular": 0.17632900538951493,
+          "oil spots": 0.021019108280254776,
+          "pits": 0.16779661016949152
+        },
+        "red iron of x_sdd": {
+          "told apart": 0.6772854175898314,
+          "d": 0.2373913043478261,
+          "inclusions": 0.031007751937984496,
+          "macular": 0.04760942348521967,
+          "oil spots": 0.3070063694267516,
+          "pits": 0.01016949152542373
+        },
+        "slag inclusion of x_sdd": {
+          "told apart": 0.7279501740398924,
+          "d": 0.31826086956521743,
+          "inclusions": 0.029844961240310074,
+          "macular": 0.003831863465621427,
+          "oil spots": 0.1872611464968153,
+          "pits": 0.17584745762711865
+        },
+        "no label": {
+          "told apart": 0.8855340595903183,
+          "d": 0.6043478260869565,
+          "inclusions": 0.1410852713178295,
+          "macular": 0.0351380042462845,
+          "oil spots": 0.10796178343949044,
+          "pits": 0.11144067796610171
+        },
+        "softmax": {
+          "told apart": 0.9258279383829253,
+          "d": 0.7308695652173914,
+          "inclusions": 0.15232558139534885,
+          "macular": 0.037046790788829005,
+          "oil spots": 0.08439490445859872,
+          "pits": 0.12203389830508475
+        },
+        "nearest": {
+          "told apart": 0.7201571575377551,
+          "d": 0.3152173913043478,
+          "inclusions": 0.10348837209302324,
+          "macular": 0.017901763841254286,
+          "oil spots": 0.15764331210191085,
+          "pits": 0.1173728813559322
+        }
+      },
+      "closest": [
+        {
+          "cosine": 0.9253582884710906,
+          "files": [
+            "cr7_det: image/linear170.jpg",
+            "x_sdd: surface scratch/4018.jpg"
+          ]
+        },
+        {
+          "cosine": 0.9199595238910429,
+          "files": [
+            "cr7_det: image/linear170.jpg",
+            "x_sdd: surface scratch/4129.jpg"
+          ]
+        },
+        {
+          "cosine": 0.9055887371854416,
+          "files": [
+            "cr7_det: image/linear441.jpg",
+            "x_sdd: surface scratch/4106.jpg"
+          ]
+        },
+        {
+          "cosine": 0.9055883924188164,
+          "files": [
+            "cr7_det: image/linear170.jpg",
+            "x_sdd: surface scratch/4009.jpg"
+          ]
+        },
+        {
+          "cosine": 0.905253193345611,
+          "files": [
+            "cr7_det: image/linear240.jpg",
+            "x_sdd: surface scratch/4075.jpg"
+          ]
+        },
+        {
+          "cosine": 0.9006557689024,
+          "files": [
+            "cr7_det: image/linear79.jpg",
+            "x_sdd: surface scratch/4018.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8971966425204623,
+          "files": [
+            "cr7_det: image/linear210.jpg",
+            "x_sdd: surface scratch/4074.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8956921465110619,
+          "files": [
+            "cr7_det: image/linear132.jpg",
+            "x_sdd: surface scratch/4112.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8888380521580226,
+          "files": [
+            "cr7_det: image/linear170.jpg",
+            "x_sdd: surface scratch/4072.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8854343538033875,
+          "files": [
+            "cr7_det: image/linear57.jpg",
+            "x_sdd: surface scratch/4106.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8845454028990325,
+          "files": [
+            "cr7_det: image/linear181.jpg",
+            "x_sdd: surface scratch/4036.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8844532374893277,
+          "files": [
+            "cr7_det: image/linear170.jpg",
+            "x_sdd: surface scratch/4029.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8842750080745388,
+          "files": [
+            "cr7_det: image/linear181.jpg",
+            "x_sdd: surface scratch/4008.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8842246065706363,
+          "files": [
+            "cr7_det: image/linear169.jpg",
+            "x_sdd: surface scratch/4111.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8837034321960204,
+          "files": [
+            "cr7_det: image/linear132.jpg",
+            "x_sdd: surface scratch/4106.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8832704785708686,
+          "files": [
+            "cr7_det: image/linear5.jpg",
+            "x_sdd: surface scratch/4003.jpg"
+          ]
+        },
+        {
+          "cosine": 0.883115577187735,
+          "files": [
+            "cr7_det: image/linear79.jpg",
+            "x_sdd: surface scratch/4009.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8812691812079354,
+          "files": [
+            "cr7_det: image/linear190.jpg",
+            "x_sdd: surface scratch/4052.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8802810903448717,
+          "files": [
+            "cr7_det: image/linear416.jpg",
+            "x_sdd: surface scratch/4036.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8781152559528567,
+          "files": [
+            "cr7_det: image/linear416.jpg",
+            "x_sdd: surface scratch/4011.jpg"
+          ]
+        }
+      ]
+    },
+    "inclusions at cr7_det": {
+      "readings": {
+        "named": {
+          "estimate": 0.01821705426356589,
+          "sd": 0.01180548960725545,
+          "width": 3.892,
+          "low": -0.027729911287872316,
+          "high": 0.0641640198150041,
+          "reading": "below"
+        },
+        "no label": {
+          "estimate": -0.5794171082123821,
+          "sd": 0.020899233379655442,
+          "width": 3.066,
+          "low": -0.6434941577544057,
+          "high": -0.5153400586703586,
+          "reading": "below"
+        },
+        "own 1": {
+          "estimate": -0.43859199062870036,
+          "sd": 0.03480268531987809,
+          "width": 1.63,
+          "low": -0.4953203677001016,
+          "high": -0.3818636135572991,
+          "reading": "below"
+        },
+        "own 3": {
+          "estimate": -0.5360822907265075,
+          "sd": 0.03238899374780383,
+          "width": 2.118,
+          "low": -0.604682179484356,
+          "high": -0.467482401968659,
+          "reading": "below"
+        },
+        "own 10": {
+          "estimate": -0.5975704955054656,
+          "sd": 0.023056823737302383,
+          "width": 2.457,
+          "low": -0.6542211114280175,
+          "high": -0.5409198795829137,
+          "reading": "below"
+        }
+      },
+      "other_names_as_good": [
+        "crazing of neu_det",
+        "patches of neu_det",
+        "pitted_surface of neu_det",
+        "rolled-in_scale of neu_det",
+        "scratches of neu_det",
+        "iron sheet ash of x_sdd"
+      ],
+      "load": false,
+      "too_good": [],
+      "heads": {
+        "outside": {
+          "told apart": 0.3469533394739761,
+          "d": 0.01821705426356589,
+          "linear": 0.05652173913043479,
+          "macular": 0.014067858892699656,
+          "oil spots": 0.20031847133757968,
+          "pits": 0.1254237288135593
+        },
+        "own 1": {
+          "told apart": 0.7855453301026765,
+          "d": 0.4485271317829457,
+          "linear": 0.08713043478260869,
+          "macular": 0.04548873101420873,
+          "oil spots": 0.080828025477707,
+          "pits": 0.1826271186440678
+        },
+        "own 3": {
+          "told apart": 0.8830356302004836,
+          "d": 0.6797674418604651,
+          "linear": 0.05582608695652175,
+          "macular": 0.04867875224563122,
+          "oil spots": 0.09216560509554139,
+          "pits": 0.19923728813559322
+        },
+        "outside and own 3": {
+          "told apart": 0.7242187791242785,
+          "d": 0.39775193798449615,
+          "linear": 0.06408695652173912,
+          "macular": 0.01897231749142577,
+          "oil spots": 0.11445859872611466,
+          "pits": 0.1986440677966102
+        },
+        "own 10": {
+          "told apart": 0.9445238349794417,
+          "d": 0.8360465116279071,
+          "linear": 0.05791304347826086,
+          "macular": 0.03685489139310795,
+          "oil spots": 0.08789808917197452,
+          "pits": 0.21305084745762706
+        },
+        "neu_det alone": {
+          "told apart": 0.35870031595883467,
+          "d": 0.017441860465116282,
+          "linear": 0.09,
+          "macular": 0.13767965049812184,
+          "oil spots": 0.13694267515923567,
+          "pits": 0.03177966101694915
+        },
+        "x_sdd alone": {
+          "told apart": 0.3495827517509946,
+          "d": 0.030232558139534883,
+          "linear": 0.08130434782608695,
+          "macular": 0.010233953944145027,
+          "oil spots": 0.1856687898089172,
+          "pits": 0.1194915254237288
+        },
+        "crazing of neu_det": {
+          "told apart": 0.38178805270506916,
+          "d": 0.03372093023255814,
+          "linear": 0.21000000000000002,
+          "macular": 0.020459741956557243,
+          "oil spots": 0.0821656050955414,
+          "pits": 0.08389830508474576
+        },
+        "patches of neu_det": {
+          "told apart": 0.627400242283334,
+          "d": 0.22906976744186047,
+          "linear": 0.023043478260869565,
+          "macular": 0.09230565082475911,
+          "oil spots": 0.24681528662420385,
+          "pits": 0.03389830508474576
+        },
+        "pitted_surface of neu_det": {
+          "told apart": 0.5607218791689359,
+          "d": 0.0631782945736434,
+          "linear": 0.010434782608695653,
+          "macular": 0.27987301976155476,
+          "oil spots": 0.03789808917197452,
+          "pits": 0.06864406779661018
+        },
+        "rolled-in_scale of neu_det": {
+          "told apart": 0.5141159824122196,
+          "d": 0.13953488372093026,
+          "linear": 0.0817391304347826,
+          "macular": 0.022682916870814963,
+          "oil spots": 0.008598726114649681,
+          "pits": 0.2822033898305084
+        },
+        "scratches of neu_det": {
+          "told apart": 0.38382065889780465,
+          "d": 0.03837209302325582,
+          "linear": 0.09956521739130433,
+          "macular": 0.05783521149763188,
+          "oil spots": 0.11146496815286625,
+          "pits": 0.12711864406779658
+        },
+        "iron sheet ash of x_sdd": {
+          "told apart": 0.8389390221716375,
+          "d": 0.4949612403100775,
+          "linear": 0.0,
+          "macular": 0.08849420218846969,
+          "oil spots": 0.02643312101910828,
+          "pits": 0.28135593220338984
+        },
+        "oxide scale of temperature system of x_sdd": {
+          "told apart": 0.2905921463256961,
+          "d": 0.021317829457364344,
+          "linear": 0.027826086956521733,
+          "macular": 0.20129838314551693,
+          "oil spots": 0.019426751592356687,
+          "pits": 0.1474576271186441
+        },
+        "red iron of x_sdd": {
+          "told apart": 0.30115160097860716,
+          "d": 0.005426356589147287,
+          "linear": 0.04260869565217391,
+          "macular": 0.03609954270782296,
+          "oil spots": 0.31687898089171973,
+          "pits": 0.000847457627118644
+        },
+        "surface scratch of x_sdd": {
+          "told apart": 0.4000690150843833,
+          "d": 0.004651162790697674,
+          "linear": 0.351304347826087,
+          "macular": 0.0,
+          "oil spots": 0.01464968152866242,
+          "pits": 0.028813559322033895
+        },
+        "no label": {
+          "told apart": 0.9263704476863582,
+          "d": 0.7593023255813953,
+          "linear": 0.07217391304347825,
+          "macular": 0.043765311121999016,
+          "oil spots": 0.12707006369426752,
+          "pits": 0.15296610169491526
+        },
+        "softmax": {
+          "told apart": 0.9255661122018474,
+          "d": 0.7647286821705427,
+          "linear": 0.13304347826086957,
+          "macular": 0.03354768904131961,
+          "oil spots": 0.0875796178343949,
+          "pits": 0.1419491525423729
+        },
+        "nearest": {
+          "told apart": 0.7905246367453238,
+          "d": 0.3352713178294574,
+          "linear": 0.03347826086956522,
+          "macular": 0.022695165768414176,
+          "oil spots": 0.1926751592356688,
+          "pits": 0.1478813559322034
+        }
+      },
+      "closest": [
+        {
+          "cosine": 0.835688115202207,
+          "files": [
+            "cr7_det: image/inclusions34.jpg",
+            "neu_det: inclusion/inclusion_227.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8350744400400414,
+          "files": [
+            "cr7_det: image/inclusions450.jpg",
+            "neu_det: inclusion/inclusion_228.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8324389573745526,
+          "files": [
+            "cr7_det: image/inclusions38.jpg",
+            "x_sdd: slag inclusion/1193.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8241868077599146,
+          "files": [
+            "cr7_det: image/inclusions34.jpg",
+            "neu_det: inclusion/inclusion_228.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8207046751088141,
+          "files": [
+            "cr7_det: image/inclusions38.jpg",
+            "x_sdd: slag inclusion/1194.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8181290449134999,
+          "files": [
+            "cr7_det: image/inclusions140.jpg",
+            "x_sdd: slag inclusion/1191.jpg"
+          ]
+        },
+        {
+          "cosine": 0.813352169147644,
+          "files": [
+            "cr7_det: image/inclusions67.jpg",
+            "neu_det: inclusion/inclusion_252.jpg"
+          ]
+        },
+        {
+          "cosine": 0.812341046531657,
+          "files": [
+            "cr7_det: image/inclusions467.jpg",
+            "neu_det: inclusion/inclusion_227.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8092796138646219,
+          "files": [
+            "cr7_det: image/inclusions378.jpg",
+            "neu_det: inclusion/inclusion_227.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8081361751117949,
+          "files": [
+            "cr7_det: image/inclusions371.jpg",
+            "neu_det: inclusion/inclusion_227.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8065049846095051,
+          "files": [
+            "cr7_det: image/inclusions432.jpg",
+            "neu_det: inclusion/inclusion_228.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8058554773931867,
+          "files": [
+            "cr7_det: image/inclusions432.jpg",
+            "neu_det: inclusion/inclusion_252.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8044256050757528,
+          "files": [
+            "cr7_det: image/inclusions284.jpg",
+            "neu_det: inclusion/inclusion_252.jpg"
+          ]
+        },
+        {
+          "cosine": 0.804145063257258,
+          "files": [
+            "cr7_det: image/inclusions212.jpg",
+            "neu_det: inclusion/inclusion_228.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8020052081545774,
+          "files": [
+            "cr7_det: image/inclusions195.jpg",
+            "neu_det: inclusion/inclusion_227.jpg"
+          ]
+        },
+        {
+          "cosine": 0.8016600028489881,
+          "files": [
+            "cr7_det: image/inclusions315.jpg",
+            "x_sdd: slag inclusion/1193.jpg"
+          ]
+        },
+        {
+          "cosine": 0.799971561587336,
+          "files": [
+            "cr7_det: image/inclusions154.jpg",
+            "neu_det: inclusion/inclusion_227.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7977698207035252,
+          "files": [
+            "cr7_det: image/inclusions161.jpg",
+            "neu_det: inclusion/inclusion_228.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7968510536397398,
+          "files": [
+            "cr7_det: image/inclusions38.jpg",
+            "x_sdd: slag inclusion/1214.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7950696046264155,
+          "files": [
+            "cr7_det: image/inclusions450.jpg",
+            "neu_det: inclusion/inclusion_227.jpg"
+          ]
+        }
+      ]
+    },
+    "pits at cr7_det": {
+      "readings": {
+        "named": {
+          "estimate": 0.06525423728813559,
+          "sd": 0.017845911286456247,
+          "width": 3.892,
+          "low": -0.004202049438752117,
+          "high": 0.13471052401502331,
+          "reading": "below"
+        },
+        "no label": {
+          "estimate": -0.44299699174032325,
+          "sd": 0.02401588342690607,
+          "width": 3.066,
+          "low": -0.5166296903272173,
+          "high": -0.3693642931534292,
+          "reading": "below"
+        },
+        "own 1": {
+          "estimate": -0.37472347558840235,
+          "sd": 0.03580589957759618,
+          "width": 1.63,
+          "low": -0.43308709189988415,
+          "high": -0.31635985927692056,
+          "reading": "below"
+        },
+        "own 3": {
+          "estimate": -0.4563131303214564,
+          "sd": 0.03062847025768244,
+          "width": 2.118,
+          "low": -0.5211842303272278,
+          "high": -0.391442030315685,
+          "reading": "below"
+        },
+        "own 10": {
+          "estimate": -0.5077782643959348,
+          "sd": 0.022018482425131335,
+          "width": 2.457,
+          "low": -0.5618776757144824,
+          "high": -0.4536788530773871,
+          "reading": "below"
+        }
+      },
+      "other_names_as_good": [
+        "crazing of neu_det",
+        "rolled-in_scale of neu_det",
+        "scratches of neu_det"
+      ],
+      "load": false,
+      "too_good": [],
+      "heads": {
+        "outside": {
+          "told apart": 0.4509465940199765,
+          "d": 0.06525423728813559,
+          "inclusions": 0.03875968992248063,
+          "linear": 0.013043478260869565,
+          "macular": 0.3159746039523109,
+          "oil spots": 0.028980891719745223
+        },
+        "own 1": {
+          "told apart": 0.8256700696083789,
+          "d": 0.5517796610169491,
+          "inclusions": 0.20844961240310078,
+          "linear": 0.09791304347826087,
+          "macular": 0.020575289890576515,
+          "oil spots": 0.06910828025477707
+        },
+        "own 3": {
+          "told apart": 0.9072597243414329,
+          "d": 0.7251694915254238,
+          "inclusions": 0.22821705426356592,
+          "linear": 0.09469565217391304,
+          "macular": 0.013024661113833092,
+          "oil spots": 0.06
+        },
+        "outside and own 3": {
+          "told apart": 0.8332856754948545,
+          "d": 0.5864406779661017,
+          "inclusions": 0.21108527131782945,
+          "linear": 0.04478260869565217,
+          "macular": 0.08174628450106157,
+          "oil spots": 0.05878980891719745
+        },
+        "own 10": {
+          "told apart": 0.9587248584159113,
+          "d": 0.8693220338983052,
+          "inclusions": 0.2474418604651163,
+          "linear": 0.09843478260869563,
+          "macular": 0.004662747019434918,
+          "oil spots": 0.045477707006369425
+        },
+        "crazing of neu_det": {
+          "told apart": 0.4060786199532968,
+          "d": 0.08347457627118644,
+          "inclusions": 0.05348837209302325,
+          "linear": 0.20304347826086952,
+          "macular": 0.05052057814796668,
+          "oil spots": 0.08821656050955413
+        },
+        "inclusion of neu_det": {
+          "told apart": 0.4513049829149455,
+          "d": 0.028389830508474573,
+          "inclusions": 0.013178294573643409,
+          "linear": 0.05434782608695653,
+          "macular": 0.21408214927323205,
+          "oil spots": 0.11464968152866242
+        },
+        "patches of neu_det": {
+          "told apart": 0.27472673164837236,
+          "d": 0.008474576271186442,
+          "inclusions": 0.15581395348837213,
+          "linear": 0.0034782608695652175,
+          "macular": 0.09331210191082803,
+          "oil spots": 0.14426751592356685
+        },
+        "rolled-in_scale of neu_det": {
+          "told apart": 0.7273893939190288,
+          "d": 0.44194915254237294,
+          "inclusions": 0.22054263565891472,
+          "linear": 0.05478260869565218,
+          "macular": 0.09264453699167076,
+          "oil spots": 0.02802547770700637
+        },
+        "scratches of neu_det": {
+          "told apart": 0.4910949158823805,
+          "d": 0.1516949152542373,
+          "inclusions": 0.05930232558139535,
+          "linear": 0.1956521739130435,
+          "macular": 0.022691082802547773,
+          "oil spots": 0.11847133757961784
+        },
+        "no label": {
+          "told apart": 0.8939435857602998,
+          "d": 0.6266949152542372,
+          "inclusions": 0.1534883720930233,
+          "linear": 0.06695652173913044,
+          "macular": 0.05242528172464478,
+          "oil spots": 0.12388535031847134
+        },
+        "softmax": {
+          "told apart": 0.8271977639367092,
+          "d": 0.4741525423728813,
+          "inclusions": 0.14651162790697675,
+          "linear": 0.08956521739130434,
+          "macular": 0.053074473297403224,
+          "oil spots": 0.1070063694267516
+        },
+        "nearest": {
+          "told apart": 0.835297291979869,
+          "d": 0.4961864406779661,
+          "inclusions": 0.1310077519379845,
+          "linear": 0.03652173913043478,
+          "macular": 0.02811734443900049,
+          "oil spots": 0.2009554140127389
+        }
+      },
+      "closest": [
+        {
+          "cosine": 0.7612019426348635,
+          "files": [
+            "cr7_det: image/pits165.jpg",
+            "neu_det: pitted_surface/pitted_surface_157.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7192915456504996,
+          "files": [
+            "cr7_det: image/pits178.jpg",
+            "neu_det: pitted_surface/pitted_surface_157.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7136476561673879,
+          "files": [
+            "cr7_det: image/pits133.jpg",
+            "neu_det: pitted_surface/pitted_surface_197.jpg"
+          ]
+        },
+        {
+          "cosine": 0.7066571853277153,
+          "files": [
+            "cr7_det: image/pits178.jpg",
+            "neu_det: pitted_surface/pitted_surface_197.jpg"
+          ]
+        },
+        {
+          "cosine": 0.704878249705486,
+          "files": [
+            "cr7_det: image/pits165.jpg",
+            "neu_det: pitted_surface/pitted_surface_197.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6992846245380255,
+          "files": [
+            "cr7_det: image/pits333.jpg",
+            "neu_det: pitted_surface/pitted_surface_157.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6985570697759425,
+          "files": [
+            "cr7_det: image/pits5.jpg",
+            "neu_det: pitted_surface/pitted_surface_148.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6971858559118836,
+          "files": [
+            "cr7_det: image/pits165.jpg",
+            "neu_det: pitted_surface/pitted_surface_176.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6915102943242926,
+          "files": [
+            "cr7_det: image/pits136.jpg",
+            "neu_det: pitted_surface/pitted_surface_176.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6879979445333946,
+          "files": [
+            "cr7_det: image/pits72.jpg",
+            "neu_det: pitted_surface/pitted_surface_148.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6848402688551876,
+          "files": [
+            "cr7_det: image/pits86.jpg",
+            "neu_det: pitted_surface/pitted_surface_197.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6805248771923719,
+          "files": [
+            "cr7_det: image/pits121.jpg",
+            "neu_det: pitted_surface/pitted_surface_197.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6801448487414493,
+          "files": [
+            "cr7_det: image/pits121.jpg",
+            "neu_det: pitted_surface/pitted_surface_157.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6786858489689807,
+          "files": [
+            "cr7_det: image/pits5.jpg",
+            "neu_det: pitted_surface/pitted_surface_157.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6786585847088108,
+          "files": [
+            "cr7_det: image/pits258.jpg",
+            "neu_det: pitted_surface/pitted_surface_148.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6738323273718909,
+          "files": [
+            "cr7_det: image/pits57.jpg",
+            "neu_det: pitted_surface/pitted_surface_157.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6721166262750438,
+          "files": [
+            "cr7_det: image/pits57.jpg",
+            "neu_det: pitted_surface/pitted_surface_197.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6696870155932075,
+          "files": [
+            "cr7_det: image/pits188.jpg",
+            "neu_det: pitted_surface/pitted_surface_148.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6666311983577058,
+          "files": [
+            "cr7_det: image/pits517.jpg",
+            "neu_det: pitted_surface/pitted_surface_176.jpg"
+          ]
+        },
+        {
+          "cosine": 0.6662341826311193,
+          "files": [
+            "cr7_det: image/pits145.jpg",
+            "neu_det: pitted_surface/pitted_surface_197.jpg"
+          ]
+        }
+      ]
+    }
+  },
+  "tasks": 300,
+  "processes": 6,
+  "seconds": 7334.9,
+  "modules": {
+    "experiments/neu/registered_run.py": "76ce0d3dfe919dd608cda08c01778f650665cdb1cb924d4c95abc91faa0cd4a0",
+    "experiments/strips/run_outside_names.py": "e6ed5070a22fe6612cba59df5f0811c03fe35d009a4d2d571aa700285bc07b97",
+    "experiments/strips/run_strip_audit.py": "3e55bd491282a2b565e91d708a0a526ce331858a074e26383718e28c1d5e9ab0",
+    "steeldefect_monitoring/__init__.py": "1bccec24715fed86d6d837e9b0656f3079e02642d8e582f4b14f1c64cb8a3b46",
+    "steeldefect_monitoring/novelty.py": "9f7807639b94238ac219b15b76844186118e3df27e8bba8048feb333dec894e6",
+    "steeldefect_perception/__init__.py": "ac8abeaf177e9a9b97f452e8cae54de0a533ec042345f2969b4db9162bdf38a0",
+    "steeldefect_perception/backbones.py": "2bdd013983b6a2c453370f965d31c4f7f3832aec72fa83d0fe28d34caa69fe94",
+    "steeldefect_perception/invented.py": "24602e57b69a4ab418e20056c8e7ed4e80d18f699229783e78575b31b8a8c3f0",
+    "steeldefect_perception/outside.py": "6ff7c663975cc44729ac07d2eea25928b907ebdfa4b66bfde94b88e83f201e87",
+    "steeldefect_perception/photographs.py": "7f47efe0d836dacdb8f825f4a9f99c31dc533ecb9d5f1e01fa95b569671877a2",
+    "steeldefect_perception/protocol.py": "953f341cebf6c5046eeb6573e81bc1554dbbdcda0194a5f596535143e86a4f59",
+    "steeldefect_perception/strips.py": "03f6927e35688c7d6e401d17734d9a45f34704fbddd61fb9a41ee38dd1e45c52",
+    "steeldefect_simulator/__init__.py": "004aa7d48611378d4a33a0272344a426b69ada257c4ba73a6080dbcb764e5eb5",
+    "steeldefect_simulator/neardup.py": "55cfd16c74f58e43767660f3f539952342565ee7cba6a48121b0626f49561b2c"
+  },
+  "read_with": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "pillow": "13.0.0",
+    "libjpeg": "3.2.0"
+  },
+  "environment_locked": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "pandas": "3.1.2",
+    "pillow": "13.0.0",
+    "torch": "2.15.0+cpu",
+    "timm": "1.0.32"
+  }
+}

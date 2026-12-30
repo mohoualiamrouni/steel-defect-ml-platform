@@ -70,6 +70,7 @@ registered result.
 | H7: kNN distance (k = 1) against the maximum softmax probability as a novelty score; AUROC, six held-out classes | the A/B slice's 360 images, in 188 units | 0.9388 against 0.9629 | -0.0241, -0.0569 to +0.0108 | not shown: neither score is shown to be better | [H7](docs/protocols/h7-monitoring.md) |
 
 The readings of H5 to H9 were fixed in their protocols before each run; P1 and P2 had no protocol.
+H10, which reads two other sets, is [further down](#two-more-public-sets-audited).
 An interval that holds 0 shows neither a gain nor an equality. P1's splits are by image, as H5's:
 NEU-DET is made mostly of overlapping crops (1,586 of the 1,800 images show a place that another one
 shows), so a split by image puts crops of one region on both sides. P2 clusters all 1,800 images,
@@ -510,11 +511,12 @@ simulator's manifest again: [docs/results-neu.md](docs/results-neu.md#reproducin
 
 ## Two more public sets, audited
 
-Nothing has been learned yet from two other public sets of strip images: X-SDD (hot-rolled, 1,360
-images) and CR7-DET (cold-rolled, 4,140 images). Their files were first read to the pixel, without a
-model ([docs/strip-sets.md](docs/strip-sets.md)). Both sets repeat themselves. Draw one file in five
-at random for a test: 61% of CR7-DET's test files then share pixels with a file that is left to
-learn from, and 33% of X-SDD's show a mark that such a file shows.
+Two other public sets of strip images, X-SDD (hot-rolled, 1,360 images) and CR7-DET (cold-rolled,
+4,140 images), were first read to the pixel, without a model
+([docs/strip-sets.md](docs/strip-sets.md)). Both sets repeat themselves. Draw one file in five at
+random for a test: 61% of CR7-DET's test files then share pixels with a file that is left to learn
+from, and 33% of X-SDD's show a mark that such a file shows. What their images are worth to a line
+is H10, below.
 
 - CR7-DET's files are windows cut from larger photographs, and the windows overlap: 2,970 files
   (72%) share pixels with another one, and the 4,140 files show 2,330 pieces of strip. 3,801 files
@@ -528,6 +530,66 @@ The pixels that two files of CR7-DET share were annotated twice: in 84% of the c
 counterpart in the other annotation at an intersection over union of 0.5. The tracked lists
 (`steeldefect_perception/manifest/`) give the group of each file, by which the two sets can be
 split: 1,970 groups in CR7-DET and 960 in X-SDD.
+
+### H10: would their images have named a defect that a line never labeled?
+
+A line has labels of its usual defects, and one that it has never labeled appears on a coil. Would
+the images that other public sets hold under this defect's name have named it? **For the scratches
+of X-SDD, yes. For its scale, yes too, but two other names do as well. For inclusions and pits, no.
+For the linear defects of CR7-DET, it is not shown.**
+
+In each of six cases, X-SDD or CR7-DET plays the line, and one of its defects is the new one. The
+other sets, NEU-DET among them, hold images under its name (matched by hand before the run:
+CR7-DET's notice describes its *linear* defects as scratches). A head on the loop's frozen backbone
+learns the name from these images, against the other defects of their sets and the usual defects of
+one half of the line, and is tested on the other half. Then each of those other defects teaches the
+name in its turn, in the place of the right one. A search found no photograph that two of the sets
+hold. The plan, the code and a pilot on invented vectors were pushed before any image of X-SDD or
+CR7-DET was embedded ([docs/protocols/h10-outside-names.md](docs/protocols/h10-outside-names.md)).
+
+*S* is the share of the new defect's images that the head names when it also gives the name, by
+mistake, to one image in ten of the usual defects, on average over these defects. The images *would
+have named* the defect if the interval of *S* lies above 0.50, and would not if it lies below; if it
+holds 0.50, this is *not shown*. The last column is the AUROC of the head, the new defect against a
+usual one, less that of a *novelty score* that needs no image of the new defect: H7's two
+([Monitoring](#monitoring)), put together.
+
+| Case | The line | The new defect | Its name elsewhere | S, its interval | Reading | AUROC, less that of the novelty score |
+|---|---|---|---|---|---|---|
+| 1 | X-SDD | oxide scale of temperature system | NEU-DET's rolled-in_scale | 0.71, 0.51 to 0.92 | would have named it | -0.006, -0.065 to +0.052 |
+| 2 | X-SDD | surface scratch | NEU-DET's scratches and CR7-DET's linear | 0.99, 0.98 to 1.00 | would have named it | +0.085, +0.034 to +0.136 |
+| 3 | X-SDD | slag inclusion | NEU-DET's inclusion and CR7-DET's inclusions | 0.04, 0.00 to 0.10 | would not have named it | -0.612, -0.706 to -0.517 |
+| 4 | CR7-DET | linear | NEU-DET's scratches and X-SDD's surface scratch | 0.65, 0.48 to 0.81 | not shown | +0.011, -0.038 to +0.060 |
+| 5 | CR7-DET | inclusions | NEU-DET's inclusion and X-SDD's slag inclusion | 0.02, 0.00 to 0.06 | would not have named it | -0.579, -0.643 to -0.515 |
+| 6 | CR7-DET | pits | NEU-DET's pitted_surface | 0.07, 0.00 to 0.13 | would not have named it | -0.443, -0.517 to -0.369 |
+
+- **By the plan's rule, a line would load the outside images, before a first coil shows the defect,
+  in one case of six**: the scratches of X-SDD (case 2). They are named, none of the nine other
+  names of these sets does as well, and the images tell them better than the novelty score does.
+  Even so, this head also calls 32% of the slag inclusions scratches. The case rests on 121 images
+  in eight blocks, each of which may be one coil.
+- In case 1, the interval of *S* barely lies above 0.50: it starts at 0.507. NEU-DET's crazing and
+  its pitted surface name this scale at least as often as its rolled-in scale does, so nothing shows
+  that the right name matters.
+- The inclusions of the other sets name neither X-SDD's nor CR7-DET's (cases 3 and 5), and NEU-DET's
+  pitted surface does not name CR7-DET's pits (case 6): *S* is 0.04, 0.02 and 0.07. In these three
+  cases the novelty score does better. In case 4, *S* is not shown to lie above 0.50, though no
+  other name does as well.
+- Ten labels of the line's own tell the new defect better than the outside images in each case,
+  three do in cases 1, 2, 3, 5 and 6, and a single one in cases 1, 3, 5 and 6. At CR7-DET such
+  labels come from as many groups, not from one coil, which favors them.
+
+All this is told after the fact, from labels of the new defect that a line does not have before that
+coil. *S* does not say how many of the names given are right: in case 2, 62% if the new defect is
+one image in seven, and 9% if it is one in a hundred. The bar of one in ten was set on the tested
+images themselves. The six intervals of *S* share an error of 5% where *S* lies between 0.10 and
+0.90; nearer to 0 or 1, in cases 2, 3, 5 and 6, an interval tells the side of 0.50 more surely than
+the value. The other intervals are at 95%, each taken by itself.
+
+Two sets play the line, for four names and one backbone, and cases that turn the same two sets
+around are not separate evidence. No set says which images come from one coil. The images were cut
+around a defect that a person had found, so nothing here says that a detector would have found it,
+nor what the head would name on a clean strip.
 
 ## Notebooks
 
@@ -879,7 +941,8 @@ steeldefect_platform/  OBT schema, data contract and stores, jobs DAG, MLflow re
                        ingestion, drift, tests
 steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G analyses; what the
                        files of two strip sets hold (strips.py), the photographs behind
-                       NEU-DET's images (photographs.py), and their lists (manifest/)
+                       NEU-DET's images (photographs.py), their lists (manifest/), and what
+                       other sets' images teach about a defect (outside.py, for H10)
 steeldefect_simulator/   near-duplicate search, frozen split and coil layouts on NEU-DET
 steeldefect_loop/        the loop: oracle, TypiClust, training node, gate, champion moves
 steeldefect_decision/    from class probabilities to cutting plans, and the cutting regret
@@ -890,8 +953,8 @@ databricks.yml         Databricks Asset Bundle (serverless jobs and schedules)
 experiments/neu/       the runners of the NEU-DET runs: P1 and P2, H5 to H9 with H9's
                        pilot, the served model
 results/neu/           their summaries, tracked; checks/: the calibration records
-experiments/strips/    the audit of two other public sets of strip images
-results/strips/        its counts, tracked
+experiments/strips/    the audit of two other public sets of strip images, and H10
+results/strips/        their summaries, tracked
 docs/                  deploy runbook, model card, the simulator's rules, the strip sets, the
                        photographs behind NEU-DET's images, and the details of the NEU-DET runs,
                        the loop, serving and monitoring

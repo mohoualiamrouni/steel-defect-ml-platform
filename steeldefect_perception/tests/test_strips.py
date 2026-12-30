@@ -352,6 +352,18 @@ def test_the_same_image_is_linked_once_and_an_image_without_grain_never():
     assert strips.same_marks([], LEAD) == [] and strips.same_marks([image], LEAD) == []
 
 
+def test_the_pairs_of_one_name_can_be_left_out():
+    photograph = _strip(0, 400, 64)
+    images = [photograph[:, c:c + 64] for c in (0, 20, 41, 200, 222)] + [photograph[:, 210:280]]
+    names = ["a", "a", "b", "a", "b", "c"]
+    for turned in (None, np.flipud):            # one image in two is filed upside down for it
+        several = [np.flipud(i) if turned and k % 2 else i for k, i in enumerate(images)]
+        every, across = (strips.same_marks(several, 50.0, names, turned, across=only)
+                         for only in (False, True))
+        assert across == [k for k in every if names[k.a] != names[k.b]] != every
+    assert strips.same_marks(images[:2], 50.0, ["a", "a"], across=True) == []
+
+
 def test_every_pair_is_found_whatever_the_blocks(monkeypatch):
     """More images than are made ready together (56) or compared at once (7), of one photograph and
     in no order."""

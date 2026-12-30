@@ -471,7 +471,7 @@ def _marks(pool: Executor, p: _Stack, q: _Stack, least: float) -> Iterator[Mark]
 
 
 def same_marks(images: Sequence[np.ndarray], least: float, names: Optional[Sequence[str]] = None,
-               turned: Optional[Turn] = None) -> List[Mark]:
+               turned: Optional[Turn] = None, across: bool = False) -> List[Mark]:
     """Every pair of images that show one mark: the same place of the strip, or the print of one
     roll or tool at two places. Their light may differ, and the shift may leave little in common,
     so the correlation alone does not decide: over a small area it is high by chance. Each shift is
@@ -480,7 +480,8 @@ def same_marks(images: Sequence[np.ndarray], least: float, names: Optional[Seque
 
     Two images of one name are compared at every shift, along the rows and along the columns. Two of
     different ``names`` are at every second one, which is several times faster and sees less of a
-    mark whose shift is odd. Without names, every image is of one.
+    mark whose shift is odd. Without names, every image is of one. With ``across``, the pairs of one
+    name are left out.
 
     Nor does the evidence alone. Two slanted lines agree all along each other: that is strong
     evidence for a line in both images, and for no place. So a pair is kept from a *lead* of
@@ -501,11 +502,12 @@ def same_marks(images: Sequence[np.ndarray], least: float, names: Optional[Seque
             return [_stack(pool, images, at, step, turned) for at in at_each_size.values()]
 
         for sizes in of.values():
-            mine = stacks(sizes, 1)
-            copies = stacks(sizes, 1, turned) if turned else mine
-            for i, p in enumerate(mine):
-                for q in copies[i:]:
-                    marks += _marks(pool, p, q, least)
+            if not across:
+                mine = stacks(sizes, 1)
+                copies = stacks(sizes, 1, turned) if turned else mine
+                for i, p in enumerate(mine):
+                    for q in copies[i:]:
+                        marks += _marks(pool, p, q, least)
             if len(of) > 1:                             # with the images of the names before
                 copies = stacks(sizes, STEP, turned)
                 for p in before:

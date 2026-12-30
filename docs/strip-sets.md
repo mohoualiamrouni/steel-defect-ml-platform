@@ -1,9 +1,10 @@
 # Two more public sets of strip images: what their files hold
 
-Every result on real images in this repository comes from one set, NEU-DET. Two other public sets
-hold photographs of steel strip, with the names that their authors gave to the defects. Before
-anything is learned from them, their files were read to the pixel. This page gives the counts. There
-is no model here and no score.
+The first results on real images in this repository all come from one set, NEU-DET. Two other public
+sets hold photographs of steel strip, with the names that their authors gave to the defects. Before
+anything was learned from them, their files were read to the pixel. This page gives the counts.
+There is no model here and no score: what their images are worth to a line that meets a defect it has
+never labelled is read in [H10](protocols/h10-outside-names.md).
 
 | Set | Product | Files | Names | Licence | Source |
 |---|---|---|---|---|---|
@@ -321,8 +322,10 @@ CR7-DET's notice and its record on Zenodo say nothing of the mirrored rows, of t
 split, or of where the 335 other files come from. The notice has one hint, in Chinese, beside the
 link to another copy of the set: the images "are to be merged by the user". The article that goes
 with the set ([doi:10.1016/j.engappai.2024.109325](https://doi.org/10.1016/j.engappai.2024.109325))
-was not read. Photographs of one strip that share no mark are not linked by these rules, and no
-overlap between the two sets, or with NEU-DET, was looked for.
+was not read. Photographs of one strip that share no mark are not linked by these rules. This audit
+looked for no overlap between the two sets, or with NEU-DET. [H10](protocols/h10-outside-names.md)
+looked for one, on the 2,648 images that it takes from the three sets, and found no photograph
+that two of them hold.
 
 ## The same counts again
 
