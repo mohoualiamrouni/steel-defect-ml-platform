@@ -216,4 +216,200 @@ three sizes with probability 0.58. The second part has no control of its own.
 
 ## Results
 
-(Written after the run, below this line; the text above does not change.)
+Run on 30 December 2026, at commit `c8923da`, in 38 minutes with 3 processes. Every number below is
+in `results/neu/outputs_check_power_neu_summary.json`, with every case, or follows from it. The
+digests that it records are those of the files at that commit; since then, one sentence of the job's
+docstring was brought up to date, and no code that ran changed. One test changed: it computes these
+results again from the cases, and now lets the bounds of the intervals differ by 1e-12, for their
+last digits follow SciPy's version.
+
+**The control is met.** Of 300 cases where nothing changes, 17, 18 and 9 alarm with 20, 50 and 100
+coils a side; between 5 and 28 were allowed.
+
+**The alarms.** When the new class makes a tenth of the second campaign's images, the check alarms
+in 9, 17 and 33% of the cases with 20, 50 and 100 coils a side if the class is spread over the
+coils, and in 6, 9 and 13% if it lies in a run of them. When it makes a fifth, the check alarms in
+32, 64 and 80%, and in 12, 27 and 61%. The classes differ: with 100 coils a side and a fifth of the
+images, spread, all 50 cases of crazing, patches and rolled-in_scale alarm, and 18 of
+pitted_surface.
+
+**The next labels.** Without any alarm, with one label held for each known class, the loop's batch
+(TypiClust among all the images) holds an image of the new class in 263, 300 and 299 of 300 cases at
+5, 10 and 20% of the images; with eleven labels more, in 249, 299 and 300. Uniform draws among the
+same images hold one in 93, 157 and 210, then in 78, 131 and 218.
+
+**What an alarm could bring** is the first label of the class at least one batch sooner: the loop's
+batch misses the class, the check alarms, and TypiClust finds the class among the new campaign's
+images. At 5% of the images, with one label held for each known class, that is 1 case of 300 when
+the class is spread and 3 when it lies in a run; with eleven labels more, 2 and 2. A check that sees
+nothing would give 1.45 cases with one label held for each known class and 2.15 with eleven more,
+whether the class is spread or not. At 10 and 20% there is no such case. Had the check alarmed every
+time, there would be 29 and 43 at 5%, and one at most at 10 and 20%.
+
+**What an alarm could cost.** The plan says that where the loop's batch already holds the class, an
+alarm can only bring more labels of it. The run says otherwise, because the batch picked in the new
+campaign takes the place of the loop's. At 5% of the images, the loop's batch holds the class and
+the other does not in 5 cases of 300, with one label held for each known class as with eleven more:
+there, an alarm would put the first label off. The check alarms in 2 of these 5 when the class is
+spread, and in 1 when it lies in a run. At 10 and 20% there is no such case. With eleven labels
+more, the batch picked in the new campaign also holds fewer images of the class on average: 1.24
+against 1.50 at 10%, and 2.18 against 2.86 at 20%. The plan did not ask for these counts of cases:
+they were made after the run, from its cases.
+
+In the tables, each share of 300 cases comes with its 95% interval in square brackets, in per cent,
+and with the smallest and the largest of its six counts by class in round ones, of 50 each.
+
+### 1. The alarms
+
+| coils a side | the new class | 0% | 5% | 10% | 20% | 30% |
+|---|---|---|---|---|---|---|
+| 20 | spread | 6% [3, 9] (0–9) | 9% [6, 12] (1–9) | 9% [6, 13] (2–11) | 32% [27, 38] (5–34) | 63% [58, 69] (11–47) |
+| 20 | in a run |  | 6% [4, 10] (2–4) | 6% [4, 9] (0–8) | 12% [9, 16] (2–11) | 12% [8, 16] (2–11) |
+| 50 | spread | 6% [4, 9] (1–7) | 6% [4, 9] (2–5) | 17% [13, 21] (3–16) | 64% [58, 69] (8–50) | 89% [85, 93] (34–50) |
+| 50 | in a run |  | 9% [6, 13] (3–7) | 9% [6, 13] (1–8) | 27% [22, 32] (5–20) | 45% [39, 51] (5–37) |
+| 100 | spread | 3% [1, 6] (0–3) | 6% [3, 9] (1–6) | 33% [28, 39] (2–34) | 80% [75, 84] (18–50) | 99.7% [98, 100] (49–50) |
+| 100 | in a run |  | 4% [2, 7] (0–5) | 13% [9, 17] (1–17) | 61% [55, 67] (9–50) | 82% [77, 86] (19–50) |
+
+The counts by class, of 50. At 0%, the class named is the one that neither campaign holds.
+
+| coils a side | the new class | share | crazing | inclusion | patches | pitted_surface | rolled-in_scale | scratches |
+|---|---|---|---|---|---|---|---|---|
+| 20 | none | 0% | 2 | 3 | 9 | 0 | 1 | 2 |
+| 20 | spread | 5% | 3 | 6 | 9 | 4 | 3 | 1 |
+| 20 | spread | 10% | 6 | 2 | 11 | 2 | 5 | 2 |
+| 20 | spread | 20% | 34 | 7 | 25 | 7 | 18 | 5 |
+| 20 | spread | 30% | 47 | 27 | 47 | 13 | 45 | 11 |
+| 20 | in a run | 5% | 4 | 4 | 4 | 2 | 3 | 2 |
+| 20 | in a run | 10% | 4 | 2 | 8 | 0 | 3 | 1 |
+| 20 | in a run | 20% | 7 | 7 | 11 | 5 | 4 | 2 |
+| 20 | in a run | 30% | 9 | 6 | 11 | 3 | 2 | 4 |
+| 50 | none | 0% | 2 | 5 | 2 | 1 | 1 | 7 |
+| 50 | spread | 5% | 2 | 3 | 5 | 3 | 2 | 3 |
+| 50 | spread | 10% | 9 | 8 | 16 | 4 | 10 | 3 |
+| 50 | spread | 20% | 50 | 26 | 49 | 8 | 48 | 11 |
+| 50 | spread | 30% | 50 | 44 | 50 | 34 | 50 | 40 |
+| 50 | in a run | 5% | 4 | 5 | 3 | 3 | 7 | 5 |
+| 50 | in a run | 10% | 5 | 7 | 4 | 1 | 8 | 2 |
+| 50 | in a run | 20% | 20 | 12 | 16 | 5 | 16 | 11 |
+| 50 | in a run | 30% | 37 | 13 | 28 | 5 | 37 | 15 |
+| 100 | none | 0% | 2 | 0 | 2 | 3 | 2 | 0 |
+| 100 | spread | 5% | 6 | 2 | 2 | 1 | 5 | 1 |
+| 100 | spread | 10% | 34 | 2 | 23 | 3 | 33 | 5 |
+| 100 | spread | 20% | 50 | 47 | 50 | 18 | 50 | 25 |
+| 100 | spread | 30% | 50 | 50 | 50 | 49 | 50 | 50 |
+| 100 | in a run | 5% | 2 | 0 | 5 | 1 | 2 | 3 |
+| 100 | in a run | 10% | 17 | 1 | 4 | 4 | 12 | 1 |
+| 100 | in a run | 20% | 50 | 20 | 43 | 9 | 45 | 16 |
+| 100 | in a run | 30% | 50 | 41 | 50 | 19 | 50 | 36 |
+
+### 2. The next labels
+
+The cases whose batch of eleven holds an image of the new class, then the mean number of its images
+in a batch. TypiClust among the new campaign's images is told of no label, so that its batches are
+the same whatever is held.
+
+**One label held for each known class**:
+
+| share | TypiClust, all the images | uniform draws, all the images | TypiClust, the new campaign's | uniform draws, the new campaign's |
+|---|---|---|---|---|
+| 5% | 88% [83, 91] (30–50), 0.88 | 31% [26, 37] (14–17), 0.35 | 96% [93, 98] (44–50), 0.96 | 49% [44, 55] (23–26), 0.61 |
+| 10% | 100% [99, 100] (50), 1.15 | 52% [47, 58] (20–35), 0.71 | 100% [99, 100] (50), 1.24 | 67% [61, 72] (28–36), 0.98 |
+| 20% | 99.7% [98, 100] (49–50), 1.98 | 70% [64, 75] (29–39), 1.24 | 100% [99, 100] (50), 2.18 | 92% [89, 95] (43–47), 2.24 |
+
+The counts by class, of 50:
+
+| share | batch | crazing | inclusion | patches | pitted_surface | rolled-in_scale | scratches |
+|---|---|---|---|---|---|---|---|
+| 5% | TypiClust, all the images | 50 | 30 | 49 | 37 | 49 | 48 |
+| 5% | uniform draws, all the images | 14 | 15 | 15 | 16 | 17 | 16 |
+| 5% | TypiClust, the new campaign's | 50 | 44 | 50 | 44 | 50 | 49 |
+| 5% | uniform draws, the new campaign's | 23 | 23 | 26 | 26 | 26 | 24 |
+| 10% | TypiClust, all the images | 50 | 50 | 50 | 50 | 50 | 50 |
+| 10% | uniform draws, all the images | 26 | 27 | 21 | 20 | 35 | 28 |
+| 10% | TypiClust, the new campaign's | 50 | 50 | 50 | 50 | 50 | 50 |
+| 10% | uniform draws, the new campaign's | 36 | 30 | 34 | 28 | 36 | 36 |
+| 20% | TypiClust, all the images | 50 | 49 | 50 | 50 | 50 | 50 |
+| 20% | uniform draws, all the images | 39 | 33 | 35 | 35 | 29 | 39 |
+| 20% | TypiClust, the new campaign's | 50 | 50 | 50 | 50 | 50 | 50 |
+| 20% | uniform draws, the new campaign's | 46 | 47 | 47 | 47 | 47 | 43 |
+
+**Eleven labels more**:
+
+| share | TypiClust, all the images | uniform draws, all the images | TypiClust, the new campaign's | uniform draws, the new campaign's |
+|---|---|---|---|---|
+| 5% | 83% [78, 87] (32–48), 0.86 | 26% [21, 31] (8–16), 0.29 | 96% [93, 98] (44–50), 0.96 | 45% [39, 51] (17–28), 0.57 |
+| 10% | 99.7% [98, 100] (49–50), 1.50 | 44% [38, 49] (14–28), 0.56 | 100% [99, 100] (50), 1.24 | 68% [63, 74] (31–39), 1.02 |
+| 20% | 100% [99, 100] (50), 2.86 | 73% [67, 78] (33–39), 1.19 | 100% [99, 100] (50), 2.18 | 93% [89, 96] (43–49), 2.22 |
+
+The counts by class, of 50:
+
+| share | batch | crazing | inclusion | patches | pitted_surface | rolled-in_scale | scratches |
+|---|---|---|---|---|---|---|---|
+| 5% | TypiClust, all the images | 47 | 37 | 45 | 40 | 48 | 32 |
+| 5% | uniform draws, all the images | 16 | 11 | 12 | 15 | 16 | 8 |
+| 5% | TypiClust, the new campaign's | 50 | 44 | 50 | 44 | 50 | 49 |
+| 5% | uniform draws, the new campaign's | 25 | 22 | 17 | 21 | 22 | 28 |
+| 10% | TypiClust, all the images | 50 | 50 | 50 | 49 | 50 | 50 |
+| 10% | uniform draws, all the images | 27 | 20 | 17 | 25 | 14 | 28 |
+| 10% | TypiClust, the new campaign's | 50 | 50 | 50 | 50 | 50 | 50 |
+| 10% | uniform draws, the new campaign's | 33 | 32 | 31 | 39 | 37 | 33 |
+| 20% | TypiClust, all the images | 50 | 50 | 50 | 50 | 50 | 50 |
+| 20% | uniform draws, all the images | 33 | 35 | 39 | 38 | 38 | 35 |
+| 20% | TypiClust, the new campaign's | 50 | 50 | 50 | 50 | 50 | 50 |
+| 20% | uniform draws, the new campaign's | 49 | 43 | 44 | 49 | 46 | 48 |
+
+### 3. What an alarm could bring
+
+The check's alarms on the campaigns of these cases:
+
+| the new class | 5% | 10% | 20% |
+|---|---|---|---|
+| spread | 5% [3, 9] (2–4) | 7% [4, 10] (1–5) | 21% [17, 26] (5–18) |
+| in a run | 4% [2, 7] (0–5) | 5% [3, 8] (0–5) | 7% [4, 10] (2–6) |
+
+The counts by class, of 50:
+
+| the new class | share | crazing | inclusion | patches | pitted_surface | rolled-in_scale | scratches |
+|---|---|---|---|---|---|---|---|
+| spread | 5% | 2 | 2 | 2 | 3 | 3 | 4 |
+| spread | 10% | 4 | 1 | 3 | 5 | 2 | 5 |
+| spread | 20% | 18 | 5 | 12 | 5 | 17 | 7 |
+| in a run | 5% | 0 | 2 | 5 | 2 | 2 | 1 |
+| in a run | 10% | 0 | 1 | 5 | 3 | 2 | 4 |
+| in a run | 20% | 3 | 4 | 6 | 2 | 2 | 3 |
+
+Then, of the 300 cases of a line: the *misses*, where the loop's batch does not hold the class, and
+the *misses found*, those among them where TypiClust finds it among the new campaign's images. After
+each: in how many of them the check alarms, and 5% of them, which is what a check that sees nothing
+would give.
+
+| labels held | share | the new class | misses | the check alarms | 5% of them | misses found | the check alarms | 5% of them |
+|---|---|---|---|---|---|---|---|---|
+| one label held for each known class | 5% | spread | 37 | 1: 0.3% [0.0, 1.8] (0–1) | 1.85 | 29 | 1: 0.3% [0.0, 1.8] (0–1) | 1.45 |
+| one label held for each known class | 5% | in a run | 37 | 3: 1.0% [0.2, 2.9] (0–1) | 1.85 | 29 | 3: 1.0% [0.2, 2.9] (0–1) | 1.45 |
+| one label held for each known class | 10% | spread | 0 | 0: 0.0% [0.0, 1.2] (0) | 0 | 0 | 0: 0.0% [0.0, 1.2] (0) | 0 |
+| one label held for each known class | 10% | in a run | 0 | 0: 0.0% [0.0, 1.2] (0) | 0 | 0 | 0: 0.0% [0.0, 1.2] (0) | 0 |
+| one label held for each known class | 20% | spread | 1 | 0: 0.0% [0.0, 1.2] (0) | 0.05 | 1 | 0: 0.0% [0.0, 1.2] (0) | 0.05 |
+| one label held for each known class | 20% | in a run | 1 | 0: 0.0% [0.0, 1.2] (0) | 0.05 | 1 | 0: 0.0% [0.0, 1.2] (0) | 0.05 |
+| eleven labels more | 5% | spread | 51 | 2: 0.7% [0.1, 2.4] (0–2) | 2.55 | 43 | 2: 0.7% [0.1, 2.4] (0–2) | 2.15 |
+| eleven labels more | 5% | in a run | 51 | 2: 0.7% [0.1, 2.4] (0–1) | 2.55 | 43 | 2: 0.7% [0.1, 2.4] (0–1) | 2.15 |
+| eleven labels more | 10% | spread | 1 | 0: 0.0% [0.0, 1.2] (0) | 0.05 | 1 | 0: 0.0% [0.0, 1.2] (0) | 0.05 |
+| eleven labels more | 10% | in a run | 1 | 0: 0.0% [0.0, 1.2] (0) | 0.05 | 1 | 0: 0.0% [0.0, 1.2] (0) | 0.05 |
+| eleven labels more | 20% | spread | 0 | 0: 0.0% [0.0, 1.2] (0) | 0 | 0 | 0: 0.0% [0.0, 1.2] (0) | 0 |
+| eleven labels more | 20% | in a run | 0 | 0: 0.0% [0.0, 1.2] (0) | 0 | 0 | 0: 0.0% [0.0, 1.2] (0) | 0 |
+
+The counts by class, of 50, at 5%:
+
+| labels held | cases | crazing | inclusion | patches | pitted_surface | rolled-in_scale | scratches |
+|---|---|---|---|---|---|---|---|
+| one label held for each known class | misses | 0 | 20 | 1 | 13 | 1 | 2 |
+| one label held for each known class | misses found | 0 | 16 | 1 | 10 | 1 | 1 |
+| one label held for each known class | misses found, the check alarms, spread | 0 | 0 | 1 | 0 | 0 | 0 |
+| one label held for each known class | misses found, the check alarms, in a run | 0 | 1 | 1 | 1 | 0 | 0 |
+| eleven labels more | misses | 3 | 13 | 5 | 10 | 2 | 18 |
+| eleven labels more | misses found | 3 | 10 | 5 | 6 | 2 | 17 |
+| eleven labels more | misses found, the check alarms, spread | 0 | 0 | 0 | 0 | 0 | 2 |
+| eleven labels more | misses found, the check alarms, in a run | 0 | 0 | 1 | 0 | 0 | 1 |
+
+At 10 and 20% there are two misses in all, both found and both without an alarm: one of inclusion at
+20% with one label held for each known class, and one of pitted_surface at 10% with eleven more.

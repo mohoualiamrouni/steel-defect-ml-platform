@@ -787,9 +787,10 @@ images flagged at 95% of novel ones and the scores' one tie. H7's pilot had expe
 code of its own and found the same numbers. The protocol's notes give the exploratory scores,
 among them the Mahalanobis distance and heads of 17 or 50 labels.
 
-The test's power under changes of contrast, blur and noise, a shift of the class mixture, and the
-platform's drift check, which runs this test on two campaigns of the OBT:
-[docs/monitoring.md](docs/monitoring.md).
+The test's power under changes of contrast, blur and noise, a shift of the class mixture, the
+platform's drift check, which runs this test on two campaigns of the OBT, and how often that check
+alarms when a class of defect appears (it misses most of the cases where the class makes a tenth of
+the images): [docs/monitoring.md](docs/monitoring.md).
 
 The check's null hypothesis is that the coils of the two campaigns are independent draws from
 one population. On a line, consecutive coils are not independent, which raises the
@@ -800,10 +801,13 @@ Before acting on alarms, check pairs of past campaigns believed unchanged. A che
 not alarm did not detect a drift, which is not the same as there being none. An alarm does
 not fail the task and triggers nothing: a person reads the row. Monitoring with repeated
 looks at a controlled error rate needs a design of its own. The inspection loop can run the same
-check, once, on two simulated production campaigns, where an alarm sends the next batch of labels
-to the new one ([docs/inspection-loop.md](docs/inspection-loop.md#two-production-campaigns)):
-what that is worth on real images was not measured. The monitor is not wired into the API, and the
-served model still has no novelty detection.
+check, once, on two simulated production campaigns, where an alarm sends the next batch of labels to
+the new one ([docs/inspection-loop.md](docs/inspection-loop.md#two-production-campaigns)): on
+NEU-DET's pool, where a new class made at least a twentieth of the new campaign's images, such an
+alarm would seldom have brought the first label of the class sooner. TypiClust's own picks mostly
+held an image of it already and, where they did not, the check seldom alarmed. What an alarm is
+worth to the next head was not measured. The monitor is not wired into the API, and the served model
+still has no novelty detection.
 
 ## Status
 
