@@ -1,0 +1,286 @@
+{
+  "what": "photographs that two sets share: the names of the defects are not read",
+  "units": {
+    "neu_det": {
+      "crazing": {
+        "units": 93,
+        "blocks": 93
+      },
+      "inclusion": {
+        "units": 47,
+        "blocks": 47
+      },
+      "patches": {
+        "units": 108,
+        "blocks": 108
+      },
+      "pitted_surface": {
+        "units": 18,
+        "blocks": 18
+      },
+      "rolled-in_scale": {
+        "units": 112,
+        "blocks": 112
+      },
+      "scratches": {
+        "units": 19,
+        "blocks": 19
+      }
+    },
+    "x_sdd": {
+      "iron sheet ash": {
+        "units": 101,
+        "blocks": 6
+      },
+      "oxide scale of temperature system": {
+        "units": 178,
+        "blocks": 16
+      },
+      "red iron": {
+        "units": 323,
+        "blocks": 24
+      },
+      "slag inclusion": {
+        "units": 175,
+        "blocks": 12
+      },
+      "surface scratch": {
+        "units": 121,
+        "blocks": 8
+      }
+    },
+    "cr7_det": {
+      "inclusions": {
+        "units": 258,
+        "blocks": 258
+      },
+      "linear": {
+        "units": 230,
+        "blocks": 230
+      },
+      "macular": {
+        "units": 313,
+        "blocks": 313
+      },
+      "oil spots": {
+        "units": 315,
+        "blocks": 315
+      },
+      "pits": {
+        "units": 237,
+        "blocks": 237
+      }
+    }
+  },
+  "between": {
+    "neu_det and x_sdd": {
+      "pairs": 356506,
+      "from": {
+        "100": 1,
+        "150": 0,
+        "200": 0
+      },
+      "listed": [
+        {
+          "lead": 109.4,
+          "symmetry": "identity",
+          "files": [
+            "neu_det: inclusion/inclusion_133.jpg",
+            "x_sdd: slag inclusion/1229.jpg"
+          ],
+          "rows": -52,
+          "columns": 42
+        }
+      ],
+      "whole_images": {
+        "correlation": 0.694,
+        "symmetry": "identity",
+        "files": [
+          "neu_det: patches/patches_8.jpg",
+          "x_sdd: iron sheet ash/3113.jpg"
+        ]
+      }
+    },
+    "neu_det and cr7_det": {
+      "pairs": 537141,
+      "from": {
+        "100": 3,
+        "150": 1,
+        "200": 0
+      },
+      "listed": [
+        {
+          "lead": 151.2,
+          "symmetry": "antitranspose",
+          "files": [
+            "neu_det: patches/patches_157.jpg",
+            "cr7_det: image/oil spots151.jpg"
+          ],
+          "rows": 120,
+          "columns": -114
+        },
+        {
+          "lead": 108.5,
+          "symmetry": "identity",
+          "files": [
+            "neu_det: patches/patches_155.jpg",
+            "cr7_det: image/oil spots9.jpg"
+          ],
+          "rows": -24,
+          "columns": -366
+        },
+        {
+          "lead": 101.6,
+          "symmetry": "transpose",
+          "files": [
+            "neu_det: pitted_surface/pitted_surface_233.jpg",
+            "cr7_det: image/oil spots426.jpg"
+          ],
+          "rows": -356,
+          "columns": -104
+        }
+      ]
+    },
+    "x_sdd and cr7_det": {
+      "pairs": 1214994,
+      "from": {
+        "100": 11,
+        "150": 1,
+        "200": 0
+      },
+      "listed": [
+        {
+          "lead": 165.5,
+          "symmetry": "rot270",
+          "files": [
+            "x_sdd: red iron/2051.jpg",
+            "cr7_det: image/pits372.jpg"
+          ],
+          "rows": 96,
+          "columns": 86
+        },
+        {
+          "lead": 141.9,
+          "symmetry": "transpose",
+          "files": [
+            "x_sdd: red iron/2379.jpg",
+            "cr7_det: image/oil spots73.jpg"
+          ],
+          "rows": -370,
+          "columns": -80
+        },
+        {
+          "lead": 140.5,
+          "symmetry": "transpose",
+          "files": [
+            "x_sdd: red iron/2151.jpg",
+            "cr7_det: image/oil spots146.jpg"
+          ],
+          "rows": -352,
+          "columns": -102
+        },
+        {
+          "lead": 132.1,
+          "symmetry": "rot270",
+          "files": [
+            "x_sdd: red iron/2379.jpg",
+            "cr7_det: image/oil spots215.jpg"
+          ],
+          "rows": -374,
+          "columns": -84
+        },
+        {
+          "lead": 130.9,
+          "symmetry": "identity",
+          "files": [
+            "x_sdd: red iron/2080.jpg",
+            "cr7_det: image/oil spots28.jpg"
+          ],
+          "rows": -34,
+          "columns": -358
+        },
+        {
+          "lead": 107.4,
+          "symmetry": "rot180",
+          "files": [
+            "x_sdd: red iron/2222.jpg",
+            "cr7_det: image/oil spots151.jpg"
+          ],
+          "rows": 8,
+          "columns": -76
+        },
+        {
+          "lead": 107.3,
+          "symmetry": "flip_columns",
+          "files": [
+            "x_sdd: red iron/2159.jpg",
+            "cr7_det: image/oil spots345.jpg"
+          ],
+          "rows": 4,
+          "columns": 62
+        },
+        {
+          "lead": 106.9,
+          "symmetry": "rot270",
+          "files": [
+            "x_sdd: red iron/2379.jpg",
+            "cr7_det: image/pits174.jpg"
+          ],
+          "rows": -372,
+          "columns": -86
+        },
+        {
+          "lead": 105.9,
+          "symmetry": "rot270",
+          "files": [
+            "x_sdd: red iron/2379.jpg",
+            "cr7_det: image/pits81.jpg"
+          ],
+          "rows": -374,
+          "columns": -86
+        },
+        {
+          "lead": 105.8,
+          "symmetry": "antitranspose",
+          "files": [
+            "x_sdd: iron sheet ash/3075.jpg",
+            "cr7_det: image/oil spots243.jpg"
+          ],
+          "rows": -40,
+          "columns": 114
+        },
+        {
+          "lead": 102.7,
+          "symmetry": "transpose",
+          "files": [
+            "x_sdd: red iron/2081.jpg",
+            "cr7_det: image/inclusions181.jpg"
+          ],
+          "rows": 82,
+          "columns": -106
+        }
+      ]
+    }
+  },
+  "seconds": 979.2,
+  "read_with": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "pillow": "13.0.0",
+    "libjpeg": "3.2.0"
+  },
+  "units_sha256": "9e8f1084b761783508390f3b0e10dc8bbd628b38f6d3503d211294c8c5da4f59",
+  "code": {
+    "experiments/strips/run_outside_names.py": "e6ed5070a22fe6612cba59df5f0811c03fe35d009a4d2d571aa700285bc07b97",
+    "experiments/strips/run_strip_audit.py": "3e55bd491282a2b565e91d708a0a526ce331858a074e26383718e28c1d5e9ab0",
+    "experiments/neu/registered_run.py": "76ce0d3dfe919dd608cda08c01778f650665cdb1cb924d4c95abc91faa0cd4a0",
+    "steeldefect_perception/outside.py": "6ff7c663975cc44729ac07d2eea25928b907ebdfa4b66bfde94b88e83f201e87",
+    "steeldefect_perception/invented.py": "24602e57b69a4ab418e20056c8e7ed4e80d18f699229783e78575b31b8a8c3f0",
+    "steeldefect_perception/strips.py": "03f6927e35688c7d6e401d17734d9a45f34704fbddd61fb9a41ee38dd1e45c52",
+    "steeldefect_perception/photographs.py": "7f47efe0d836dacdb8f825f4a9f99c31dc533ecb9d5f1e01fa95b569671877a2",
+    "steeldefect_perception/backbones.py": "2bdd013983b6a2c453370f965d31c4f7f3832aec72fa83d0fe28d34caa69fe94",
+    "steeldefect_perception/protocol.py": "953f341cebf6c5046eeb6573e81bc1554dbbdcda0194a5f596535143e86a4f59",
+    "steeldefect_monitoring/novelty.py": "9f7807639b94238ac219b15b76844186118e3df27e8bba8048feb333dec894e6",
+    "steeldefect_simulator/neardup.py": "55cfd16c74f58e43767660f3f539952342565ee7cba6a48121b0626f49561b2c"
+  }
+}

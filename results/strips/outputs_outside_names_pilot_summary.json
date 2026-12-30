@@ -1,0 +1,1268 @@
+{
+  "what": "invented vectors, with the units and the blocks of the run: no image is read",
+  "units": {
+    "neu_det": {
+      "crazing": {
+        "units": 93,
+        "blocks": 93
+      },
+      "inclusion": {
+        "units": 47,
+        "blocks": 47
+      },
+      "patches": {
+        "units": 107,
+        "blocks": 107
+      },
+      "pitted_surface": {
+        "units": 18,
+        "blocks": 18
+      },
+      "rolled-in_scale": {
+        "units": 112,
+        "blocks": 112
+      },
+      "scratches": {
+        "units": 19,
+        "blocks": 19
+      }
+    },
+    "x_sdd": {
+      "iron sheet ash": {
+        "units": 101,
+        "blocks": 6
+      },
+      "oxide scale of temperature system": {
+        "units": 178,
+        "blocks": 16
+      },
+      "red iron": {
+        "units": 322,
+        "blocks": 24
+      },
+      "slag inclusion": {
+        "units": 175,
+        "blocks": 12
+      },
+      "surface scratch": {
+        "units": 121,
+        "blocks": 8
+      }
+    },
+    "cr7_det": {
+      "inclusions": {
+        "units": 258,
+        "blocks": 258
+      },
+      "linear": {
+        "units": 230,
+        "blocks": 230
+      },
+      "macular": {
+        "units": 313,
+        "blocks": 313
+      },
+      "oil spots": {
+        "units": 314,
+        "blocks": 314
+      },
+      "pits": {
+        "units": 236,
+        "blocks": 236
+      }
+    }
+  },
+  "shared_sha256": "d299f2e5cad4696b90f52977212746679a64f5b161e32f27fe2cbe5ae0b84c16",
+  "design": {
+    "seed": 2026,
+    "cuts": 10,
+    "repetitions": 1000,
+    "bar": 0.5,
+    "primary": 0.9916666666666667,
+    "secondary": 0.95,
+    "ten": 10,
+    "rows": 128,
+    "window": 248,
+    "fewest": 4,
+    "too_good": 0.995,
+    "pairs": 20,
+    "own": [
+      1,
+      3,
+      10
+    ],
+    "draws": 5,
+    "mistakes": 0.1,
+    "least": 10,
+    "cells": [
+      {
+        "line": "x_sdd",
+        "unseen": "oxide scale of temperature system",
+        "others": {
+          "neu_det": "rolled-in_scale"
+        }
+      },
+      {
+        "line": "x_sdd",
+        "unseen": "surface scratch",
+        "others": {
+          "neu_det": "scratches",
+          "cr7_det": "linear"
+        }
+      },
+      {
+        "line": "x_sdd",
+        "unseen": "slag inclusion",
+        "others": {
+          "neu_det": "inclusion",
+          "cr7_det": "inclusions"
+        }
+      },
+      {
+        "line": "cr7_det",
+        "unseen": "linear",
+        "others": {
+          "neu_det": "scratches",
+          "x_sdd": "surface scratch"
+        }
+      },
+      {
+        "line": "cr7_det",
+        "unseen": "inclusions",
+        "others": {
+          "neu_det": "inclusion",
+          "x_sdd": "slag inclusion"
+        }
+      },
+      {
+        "line": "cr7_det",
+        "unseen": "pits",
+        "others": {
+          "neu_det": "pitted_surface"
+        }
+      }
+    ]
+  },
+  "pilot": {
+    "settings": [
+      [
+        "as on NEU-DET",
+        0.0,
+        false
+      ],
+      [
+        "as on NEU-DET",
+        0.5,
+        false
+      ],
+      [
+        "as on NEU-DET",
+        1.0,
+        false
+      ],
+      [
+        "as on NEU-DET",
+        1.0,
+        true
+      ],
+      [
+        "harder",
+        0.0,
+        false
+      ],
+      [
+        "harder",
+        0.5,
+        false
+      ],
+      [
+        "harder",
+        1.0,
+        false
+      ],
+      [
+        "harder",
+        1.0,
+        true
+      ]
+    ],
+    "worlds": 20,
+    "repetitions": 60,
+    "new_lines": 20,
+    "frames": 400,
+    "middle": [
+      0.1,
+      0.9
+    ],
+    "errors_at_most": 2.5,
+    "far": 0.3,
+    "told": 0.9,
+    "held": 0.85,
+    "loaded_at_most": 0.05,
+    "frame": [
+      0.45,
+      0.55
+    ]
+  },
+  "not_met": [],
+  "cells": {
+    "oxide scale of temperature system at x_sdd": {
+      "widths": {
+        "named": 3.086,
+        "no label": 2.135,
+        "own 1": 2.016,
+        "own 3": 2.118,
+        "own 10": 2.178
+      },
+      "spreads": {
+        "named": 1.084,
+        "no label": 1.097,
+        "own 1": 1.237,
+        "own 3": 1.0,
+        "own 10": 1.109
+      },
+      "errors": {
+        "named": 1.006,
+        "no label": 1.025,
+        "own 1": 0.926,
+        "own 3": 0.952,
+        "own 10": 1.01
+      },
+      "intervals": {
+        "named": {
+          "worlds": 66,
+          "hold_the_truth": 66
+        },
+        "no label": {
+          "worlds": 160,
+          "hold_the_truth": 152
+        },
+        "own 1": {
+          "worlds": 160,
+          "hold_the_truth": 154
+        },
+        "own 3": {
+          "worlds": 160,
+          "hold_the_truth": 155
+        },
+        "own 10": {
+          "worlds": 160,
+          "hold_the_truth": 153
+        }
+      },
+      "near_0_or_1": {
+        "worlds": 94,
+        "hold_the_truth": 86
+      },
+      "sides": {
+        "right": 136,
+        "wrong": 0,
+        "not shown": 24
+      },
+      "far_from_the_bar": {
+        "worlds": 116,
+        "right": 116
+      },
+      "settings": {
+        "as on NEU-DET, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 1,
+          "said": {
+            "below": 15,
+            "not shown": 4,
+            "above": 1
+          },
+          "truth": {
+            "least": 0.001,
+            "mean": 0.225,
+            "most": 0.92
+          },
+          "frame": 0.507
+        },
+        "as on NEU-DET, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 5,
+          "said": {
+            "above": 9,
+            "below": 4,
+            "not shown": 7
+          },
+          "truth": {
+            "least": 0.041,
+            "mean": 0.564,
+            "most": 0.974
+          }
+        },
+        "as on NEU-DET, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.926,
+            "mean": 0.98,
+            "most": 0.989
+          }
+        },
+        "as on NEU-DET, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.984,
+            "mean": 0.989,
+            "most": 0.992
+          }
+        },
+        "harder, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 18,
+            "not shown": 2
+          },
+          "truth": {
+            "least": 0.007,
+            "mean": 0.123,
+            "most": 0.625
+          },
+          "frame": 0.505
+        },
+        "harder, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 3,
+          "said": {
+            "above": 5,
+            "below": 6,
+            "not shown": 9
+          },
+          "truth": {
+            "least": 0.049,
+            "mean": 0.48,
+            "most": 0.886
+          }
+        },
+        "harder, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 16,
+          "said": {
+            "above": 18,
+            "not shown": 2
+          },
+          "truth": {
+            "least": 0.623,
+            "mean": 0.848,
+            "most": 0.99
+          }
+        },
+        "harder, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.963,
+            "mean": 0.984,
+            "most": 0.992
+          }
+        }
+      }
+    },
+    "surface scratch at x_sdd": {
+      "widths": {
+        "named": 3.086,
+        "no label": 2.135,
+        "own 1": 2.016,
+        "own 3": 2.118,
+        "own 10": 2.178
+      },
+      "spreads": {
+        "named": 1.084,
+        "no label": 1.097,
+        "own 1": 1.237,
+        "own 3": 1.0,
+        "own 10": 1.109
+      },
+      "errors": {
+        "named": 0.965,
+        "no label": 1.058,
+        "own 1": 1.709,
+        "own 3": 1.068,
+        "own 10": 1.218
+      },
+      "intervals": {
+        "named": {
+          "worlds": 55,
+          "hold_the_truth": 55
+        },
+        "no label": {
+          "worlds": 160,
+          "hold_the_truth": 152
+        },
+        "own 1": {
+          "worlds": 160,
+          "hold_the_truth": 148
+        },
+        "own 3": {
+          "worlds": 160,
+          "hold_the_truth": 150
+        },
+        "own 10": {
+          "worlds": 160,
+          "hold_the_truth": 148
+        }
+      },
+      "near_0_or_1": {
+        "worlds": 105,
+        "hold_the_truth": 87
+      },
+      "sides": {
+        "right": 133,
+        "wrong": 0,
+        "not shown": 27
+      },
+      "far_from_the_bar": {
+        "worlds": 121,
+        "right": 121
+      },
+      "settings": {
+        "as on NEU-DET, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 17,
+            "not shown": 3
+          },
+          "truth": {
+            "least": 0.001,
+            "mean": 0.104,
+            "most": 0.345
+          },
+          "frame": 0.501
+        },
+        "as on NEU-DET, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 11,
+          "said": {
+            "above": 13,
+            "not shown": 7
+          },
+          "truth": {
+            "least": 0.269,
+            "mean": 0.784,
+            "most": 0.99
+          }
+        },
+        "as on NEU-DET, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.964,
+            "mean": 0.984,
+            "most": 0.991
+          }
+        },
+        "as on NEU-DET, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.985,
+            "mean": 0.99,
+            "most": 0.994
+          }
+        },
+        "harder, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 1,
+          "said": {
+            "below": 17,
+            "above": 1,
+            "not shown": 2
+          },
+          "truth": {
+            "least": 0.006,
+            "mean": 0.141,
+            "most": 0.814
+          },
+          "frame": 0.501
+        },
+        "harder, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 4,
+          "said": {
+            "not shown": 13,
+            "below": 2,
+            "above": 5
+          },
+          "truth": {
+            "least": 0.158,
+            "mean": 0.566,
+            "most": 0.942
+          }
+        },
+        "harder, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 16,
+          "said": {
+            "above": 18,
+            "not shown": 2
+          },
+          "truth": {
+            "least": 0.665,
+            "mean": 0.852,
+            "most": 0.986
+          }
+        },
+        "harder, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.96,
+            "mean": 0.985,
+            "most": 0.992
+          }
+        }
+      }
+    },
+    "slag inclusion at x_sdd": {
+      "widths": {
+        "named": 3.086,
+        "no label": 2.135,
+        "own 1": 2.016,
+        "own 3": 2.118,
+        "own 10": 2.178
+      },
+      "spreads": {
+        "named": 1.084,
+        "no label": 1.097,
+        "own 1": 1.237,
+        "own 3": 1.0,
+        "own 10": 1.109
+      },
+      "errors": {
+        "named": 1.274,
+        "no label": 1.201,
+        "own 1": 0.9,
+        "own 3": 0.941,
+        "own 10": 1.089
+      },
+      "intervals": {
+        "named": {
+          "worlds": 54,
+          "hold_the_truth": 54
+        },
+        "no label": {
+          "worlds": 160,
+          "hold_the_truth": 150
+        },
+        "own 1": {
+          "worlds": 160,
+          "hold_the_truth": 155
+        },
+        "own 3": {
+          "worlds": 160,
+          "hold_the_truth": 156
+        },
+        "own 10": {
+          "worlds": 160,
+          "hold_the_truth": 154
+        }
+      },
+      "near_0_or_1": {
+        "worlds": 106,
+        "hold_the_truth": 97
+      },
+      "sides": {
+        "right": 137,
+        "wrong": 0,
+        "not shown": 23
+      },
+      "far_from_the_bar": {
+        "worlds": 125,
+        "right": 125
+      },
+      "settings": {
+        "as on NEU-DET, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "not shown": 5,
+            "below": 15
+          },
+          "truth": {
+            "least": 0.006,
+            "mean": 0.191,
+            "most": 0.634
+          },
+          "frame": 0.488
+        },
+        "as on NEU-DET, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 16,
+          "said": {
+            "above": 16,
+            "below": 1,
+            "not shown": 3
+          },
+          "truth": {
+            "least": 0.212,
+            "mean": 0.849,
+            "most": 0.992
+          }
+        },
+        "as on NEU-DET, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.949,
+            "mean": 0.983,
+            "most": 0.992
+          }
+        },
+        "as on NEU-DET, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.984,
+            "mean": 0.988,
+            "most": 0.993
+          }
+        },
+        "harder, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 17,
+            "not shown": 3
+          },
+          "truth": {
+            "least": 0.003,
+            "mean": 0.152,
+            "most": 0.492
+          },
+          "frame": 0.493
+        },
+        "harder, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 4,
+          "said": {
+            "not shown": 11,
+            "above": 5,
+            "below": 4
+          },
+          "truth": {
+            "least": 0.064,
+            "mean": 0.478,
+            "most": 0.932
+          }
+        },
+        "harder, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 19,
+          "said": {
+            "above": 19,
+            "not shown": 1
+          },
+          "truth": {
+            "least": 0.6,
+            "mean": 0.899,
+            "most": 0.988
+          }
+        },
+        "harder, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.978,
+            "mean": 0.987,
+            "most": 0.991
+          }
+        }
+      }
+    },
+    "linear at cr7_det": {
+      "widths": {
+        "named": 3.892,
+        "no label": 3.066,
+        "own 1": 1.63,
+        "own 3": 2.118,
+        "own 10": 2.457
+      },
+      "spreads": {
+        "named": 1.367,
+        "no label": 1.576,
+        "own 1": 1.0,
+        "own 3": 1.0,
+        "own 10": 1.251
+      },
+      "errors": {
+        "named": 1.342,
+        "no label": 1.287,
+        "own 1": 0.811,
+        "own 3": 0.801,
+        "own 10": 1.159
+      },
+      "intervals": {
+        "named": {
+          "worlds": 55,
+          "hold_the_truth": 55
+        },
+        "no label": {
+          "worlds": 160,
+          "hold_the_truth": 156
+        },
+        "own 1": {
+          "worlds": 160,
+          "hold_the_truth": 153
+        },
+        "own 3": {
+          "worlds": 160,
+          "hold_the_truth": 156
+        },
+        "own 10": {
+          "worlds": 160,
+          "hold_the_truth": 154
+        }
+      },
+      "near_0_or_1": {
+        "worlds": 105,
+        "hold_the_truth": 98
+      },
+      "sides": {
+        "right": 145,
+        "wrong": 0,
+        "not shown": 15
+      },
+      "far_from_the_bar": {
+        "worlds": 128,
+        "right": 128
+      },
+      "settings": {
+        "as on NEU-DET, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 16,
+            "not shown": 4
+          },
+          "truth": {
+            "least": 0.002,
+            "mean": 0.178,
+            "most": 0.641
+          },
+          "frame": 0.477
+        },
+        "as on NEU-DET, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 7,
+          "said": {
+            "above": 16,
+            "below": 2,
+            "not shown": 2
+          },
+          "truth": {
+            "least": 0.147,
+            "mean": 0.769,
+            "most": 0.99
+          }
+        },
+        "as on NEU-DET, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.968,
+            "mean": 0.985,
+            "most": 0.992
+          }
+        },
+        "as on NEU-DET, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.987,
+            "mean": 0.99,
+            "most": 0.993
+          }
+        },
+        "harder, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 18,
+            "not shown": 2
+          },
+          "truth": {
+            "least": 0.007,
+            "mean": 0.116,
+            "most": 0.358
+          },
+          "frame": 0.516
+        },
+        "harder, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 3,
+          "said": {
+            "below": 6,
+            "above": 7,
+            "not shown": 7
+          },
+          "truth": {
+            "least": 0.144,
+            "mean": 0.58,
+            "most": 0.975
+          }
+        },
+        "harder, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 13,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.705,
+            "mean": 0.909,
+            "most": 0.983
+          }
+        },
+        "harder, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.983,
+            "mean": 0.988,
+            "most": 0.991
+          }
+        }
+      }
+    },
+    "inclusions at cr7_det": {
+      "widths": {
+        "named": 3.892,
+        "no label": 3.066,
+        "own 1": 1.63,
+        "own 3": 2.118,
+        "own 10": 2.457
+      },
+      "spreads": {
+        "named": 1.367,
+        "no label": 1.576,
+        "own 1": 1.0,
+        "own 3": 1.0,
+        "own 10": 1.251
+      },
+      "errors": {
+        "named": 1.281,
+        "no label": 1.454,
+        "own 1": 0.781,
+        "own 3": 0.903,
+        "own 10": 1.238
+      },
+      "intervals": {
+        "named": {
+          "worlds": 58,
+          "hold_the_truth": 58
+        },
+        "no label": {
+          "worlds": 160,
+          "hold_the_truth": 153
+        },
+        "own 1": {
+          "worlds": 160,
+          "hold_the_truth": 155
+        },
+        "own 3": {
+          "worlds": 160,
+          "hold_the_truth": 154
+        },
+        "own 10": {
+          "worlds": 160,
+          "hold_the_truth": 154
+        }
+      },
+      "near_0_or_1": {
+        "worlds": 102,
+        "hold_the_truth": 95
+      },
+      "sides": {
+        "right": 144,
+        "wrong": 0,
+        "not shown": 16
+      },
+      "far_from_the_bar": {
+        "worlds": 120,
+        "right": 120
+      },
+      "settings": {
+        "as on NEU-DET, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 16,
+            "not shown": 4
+          },
+          "truth": {
+            "least": 0.003,
+            "mean": 0.201,
+            "most": 0.522
+          },
+          "frame": 0.506
+        },
+        "as on NEU-DET, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 13,
+          "said": {
+            "above": 19,
+            "below": 1
+          },
+          "truth": {
+            "least": 0.219,
+            "mean": 0.85,
+            "most": 0.989
+          }
+        },
+        "as on NEU-DET, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.956,
+            "mean": 0.987,
+            "most": 0.992
+          }
+        },
+        "as on NEU-DET, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.986,
+            "mean": 0.989,
+            "most": 0.993
+          }
+        },
+        "harder, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 19,
+            "not shown": 1
+          },
+          "truth": {
+            "least": 0.002,
+            "mean": 0.125,
+            "most": 0.464
+          },
+          "frame": 0.488
+        },
+        "harder, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 1,
+          "said": {
+            "below": 4,
+            "not shown": 10,
+            "above": 6
+          },
+          "truth": {
+            "least": 0.081,
+            "mean": 0.501,
+            "most": 0.793
+          }
+        },
+        "harder, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 13,
+          "said": {
+            "above": 19,
+            "not shown": 1
+          },
+          "truth": {
+            "least": 0.376,
+            "mean": 0.893,
+            "most": 0.99
+          }
+        },
+        "harder, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.982,
+            "mean": 0.988,
+            "most": 0.991
+          }
+        }
+      }
+    },
+    "pits at cr7_det": {
+      "widths": {
+        "named": 3.892,
+        "no label": 3.066,
+        "own 1": 1.63,
+        "own 3": 2.118,
+        "own 10": 2.457
+      },
+      "spreads": {
+        "named": 1.367,
+        "no label": 1.576,
+        "own 1": 1.0,
+        "own 3": 1.0,
+        "own 10": 1.251
+      },
+      "errors": {
+        "named": 1.446,
+        "no label": 1.918,
+        "own 1": 1.311,
+        "own 3": 1.108,
+        "own 10": 1.349
+      },
+      "intervals": {
+        "named": {
+          "worlds": 76,
+          "hold_the_truth": 75
+        },
+        "no label": {
+          "worlds": 160,
+          "hold_the_truth": 149
+        },
+        "own 1": {
+          "worlds": 160,
+          "hold_the_truth": 146
+        },
+        "own 3": {
+          "worlds": 160,
+          "hold_the_truth": 145
+        },
+        "own 10": {
+          "worlds": 160,
+          "hold_the_truth": 151
+        }
+      },
+      "near_0_or_1": {
+        "worlds": 84,
+        "hold_the_truth": 79
+      },
+      "sides": {
+        "right": 130,
+        "wrong": 0,
+        "not shown": 30
+      },
+      "far_from_the_bar": {
+        "worlds": 110,
+        "right": 110
+      },
+      "settings": {
+        "as on NEU-DET, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 17,
+            "not shown": 3
+          },
+          "truth": {
+            "least": 0.007,
+            "mean": 0.135,
+            "most": 0.514
+          },
+          "frame": 0.507
+        },
+        "as on NEU-DET, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 4,
+          "said": {
+            "below": 2,
+            "above": 11,
+            "not shown": 7
+          },
+          "truth": {
+            "least": 0.162,
+            "mean": 0.683,
+            "most": 0.97
+          }
+        },
+        "as on NEU-DET, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 15,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.754,
+            "mean": 0.935,
+            "most": 0.991
+          }
+        },
+        "as on NEU-DET, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 20,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.985,
+            "mean": 0.988,
+            "most": 0.991
+          }
+        },
+        "harder, 0 carried": {
+          "carried": 0.0,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 20
+          },
+          "truth": {
+            "least": 0.002,
+            "mean": 0.103,
+            "most": 0.288
+          },
+          "frame": 0.477
+        },
+        "harder, 0.5 carried": {
+          "carried": 0.5,
+          "worlds": 20,
+          "load": 0,
+          "said": {
+            "below": 9,
+            "not shown": 9,
+            "above": 2
+          },
+          "truth": {
+            "least": 0.044,
+            "mean": 0.322,
+            "most": 0.684
+          }
+        },
+        "harder, 1 carried": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 2,
+          "said": {
+            "above": 8,
+            "not shown": 11,
+            "below": 1
+          },
+          "truth": {
+            "least": 0.376,
+            "mean": 0.61,
+            "most": 0.953
+          }
+        },
+        "harder, 1 carried, same kinds": {
+          "carried": 1.0,
+          "worlds": 20,
+          "load": 19,
+          "said": {
+            "above": 20
+          },
+          "truth": {
+            "least": 0.885,
+            "mean": 0.967,
+            "most": 0.992
+          }
+        }
+      }
+    }
+  },
+  "seconds": 5268.1,
+  "environment_locked": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "pandas": "3.1.2"
+  },
+  "units_sha256": "9e8f1084b761783508390f3b0e10dc8bbd628b38f6d3503d211294c8c5da4f59",
+  "code": {
+    "experiments/strips/run_outside_names.py": "e6ed5070a22fe6612cba59df5f0811c03fe35d009a4d2d571aa700285bc07b97",
+    "experiments/strips/run_strip_audit.py": "3e55bd491282a2b565e91d708a0a526ce331858a074e26383718e28c1d5e9ab0",
+    "experiments/neu/registered_run.py": "76ce0d3dfe919dd608cda08c01778f650665cdb1cb924d4c95abc91faa0cd4a0",
+    "steeldefect_perception/outside.py": "6ff7c663975cc44729ac07d2eea25928b907ebdfa4b66bfde94b88e83f201e87",
+    "steeldefect_perception/invented.py": "24602e57b69a4ab418e20056c8e7ed4e80d18f699229783e78575b31b8a8c3f0",
+    "steeldefect_perception/strips.py": "03f6927e35688c7d6e401d17734d9a45f34704fbddd61fb9a41ee38dd1e45c52",
+    "steeldefect_perception/photographs.py": "7f47efe0d836dacdb8f825f4a9f99c31dc533ecb9d5f1e01fa95b569671877a2",
+    "steeldefect_perception/backbones.py": "2bdd013983b6a2c453370f965d31c4f7f3832aec72fa83d0fe28d34caa69fe94",
+    "steeldefect_perception/protocol.py": "953f341cebf6c5046eeb6573e81bc1554dbbdcda0194a5f596535143e86a4f59",
+    "steeldefect_monitoring/novelty.py": "9f7807639b94238ac219b15b76844186118e3df27e8bba8048feb333dec894e6",
+    "steeldefect_simulator/neardup.py": "55cfd16c74f58e43767660f3f539952342565ee7cba6a48121b0626f49561b2c"
+  }
+}
