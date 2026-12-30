@@ -330,7 +330,9 @@ give chances that are not the plan's. Each row that it quotes carries its table 
 names the tables behind what it computes. `--json` gives the same facts and the same warnings to a
 program, so whatever is written from the file can be checked against the store. A rollback made by
 hand in the registry leaves no row there: the file says what the store had last recorded of
-`@champion`, not what it was.
+`@champion`, not what it was. From a Spark session whose zone has summer time, a time of the hour
+that its end repeats is taken as the earlier of the two, and two events of that hour may be told in
+the wrong order.
 
 No model is loaded, and no label nor table of the simulator's truth is read. One thing shows
 through: on a coil of the pool, an image that did not teach the severity model lies under a scrap

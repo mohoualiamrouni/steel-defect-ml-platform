@@ -138,10 +138,21 @@ def test_a_store_that_is_not_there_is_not_made_by_reading_it(tmp_path):
     (pd.Timestamp("2026-03-02 07:00:00"), "Europe/Paris", "2026-03-02T06:00:00+00:00"),   # Spark
     (pd.Timestamp("2026-07-02 08:00:00"), "Europe/Paris", "2026-07-02T06:00:00+00:00"),
     (pd.Timestamp("2026-03-02 06:00:00"), None, "2026-03-02T06:00:00+00:00"),
+    # the hour that the end of summer time repeats: the first of the two, unless the text says
+    (pd.Timestamp("2026-10-25 01:59:59"), "Europe/Paris", "2026-10-24T23:59:59+00:00"),
+    (pd.Timestamp("2026-10-25 02:30:00"), "Europe/Paris", "2026-10-25T00:30:00+00:00"),
+    (pd.Timestamp("2026-10-25 03:00:00"), "Europe/Paris", "2026-10-25T02:00:00+00:00"),
+    ("2026-10-25T02:30:00+01:00", "Europe/Paris", "2026-10-25T01:30:00+00:00"),
     (None, None, None), (pd.NaT, "Europe/Paris", None), (float("nan"), None, None)])
 def test_a_time_of_either_store_is_read_in_utc(value, zone, utc):
     read = in_utc(value, zone)
     assert (read if read is None else read.isoformat()) == utc
+
+
+def test_a_time_that_no_clock_of_its_zone_showed_is_refused():
+    """Spark cannot give one: the zone is not that of the session, or the time was made up."""
+    with pytest.raises(Exception, match="2026-03-29 02:30:00"):     # pytz's own, or a ValueError
+        in_utc(pd.Timestamp("2026-03-29 02:30:00"), "Europe/Paris")
 
 
 def test_the_time_zone_of_a_store_is_that_of_its_spark_session(store):

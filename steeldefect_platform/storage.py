@@ -227,11 +227,15 @@ def time_zone(store: Any) -> Optional[str]:
 
 def in_utc(value: Any, zone: Optional[str] = None) -> Optional[pd.Timestamp]:
     """A time read back from either store, in UTC; None for NULL. SQLite returns text with its UTC
-    offset; Spark returns a naive Timestamp in its session's time zone (``zone``)."""
+    offset; Spark returns a naive Timestamp in its session's time zone (``zone``). In the hour that
+    the end of summer time repeats, such a Timestamp is that of two times, and the earlier one is
+    returned: a session in UTC tells them apart."""
     if value is None or (not isinstance(value, str) and pd.isna(value)):
         return None
     stamp = pd.Timestamp(value)
-    return (stamp.tz_localize(zone or "UTC") if stamp.tzinfo is None else stamp).tz_convert("UTC")
+    if stamp.tzinfo is None:
+        stamp = stamp.tz_localize(zone or "UTC", ambiguous=True)
+    return stamp.tz_convert("UTC")
 
 
 def read_only_address(path: PurePath) -> str:
