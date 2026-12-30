@@ -243,6 +243,7 @@ def test_a_complaint_at_a_defect_finds_its_piece_and_what_taught_the_models(loop
         coil, place = world.coil_of[image], world.position[image]
         found = case_facts.case_file(looped.store, case_facts.Complaint(
             RUN, coil, *place, tolerance_m=0.01))
+        assert found["D3"]["plans_at_fault"] == []
         near = {e["known"]["segmentation_id"]: e for e in found["D2"]["defects_at_the_place"]}
         mine = near[d.segmentation_id]
         assert mine["distance_m"] == pytest.approx(0, abs=1e-3)

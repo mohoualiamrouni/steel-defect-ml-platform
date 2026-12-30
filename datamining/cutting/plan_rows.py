@@ -14,6 +14,8 @@ import hashlib
 import json
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+import pandas as pd
+
 from datamining.cutting.constraints import CuttingConstraints
 from datamining.cutting.guillotine_optimizer import CuttingPlan
 from steeldefect_platform.contract import (
@@ -105,9 +107,10 @@ def bring_up_to_date(store, tables: Sequence[str] = (PLANS_TABLE, PLAN_PIECES_TA
 
     They were all planned at the predicted severities, each with one cut fewer than it has pieces.
     The first solver had no cost of a cut, and the cost that the second one was given is not on
-    record: it stays NULL, and so does the net value. Without a defect in the OBT, a plan's source
-    stays NULL, which the contract reports. A plan that the table holds twice, or that has no
-    ``plan_id``, is left as it is: no key names it, and the contract reports it too."""
+    record: it stays NULL, and so does the net value. So does what follows from a number of pieces
+    or a value that a plan does not state. Without a defect in the OBT, a plan's source stays NULL,
+    which the contract reports. A plan that the table holds twice, or that has no ``plan_id``, is
+    left as it is: no key names it, and the contract reports it too."""
     for table in tables:
         ensure_table(store, table)
     old = store.query(f"SELECT p.plan_id, p.coil_id, p.n_pieces, p.total_value, p.solver"
@@ -126,10 +129,12 @@ def bring_up_to_date(store, tables: Sequence[str] = (PLANS_TABLE, PLAN_PIECES_TA
     of_coil = coil_sources(store)
     rows = []
     for plan in old.itertuples(index=False):
-        free = plan.solver == FIRST_SOLVER
-        rows.append({"plan_id": plan.plan_id, "policy": POINT, "n_cuts": int(plan.n_pieces) - 1,
+        free, uncounted = plan.solver == FIRST_SOLVER, pd.isna(plan.n_pieces)
+        rows.append({"plan_id": plan.plan_id, "policy": POINT,
+                     "n_cuts": None if uncounted else int(plan.n_pieces) - 1,
                      "cut_cost": 0.0 if free else None,
-                     "net_value": float(plan.total_value) if free else None,
+                     "net_value": float(plan.total_value) if free and pd.notna(plan.total_value)
+                     else None,
                      "source_version": source_of(sources.get(plan.coil_id, []),
                                                  of_coil.get(plan.coil_id))})
     store.update(PLANS_TABLE, rows, keys=("plan_id",))

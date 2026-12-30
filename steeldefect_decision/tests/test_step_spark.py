@@ -167,6 +167,7 @@ def test_the_step_plans_on_delta_beside_the_plans_of_an_older_schema(spark, tmp_
     assert sum(s["pieces"] for s in found["D3"]["sold_in_the_run"]) == \
         (whole[1]["grade"] != "scrap").sum()
     assert 0 < sum(s["pieces"] for s in found["D3"]["sold_to_the_customer"])
+    assert found["D3"]["plans_at_fault"] == []
     assert not any(d["judged_the_promotion"] for d in found["D2"]["defects_at_the_place"])
     assert f"`models:/{config.severity_name}/1`" in case.render(found)
     assert json.loads(case.as_json(found))["D2"]["coil"]["key"] == {"coil_id": coil}
