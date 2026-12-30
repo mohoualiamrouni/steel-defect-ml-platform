@@ -539,7 +539,8 @@ def test_a_coil_with_one_defect_is_not_said_to_have_several(store):
     assert "- The inspection recorded 1 defect on it, on `L`" in _text(store, coil="C2", x=10.0)
 
 
-def test_a_coil_without_a_recorded_defect_is_said_to_have_none(store):
+def a_coil_without_a_defect(store):
+    """The coil C3, planned by the run ``second`` in one piece."""
     store.append(contract.COILS_TABLE, [
         {"coil_id": "C3", "length_m": 10.0, "width_m": 1.0, "source_version": SIMULATED}])
     plan, _, _ = _plan("second", "C2", 2, 1, 3.5)
@@ -551,6 +552,10 @@ def test_a_coil_without_a_recorded_defect_is_said_to_have_none(store):
          **{value: 10.0 for value in ("total_value", "net_value", "expected_value")}}])
     store.append(contract.PLAN_PIECES_TABLE, [whole])
     assert contract.violations(store) == []
+
+
+def test_a_coil_without_a_recorded_defect_is_said_to_have_none(store):
+    a_coil_without_a_defect(store)
     found = _file(store, coil="C3", x=5.0)
     assert found["D2"]["nearest_defect"] is None and found["D2"]["inspection"]["first_ts"] is None
     assert found["D3"]["plans_at_fault"] == []
@@ -603,7 +608,7 @@ def test_a_scrapped_piece_is_not_said_to_be_sold(store):
     (0.7 - 0.5, 2, (0.2,), "0.20"),                     # 0.19999999999999996: no figure of it
     (float("inf"), 2, (0.2,), "inf"), (None, 2, (0.2,), "not stated")])
 def test_a_figure_is_not_rounded_across_the_limit_beside_it(value, digits, limits, printed):
-    assert case._figure(value, digits, *limits) == printed
+    assert case.figure(value, digits, *limits) == printed
 
 
 def test_the_figures_of_a_file_stay_on_their_side_of_its_limits(store):

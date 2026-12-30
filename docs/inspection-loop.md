@@ -293,13 +293,13 @@ coil and across it. The place is known to within `--tolerance` (1 m by default),
 what the customer wrote, and `--output FILE` writes the file there, in UTF-8. The command opens the
 store to read it, and changes nothing there.
 
-- **The problem (D2)**: the coil, the pieces that the tolerance reaches and what became of them, and
-  the defects recorded there and elsewhere on these pieces, as the plan knew them: their likeliest
-  class, their severity with its interval, and whether their image taught either model or served
-  the A/B gate to judge the promotion of the classifier. Where nothing is recorded, the file says so
-  and names the nearest defect that is.
-- **What else was sold (D3)**: the coil's other pieces one by one; then, by quality, those of all
-  the customer's coils in the run and those of the whole run, with how many of them the models
+- **The problem (D2)**: the coil, the pieces that the tolerance reaches, what the plan made of them,
+  and the defects recorded there and elsewhere on these pieces, as the plan knew them: their
+  likeliest class, their severity with its interval, and whether their image taught either model or
+  served the A/B gate to judge the promotion of the classifier. Where nothing is recorded, the file
+  says so and names the nearest defect that is.
+- **What else was sold (D3)**: the coil's other sold pieces one by one; then, by quality, those of
+  all the customer's coils in the run and those of the whole run, with how many of them the models
   expected to be worse than they were sold for. If the contract of the tables finds that the rows of
   another plan of the run do not agree, the plan is named before these totals, with what is found
   and whether its coil is this customer's. No other customer is named.
@@ -328,8 +328,8 @@ again. It refuses a plan that does not say which defects it was made from (P3's)
 not agree, as when its run stopped on its way: it would find no defect where one is recorded, or
 give chances that are not the plan's. Each row that it quotes carries its table and its key, and it
 names the tables behind what it computes. `--json` gives the same facts and the same warnings to a
-program, so whatever is written from the file can be checked against the store. A rollback made by
-hand in the registry leaves no row there: the file says what the store had last recorded of
+program, so each figure that is written from the file can be checked against the store. A rollback
+made by hand in the registry leaves no row there: the file says what the store had last recorded of
 `@champion`, not what it was. From a Spark session whose zone has summer time, a time of the hour
 that its end repeats is taken as the earlier of the two, and two events of that hour may be told in
 the wrong order.

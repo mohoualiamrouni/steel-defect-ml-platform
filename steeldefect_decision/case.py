@@ -16,7 +16,7 @@ import math
 import sqlite3
 import sys
 from pathlib import Path
-from typing import Any, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -37,15 +37,15 @@ RULES = {
            "likeliest class, a piece has that of its worst defect, and no chance is asked for"}
 
 
-def _said(value: Any, spec: str = "") -> str:
+def stated(value: Any, spec: str = "") -> str:
     return "not stated" if value is None else format(value, spec)
 
 
-def _figure(value: Optional[float], digits: int, *limits: Optional[float]) -> str:
+def figure(value: Optional[float], digits: int, *limits: Optional[float]) -> str:
     """A number with this many decimals, or with more, up to nine, if it would else seem to reach a
     limit that it is read against: 0.8997, and not 0.900, where a chance of 0.9 is asked for."""
     if value is None:
-        return _said(value)
+        return stated(value)
     for more in range(digits, 10):
         printed = f"{value:.{more}f}"
         if all(np.sign(float(printed) - limit) == np.sign(value - limit)
@@ -54,22 +54,21 @@ def _figure(value: Optional[float], digits: int, *limits: Optional[float]) -> st
     return f"{value:.{digits}f}"                                  # as good as at the limit
 
 
-def _many(n: int, what: str) -> str:
+def many(n: int, what: str) -> str:
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
-def _one_line(text: str) -> str:
+def one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-def _table(head: Sequence[str], lines: Sequence[Sequence[str]]) -> List[str]:
+def table_of(head: Sequence[str], lines: Sequence[Sequence[str]]) -> List[str]:
     return ["", *(f"| {' | '.join(cells)} |" for cells in (head, ["---"] * len(head), *lines)), ""]
 
 
-def _likeliest(known: Row) -> str:
+def likeliest(known: Row) -> Tuple[str, float]:
     """The class that the plan's classifier found the likeliest, and its probability."""
-    name, chance = max(json.loads(known["class_probabilities"]).items(), key=lambda kv: kv[1])
-    return f"{name} ({chance:.2f})"
+    return max(json.loads(known["class_probabilities"]).items(), key=lambda kv: kv[1])
 
 
 def _defect_table(case: Mapping[str, Any], defects: Sequence[Mapping[str, Any]]) -> List[str]:
@@ -77,25 +76,43 @@ def _defect_table(case: Mapping[str, Any], defects: Sequence[Mapping[str, Any]])
     limits, lines = case["D4"]["severity_below"].values(), []
     for d in defects:
         known, place, piece = d["known"], d["place"], d["piece"]
-        severity, low, high = (_figure(known[of], 2, *limits)
+        severity, low, high = (figure(known[of], 2, *limits)
                                for of in ("severity", "severity_lo", "severity_hi"))
+        name, chance = likeliest(known)
         lines.append([
             known["segmentation_id"], f"{place['pos_x_m']:.2f}, {place['pos_y_m']:.2f}",
-            _figure(d["distance_m"], 2, within), f"{piece['piece_idx']}, {piece['grade']}",
-            _likeliest(known), f"{severity} ({low} to {high})", f"{known['p_scrap']:.3f}",
+            figure(d["distance_m"], 2, within), f"{piece['piece_idx']}, {piece['grade']}",
+            f"{name} ({chance:.2f})", f"{severity} ({low} to {high})", f"{known['p_scrap']:.3f}",
             place["image_id"], said[d["taught"]["classifier"]], said[d["judged_the_promotion"]],
             said[d["taught"]["severity_model"]]])
-    return _table(("defect", "place (m)", "distance (m)", "piece",
-                   "likeliest class (its probability)",
-                   "severity if of that class (nominal 90% interval)", "chance of scrap", "image",
-                   "taught the classifier", "judged its promotion", "taught the severity model"),
-                  lines)
+    return table_of(("defect", "place (m)", "distance (m)", "piece",
+                     "likeliest class (its probability)",
+                     "severity if of that class (nominal 90% interval)", "chance of scrap", "image",
+                     "taught the classifier", "judged its promotion", "taught the severity model"),
+                    lines)
 
 
 def _where(piece: Row) -> Tuple[str, str]:
     """A piece's extent, along the coil and across it."""
     return (f"{piece['x0_m']:.2f} to {piece['x1_m']:.2f}",
             f"{piece['y0_m']:.2f} to {piece['y1_m']:.2f}")
+
+
+def coil_of(case: Mapping[str, Any]) -> str:
+    """What the store states of the coil."""
+    coil = case["D2"]["coil"]
+    return (f"{stated(coil['length_m'])} m by {stated(coil['width_m'])} m, steel grade "
+            f"{stated(coil['grade'])}, customer {stated(coil['customer'])}")
+
+
+def recorded_on(case: Mapping[str, Any]) -> str:
+    """What the inspection recorded on the coil: how much, on which lines and when."""
+    seen = case["D2"]["inspection"]
+    return (f"The inspection recorded {many(seen['recorded_defects'], 'defect')} on it"
+            + (f", on {', '.join(f'`{line}`' for line in seen['lines'])}, from "
+               f"{seen['first_ts']} to {seen['last_ts']}." if seen["recorded_defects"] else ".")
+            + (f" It recorded groups of defects too, which have no place and which the plan does "
+               f"not use: {seen['recorded_groups']}." if seen["recorded_groups"] else ""))
 
 
 def _the_place(case: Mapping[str, Any]) -> List[str]:
@@ -106,7 +123,7 @@ def _the_place(case: Mapping[str, Any]) -> List[str]:
                f"images: `obt_segmentations`")
     for p in problem["pieces"]:
         piece, far = p["piece"], p["distance_m"]
-        at = "holds" if far <= ON_THE_CUT_M else f"is {_figure(far, 2, within)} m from"
+        at = "holds" if far <= ON_THE_CUT_M else f"is {figure(far, 2, within)} m from"
         along, across = _where(piece)
         lines.append(
             f"- Piece {piece['piece_idx']} {at} the place: {along} m along, {across} m across, "
@@ -126,7 +143,7 @@ def _the_place(case: Mapping[str, Any]) -> List[str]:
                      f"{notes['missed']}")
         nearest = problem["nearest_defect"]
         if nearest is not None:
-            piece, far = nearest["piece"], _figure(nearest["distance_m"], 2, within)
+            piece, far = nearest["piece"], figure(nearest["distance_m"], 2, within)
             lines.append(f"- The nearest recorded defect of the coil is {far} m away, on piece "
                          f"{piece['piece_idx']} ({piece['grade']}). {nearest['known'].address}")
         lines.append("")
@@ -137,11 +154,11 @@ def _the_place(case: Mapping[str, Any]) -> List[str]:
 
 
 def _totals(sold: Sequence[Mapping[str, Any]]) -> List[str]:
-    return _table(("sold as", "pieces", "area (m²)", "with a recorded defect",
-                   "of these, expected to be worse"),
-                  [[s["quality"], str(s["pieces"]), _said(s["area_m2"], ".1f"),
-                    str(s["with_a_recorded_defect"]), _said(s["expected_worse"], ".2f")
-                    if s["with_a_recorded_defect"] else "not asked"] for s in sold])
+    return table_of(("sold as", "pieces", "area (m²)", "with a recorded defect",
+                     "of these, expected to be worse"),
+                    [[s["quality"], str(s["pieces"]), stated(s["area_m2"], ".1f"),
+                      str(s["with_a_recorded_defect"]), stated(s["expected_worse"], ".2f")
+                      if s["with_a_recorded_defect"] else "not asked"] for s in sold])
 
 
 def _what_was_sold(case: Mapping[str, Any]) -> List[str]:
@@ -153,13 +170,13 @@ def _what_was_sold(case: Mapping[str, Any]) -> List[str]:
         piece, n = p["piece"], p["recorded_defects"]
         lines.append([str(piece["piece_idx"]), *_where(piece), f"{piece['area_m2']:.1f}",
                       piece["grade"], str(n),
-                      _figure(piece["grade_chance"], 3, case["D4"]["chance_asked"]) if n
+                      figure(piece["grade_chance"], 3, case["D4"]["chance_asked"]) if n
                       else "not asked"])
     of_the_coil = ["No other piece of this coil was sold.", ""] if not others else [
         f"Sold from this coil, besides the pieces above (`cutting_plan_pieces`, "
         f"plan_id={case['D4']['plan']['plan_id']}):",
-        *_table(("piece", "along (m)", "across (m)", "area (m²)", "sold as", "recorded defects",
-                 "chance that it holds that quality"), lines)]
+        *table_of(("piece", "along (m)", "across (m)", "area (m²)", "sold as", "recorded defects",
+                   "chance that it holds that quality"), lines)]
     of_the_customer = [] if customer is None else [
         f"Sold from all the coils of {customer} in the run `{run}`, this one included:",
         *_totals(case["D3"]["sold_to_the_customer"])]
@@ -169,32 +186,43 @@ def _what_was_sold(case: Mapping[str, Any]) -> List[str]:
     of_the_plans = [] if not at_fault else [
         f"The contract of the tables finds a fault in these plans of the run `{run}`. "
         f"{case['notes']['faults']}",
-        *_table(("plan", "a coil of this customer", "found"), at_fault)]
+        *table_of(("plan", "a coil of this customer", "found"), at_fault)]
     return [*of_the_coil, *of_the_plans, *of_the_customer,
             f"Sold from all the coils of the run `{run}`:",
             *_totals(case["D3"]["sold_in_the_run"]),
             "What is expected comes from the chances of the plan, whose limits D4 gives.", ""]
 
 
-def _the_promise(case: Mapping[str, Any]) -> List[str]:
-    """The plan's rule, and the chances that it saw for the pieces at the place."""
-    promised, lines = case["D4"], []
-    plan, asked = promised["plan"], promised["chance_asked"]
-    rule = RULES[plan["policy"]].format(asked=_said(asked, "g"))
+def rule_of(case: Mapping[str, Any]) -> str:
+    """How the plan gives a piece its quality."""
+    promised = case["D4"]
+    rule = RULES[promised["plan"]["policy"]].format(asked=stated(promised["chance_asked"], "g"))
     limits = ", ".join(f"{quality} below {limit:g}"
                        for quality, limit in promised["severity_below"].items())
+    return (f"{rule}. A piece on which no defect was recorded is sold as "
+            f"{next(iter(promised['severity_below']))}. The qualities by severity: {limits}, and "
+            f"scrap from there on.")
+
+
+def chances_of(case: Mapping[str, Any]) -> List[str]:
+    """The table of the chances that the plan saw for the pieces at the place."""
+    asked, lines = case["D4"]["chance_asked"], []
     for p in case["D2"]["pieces"]:
         of = p["chances"]
         lines.append([str(p["piece"]["piece_idx"]), p["piece"]["grade"],
                       str(p["recorded_defects"]),
                       *(["not asked"] * 3 if of is None else
-                        [_figure(of[q], 3, asked) for q in "ABC"])])
+                        [figure(of[q], 3, asked) for q in "ABC"])])
+    return table_of(("piece", "in the plan", "recorded defects", "chance of A", "of B or better",
+                     "of C or better"), lines)
+
+
+def _the_promise(case: Mapping[str, Any]) -> List[str]:
+    """The plan's rule, and the chances that it saw for the pieces at the place."""
+    plan = case["D4"]["plan"]
     return [f"- The run `{plan['run_id']}` wrote the plan on {plan['created_ts']}. {plan.address}",
-            f"- Its policy is `{plan['policy']}`: {rule}. A piece on which no defect was recorded "
-            f"is sold as {next(iter(promised['severity_below']))}. The qualities by severity: "
-            f"{limits}, and scrap from there on.",
-            *_table(("piece", "in the plan", "recorded defects", "chance of A", "of B or better",
-                     "of C or better"), lines), case["notes"]["chances"], ""]
+            f"- Its policy is `{plan['policy']}`: {rule_of(case)}", *chances_of(case),
+            case["notes"]["chances"], ""]
 
 
 def _the_models(case: Mapping[str, Any]) -> List[str]:
@@ -213,9 +241,9 @@ def _the_models(case: Mapping[str, Any]) -> List[str]:
     for move in promised["champion_moves"]:
         when, kind, status, detail = move_of(move)
         later = "" if when <= pd.Timestamp(plan["created_ts"]) else ", after the plan"
-        why = f", for the reason `{_one_line(move['reason'])}`" if move.values.get("reason") else ""
+        why = f", for the reason `{one_line(move['reason'])}`" if move.values.get("reason") else ""
         lines.append(f"- Move of `@champion` on {when.isoformat()}{later} ({kind}, {status}): "
-                     f"`{_one_line(_said(detail))}`{why}. {move.address}")
+                     f"`{one_line(stated(detail))}`{why}. {move.address}")
     lines.append(f"- {notes['moves']}")
     if promised["other_plans_of_the_coil"]:
         lines.append(f"- The store also holds other plans of this coil, "
@@ -224,48 +252,43 @@ def _the_models(case: Mapping[str, Any]) -> List[str]:
     return lines
 
 
-def _the_drift(case: Mapping[str, Any]) -> List[str]:
-    """What the drift checks said of the coil's campaigns."""
+def drift_of(case: Mapping[str, Any]) -> List[Tuple[str, str]]:
+    """What the drift checks said of the coil's campaigns, and where the row of each is."""
     unchecked, lines = list(case["D2"]["inspection"]["campaigns"]), []
     for c in case["D4"]["drift_checks"]:
         coil, check = c["coil"], c["check"]
-        found = (f"on {_said(check['checked_ts'])}: {'an alarm' if check['drift'] else 'no alarm'} "
-                 f"(p = {_figure(check['p_value'], 4, check['alpha'])}, level "
-                 f"{_said(check['alpha'])}), with {_many(coil['n_drawn'], 'image')} of this coil. "
-                 f"{check.address}")
+        found = (f"on {stated(check['checked_ts'])}: "
+                 f"{'an alarm' if check['drift'] else 'no alarm'} "
+                 f"(p = {figure(check['p_value'], 4, check['alpha'])}, level "
+                 f"{stated(check['alpha'])}), with {many(coil['n_drawn'], 'image')} of this coil.")
         its = coil["cohort"] if coil["role"] == "current" else check["reference_cohort"]
         unchecked = [campaign for campaign in unchecked if campaign != its]
-        lines.append(f"- Its campaign `{its}` was checked for drift against "
-                     f"`{check['reference_cohort']}` {found}" if coil["role"] == "current" else
-                     f"- Its campaign `{its}` was the reference that `{coil['cohort']}` was "
-                     f"checked against {found}")
-    lines += [f"- Its campaign `{campaign}` was not checked for drift." for campaign in unchecked]
-    return [*(lines or ["- The inspection gives this coil no campaign, and no drift check looked "
-                        "at it."]), f"- {case['notes']['drift']}"]
+        lines.append((f"Its campaign `{its}` was checked for drift against "
+                      f"`{check['reference_cohort']}` {found}" if coil["role"] == "current" else
+                      f"Its campaign `{its}` was the reference that `{coil['cohort']}` was "
+                      f"checked against {found}", f" {check.address}"))
+    lines += [(f"Its campaign `{campaign}` was not checked for drift.", "")
+              for campaign in unchecked]
+    return lines or [("The inspection gives this coil no campaign, and no drift check looked at "
+                      "it.", "")]
 
 
 def render(case: Mapping[str, Any]) -> str:
     """A case file as Markdown, in the order of an 8D report."""
-    said, notes, coil = case["complaint"], case["notes"], case["D2"]["coil"]
-    seen = case["D2"]["inspection"]
+    said, notes = case["complaint"], case["notes"]
     lines = [
         f"# Case file: coil {said['coil_id']}, at {said['x_m']} m along and {said['y_m']} m across",
         "", f"{notes['sources']} The rows quoted here come from "
             f"{', '.join(f'`{s}`' for s in case['sources'])}.", "",
         "## D1, the team", "", "To be written by the quality team.", "",
         "## D2, the problem", "", notes["place"], "",
-        f"- In the customer's words: {_one_line(said['words']) or '(none given)'}",
-        f"- The coil: {_said(coil['length_m'])} m by {_said(coil['width_m'])} m, steel grade "
-        f"{_said(coil['grade'])}, customer {_said(coil['customer'])}. {coil.address}",
-        f"- The inspection recorded {_many(seen['recorded_defects'], 'defect')} on it"
-        + (f", on {', '.join(f'`{line}`' for line in seen['lines'])}, from {seen['first_ts']} to "
-           f"{seen['last_ts']}." if seen["recorded_defects"] else ".")
-        + (f" It recorded groups of defects too, which have no place and which the plan does not "
-           f"use: {seen['recorded_groups']}." if seen["recorded_groups"] else ""),
+        f"- In the customer's words: {one_line(said['words']) or '(none given)'}",
+        f"- The coil: {coil_of(case)}. {case['D2']['coil'].address}", f"- {recorded_on(case)}",
         *_the_place(case), notes["taught"], "",
         "## D3, what else was sold", "", notes["sold"], "", *_what_was_sold(case),
         "## D4, why the inspection promised this quality", "", *_the_promise(case),
-        *_the_models(case), *_the_drift(case), f"- {notes['cause']}", "",
+        *_the_models(case), *(f"- {line}{row}" for line, row in drift_of(case)),
+        f"- {notes['drift']}", f"- {notes['cause']}", "",
         "## D5 to D8", "", "To be written by the quality team.", "",
         "## How to check this file", "", notes["computed"]]
     return "\n".join(lines) + "\n"
@@ -288,9 +311,9 @@ def as_json(case: Mapping[str, Any]) -> str:
     return json.dumps(_strict(case), indent=2, allow_nan=False) + "\n"
 
 
-def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m steeldefect_decision.case",
-                                     description="What the store holds of a complaint.")
+def arguments(prog: str, description: str) -> argparse.ArgumentParser:
+    """The arguments of the commands on a complaint: its store, its plan and what is said of it."""
+    parser = argparse.ArgumentParser(prog=prog, description=description)
     parser.add_argument("folder", help="the folder of a run of python -m steeldefect_loop, whose "
                                        "coils python -m steeldefect_decision planned")
     parser.add_argument("--run", required=True, help="the run whose plan the coil was cut by")
@@ -301,18 +324,23 @@ def main(argv=None) -> int:
     parser.add_argument("--y", type=float, required=True,
                         help="metres across it, from the edge where the inspection counts 0")
     parser.add_argument("--tolerance", type=float, default=Complaint.tolerance_m,
-                        help="how far from the place the defect and its piece may be (m)")
+                        help="how far from the place the defect and its piece may be (m): "
+                             "%(default)g if it is not given")
     parser.add_argument("--words", default="", help="what the customer wrote")
-    parser.add_argument("--json", action="store_true", help="the facts as JSON")
     parser.add_argument("--output", help="write the file there, in UTF-8, instead of printing it")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def asked_for(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Dict[str, Any]:
+    """The case file that the arguments ask for. If there is none, the parser says why and
+    stops."""
     root = Path(args.folder) / "store"
     if not (root / "steeldefect.sqlite").is_file():
         parser.error(f"{args.folder} has no store/steeldefect.sqlite")
     complaint = Complaint(args.run, args.coil, args.x, args.y, args.tolerance, args.words)
     try:
         with contextlib.closing(SQLiteStore(root, read_only=True)) as store:
-            case = case_file(store, complaint)
+            return case_file(store, complaint)
     except KeyError as exc:
         parser.error(f"a row of the store names {exc}, which the store does not hold")
     except (LookupError, ValueError) as exc:
@@ -322,16 +350,28 @@ def main(argv=None) -> int:
                    "the next one that writes to it puts it right"
                    if (root / "steeldefect.sqlite-journal").exists() else "")
         parser.error(f"{args.folder} cannot be read: {exc}{writing}")
-    said = as_json(case) if args.json else render(case)
-    if args.output:
+
+
+def give(parser: argparse.ArgumentParser, text: str, output: Optional[str]) -> None:
+    """Write a text in the file that is asked for, or print it."""
+    if output:
         try:
-            Path(args.output).write_bytes(said.encode("utf-8"))
+            Path(output).write_bytes(text.encode("utf-8"))
         except OSError as exc:
-            parser.error(f"{args.output} cannot be written: {exc}")
-        return 0
+            parser.error(f"{output} cannot be written: {exc}")
+        return
     if hasattr(sys.stdout, "reconfigure"):     # a pipe on Windows takes no letter outside cp1252
         sys.stdout.reconfigure(encoding="utf-8")
-    print(said, end="")
+    print(text, end="")
+
+
+def main(argv=None) -> int:
+    parser = arguments("python -m steeldefect_decision.case",
+                       "What the store holds of a complaint.")
+    parser.add_argument("--json", action="store_true", help="the facts as JSON")
+    args = parser.parse_args(argv)
+    case = asked_for(parser, args)
+    give(parser, as_json(case) if args.json else render(case), args.output)
     return 0
 
 

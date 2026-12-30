@@ -4,8 +4,8 @@ A complaint names a coil, the run of the decision step whose plan it was cut by,
 known to within a tolerance. From the store alone, :func:`case_file` gathers the facts for three
 parts of an 8D report: the problem (D2), what else was sold with it (D3), and why the inspection
 promised this quality (D4). What a file quotes stays in a :class:`Row`, with the table and the key
-that hold it, and what it computes names its tables: whoever writes from the file, a person or a
-program, can be checked against the store.
+that hold it, and what it computes names its tables: each figure that a person or a program takes
+from the file can be checked against the store.
 
 No model is loaded, no label is read and nothing of the simulator's truth, and no cause is named:
 the store says what the inspection knew when it promised a quality, not why a defect was made. What
