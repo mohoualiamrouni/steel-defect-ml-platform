@@ -284,11 +284,18 @@ def test_the_plans_of_an_older_schema_get_what_is_known_of_them(store):
         f" VALUES (?, ?, ?, ?, ?)",
         [("first", "coil-1", 3, 80.0, "guillotine_dp_v1"),
          ("second", "coil-2", 2, 85.0, "guillotine_dp_v2"),
-         ("lost", "coil-9", 1, 90.0, "guillotine_dp_v1")])
+         ("lost", "coil-9", 1, 90.0, "guillotine_dp_v1"),
+         ("uncounted", "coil-9", None, 70.0, "guillotine_dp_v1"),
+         ("unvalued", "coil-9", 4, None, "guillotine_dp_v1")])
     store.db.execute(f"UPDATE {OBT_TABLE} SET source_version = 'other'"
                      f" WHERE segmentation_id = 's0'")
     assert contract.plan_violations(store) == []             # an older table: nothing to compare
-    assert plan_rows.bring_up_to_date(store) == 3
+    given, update = [], store.update
+    store.update = lambda table, rows, keys: (given.extend(rows), update(table, rows, keys))
+    assert plan_rows.bring_up_to_date(store) == 5
+    # SQLite makes NULL of a NaN, and Spark keeps it
+    assert {row["plan_id"]: row["net_value"] for row in given} == {
+        "first": 80.0, "second": None, "lost": 90.0, "uncounted": 70.0, "unvalued": None}
     assert store.columns(job.PLANS_TABLE) == [n for n, _ in ddl_columns(job.PLANS_TABLE)]
     got = store.query(f"SELECT plan_id, policy, n_cuts, cut_cost, net_value, source_version,"
                       f" config_json FROM {job.PLANS_TABLE}").set_index("plan_id")
@@ -299,6 +306,10 @@ def test_the_plans_of_an_older_schema_get_what_is_known_of_them(store):
     assert known["second"] == {"policy": "point", "n_cuts": 1, "cut_cost": None, "net_value": None,
                                "source_version": "ci-fixture", "config_json": None}
     assert known["lost"]["source_version"] is None and known["lost"]["net_value"] == 90.0
+    # what follows from a number that its row does not hold stays unknown, and stops nothing
+    of = {name: tuple(known[name][c] for c in ("policy", "n_cuts", "cut_cost", "net_value"))
+          for name in ("uncounted", "unvalued")}
+    assert of == {"uncounted": ("point", None, 0.0, 70.0), "unvalued": ("point", 3, 0.0, None)}
     assert plan_rows.bring_up_to_date(store) == 0
 
 
