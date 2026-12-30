@@ -287,7 +287,8 @@ def test_the_whole_text_of_a_file(store):
     found = _file(store, words="it cracks")
     expected = TEXT.replace("HEADER", HEADER)
     for name, said in found["notes"].items():
-        assert expected.count(name.upper()) == (name not in ("missed", "scrapped")), name
+        assert expected.count(name.upper()) == (
+            name not in ("missed", "scrapped", "faults")), name
         expected = expected.replace(name.upper(), said)
     assert case.render(found).split("\n") == expected.split("\n")
 
@@ -348,8 +349,8 @@ def _empty(table, column):
 #: read in the module, one that it forgets would be forgotten here too.
 NEEDED = {
     contract.PLAN_PIECES_TABLE: ("x0_m", "x1_m", "y0_m", "y1_m", "area_m2", "grade"),
-    contract.PLAN_DEFECTS_TABLE: ("piece_idx", "class_probabilities", "severity", "severity_lo",
-                                  "severity_hi", *GRADES),
+    contract.PLAN_DEFECTS_TABLE: ("piece_idx", "area_frac", "class_probabilities", "severity",
+                                  "severity_lo", "severity_hi", *GRADES),
     OBT_TABLE: ("image_id", "pos_x_m", "pos_y_m"),
     contract.CHAMPION_MOVES_TABLE: ("kind", "status", "moved_ts"),
     contract.DRIFT_COILS_TABLE: ("n_drawn",),
@@ -552,6 +553,7 @@ def test_a_coil_without_a_recorded_defect_is_said_to_have_none(store):
     assert contract.violations(store) == []
     found = _file(store, coil="C3", x=5.0)
     assert found["D2"]["nearest_defect"] is None and found["D2"]["inspection"]["first_ts"] is None
+    assert found["D3"]["plans_at_fault"] == []
     text = case.render(found)
     assert "- The inspection recorded 0 defects on it.\n" in text
     assert "- No defect is recorded within 1 m of the place." in text
@@ -681,15 +683,22 @@ def test_a_plan_of_p3_s_job_is_refused_and_does_not_get_in_the_way(store):
     (f"DELETE FROM {contract.PLAN_DEFECTS_TABLE} WHERE segmentation_id = 'i4-s0'",
      "5 of its 5 pieces and 4 defects, and its coil has 5"),
     (f"DELETE FROM {OBT_TABLE} WHERE segmentation_id = 'i4-s0'",
-     "5 defects, and its coil has 4: its run did not finish, the store lost rows, or the coil was "
-     "inspected again since$"),
+     "5 defects, and its coil has 4: its run did not finish, the store lost rows or holds one "
+     "twice, or the coil was inspected again since$"),
+    (f"INSERT INTO {contract.PLAN_DEFECTS_TABLE} SELECT * FROM {contract.PLAN_DEFECTS_TABLE}"
+     f" WHERE plan_id = 'second-C1' AND piece_idx = 4",
+     "5 of its 5 pieces and 6 defects, and its coil has 5"),
+    # one lost and another held twice: as many rows as the coil has defects
+    (f"UPDATE {contract.PLAN_DEFECTS_TABLE} SET segmentation_id = 'i1-s0'"
+     f" WHERE plan_id = 'second-C1' AND segmentation_id = 'i4-s0'",
+     "5 of its 5 pieces and 5 defects, and its coil has 5: its run did not finish"),
     (f"DROP TABLE {contract.PLAN_DEFECTS_TABLE}", "5 of its 5 pieces and 0 defects"),
     (f"DELETE FROM {contract.PLAN_PIECES_TABLE} WHERE piece_idx = 4", "4 of its 5 pieces"),
     (f"DROP TABLE {contract.PLAN_PIECES_TABLE}", "0 of its 5 pieces"),
     (f"ALTER TABLE {contract.PLANS_TABLE} DROP COLUMN run_id",
      "has no column run_id: this store is from before the decision step")])
-def test_a_plan_that_has_lost_rows_is_refused(store, lost, message):
-    """A stopped run leaves such plans: their file would say that nothing is recorded there."""
+def test_a_plan_that_has_lost_rows_or_holds_one_twice_is_refused(store, lost, message):
+    """Its file would say that nothing is recorded where a defect is, or count one twice."""
     store.db.execute(lost)
     with pytest.raises(LookupError, match=message):
         _file(store)
@@ -752,6 +761,155 @@ def test_a_run_is_not_mixed_with_one_whose_name_it_begins(store):
     assert [s["pieces"] for s in _file(store)["D3"]["sold_in_the_run"]] == [2, 2, 2]
 
 
+PIECES, KNOWN = contract.PLAN_PIECES_TABLE, contract.PLAN_DEFECTS_TABLE
+_OF_C2 = "WHERE plan_id = 'second-C2'"
+#: What the contract says of a plan.
+COUNTED = "plan(s) do not have the pieces they count, or are not worth their sum"
+SHARES = "plan(s) state shares of the grades that are not their pieces'"
+COVERED = "plan(s) have pieces that do not cover their coil"
+RECTANGLE = "piece(s) are not a rectangle of their plan's coil, or not of the area they state"
+ONE_PLAN = "plan(s) share their coil and their run with another"
+MISSING = "defect(s) of a coil are missing from its plan"
+IN_ITS_PIECE = "defect(s) do not lie in the piece that their row names"
+WORST = "piece(s) do not state the worst severities of their defects"
+UNSTATED = "plan(s) of the decision step lack a value that it always writes"
+A_VALUE = "defect(s) of a plan lack a value that the decision step always writes"
+
+
+def _done(store, change):
+    for statement in change.split(";"):
+        store.db.execute(statement.format(plans=contract.PLANS_TABLE, pieces=PIECES, known=KNOWN,
+                                          obt=OBT_TABLE, images=contract.IMAGES_TABLE,
+                                          of_c2=_OF_C2))
+
+
+def _said_of(plan, *found):
+    """What a file says of the plan of a coil of another customer."""
+    return {"plan_id": plan, "coil_id": plan.split("-")[-1], "of_the_customer": False,
+            "found": [f"{n} {what}" for n, what in found]}
+
+
+@pytest.mark.parametrize("change, found, pieces, with_defects", [
+    # the plan of C2 has two pieces, a C and a B, with a defect on each
+    ("DELETE FROM {pieces} {of_c2} AND piece_idx = 1",
+     [(1, COUNTED), (1, COVERED), (1, IN_ITS_PIECE)], (2, 1, 2), (0, 1, 2)),
+    ("DELETE FROM {pieces} {of_c2}", [(1, COUNTED), (2, IN_ITS_PIECE)], (2, 1, 1), (0, 1, 1)),
+    ("DELETE FROM {known} {of_c2} AND piece_idx = 0", [(1, MISSING)], (2, 2, 2), (0, 2, 1)),
+    ("DELETE FROM {known} {of_c2}", [(2, MISSING)], (2, 2, 2), (0, 1, 1)),
+    ("UPDATE {known} SET piece_idx = NULL {of_c2} AND piece_idx = 0", [(1, IN_ITS_PIECE)],
+     (2, 2, 2), (0, 2, 1)),
+    ("UPDATE {pieces} SET area_m2 = NULL {of_c2} AND piece_idx = 1",
+     [(1, COVERED), (1, RECTANGLE)], (2, 2, 2), (0, 2, 2)),
+    # the decision step states the share of each quality
+    ("UPDATE {plans} SET grade_B_frac = 0.4 {of_c2};"
+     " UPDATE {pieces} SET grade = NULL {of_c2} AND piece_idx = 1", [(1, SHARES)],
+     (2, 1, 2), (0, 1, 2)),
+    ("UPDATE {plans} SET n_pieces = NULL {of_c2}", [(1, UNSTATED)], (2, 2, 2), (0, 2, 2)),
+    ("UPDATE {known} SET area_frac = NULL {of_c2} AND piece_idx = 0", [(1, A_VALUE)], (2, 2, 2),
+     (0, 2, 2)),
+    # a table without keys may hold a row twice
+    ("INSERT INTO {pieces} SELECT * FROM {pieces} {of_c2} AND piece_idx = 1",
+     [(1, COUNTED), (1, COVERED)], (2, 3, 2), (0, 3, 2)),
+    ("INSERT INTO {plans} SELECT * FROM {plans} {of_c2}", [(2, ONE_PLAN)], (2, 3, 3), (0, 3, 3)),
+    # a run made again with other areas: stopped before its pieces, it leaves those of the first
+    # call; stopped before its defects, those of the first call on the pieces of the second,
+    # whether a cut has moved past one of them or not
+    ("UPDATE {plans} SET total_value = total_value + 1, net_value = net_value + 1 {of_c2}",
+     [(1, COUNTED)], (2, 2, 2), (0, 2, 2)),
+    ("UPDATE {pieces} SET x1_m = 36, area_m2 = 36, piece_value = 14.4 {of_c2} AND piece_idx = 0;"
+     " UPDATE {pieces} SET x0_m = 36, area_m2 = 14, piece_value = 9.8 {of_c2} AND piece_idx = 1;"
+     " UPDATE {plans} SET total_value = 24.2, net_value = 23.2 {of_c2}", [(1, IN_ITS_PIECE)],
+     (2, 2, 2), (0, 2, 2)),
+    ("UPDATE {pieces} SET max_severity = 0.56, sev_lo = 0.44, sev_hi = 0.6 {of_c2}"
+     " AND piece_idx = 0", [(1, WORST)], (2, 2, 2), (0, 2, 2)),
+    # its coil inspected again since: a defect of which its plan knew nothing
+    ("INSERT INTO {obt} (segmentation_id, coil_id, line_id, image_id, event_ts, date_key,"
+     " defect_kind, defect_type, source_version, pos_x_m, pos_y_m) SELECT 'j3-s0', coil_id,"
+     " line_id, image_id, event_ts, date_key, defect_kind, defect_type, source_version, 20.0, 0.5"
+     " FROM {obt} WHERE segmentation_id = 'j2-s0'", [(1, MISSING)], (2, 2, 2), (0, 2, 2)),
+    # the totals are right all the same, and nothing is said: the store has lost a defect's place
+    ("DELETE FROM {obt} WHERE segmentation_id = 'j2-s0'", [], (2, 2, 2), (0, 2, 2)),
+    # nor of the plan of a coil of the test, whose rows agree as those of another
+    ("UPDATE {images} SET split = 'test' WHERE coil_id = 'C2'", [], (2, 2, 2), (0, 2, 2)),
+    # the plans of the other runs are not looked at
+    ("DELETE FROM {pieces} WHERE plan_id IN ('first-C1', 'old-C1')", [], (2, 2, 2), (0, 2, 2))])
+def test_a_plan_of_another_coil_whose_rows_do_not_agree_is_counted_and_named(
+        store, change, found, pieces, with_defects):
+    """The totals follow the rows that the store holds: without a word they would seem to be those
+    of the run."""
+    _done(store, change)
+    others = _file(store)["D3"]
+    assert others["plans_at_fault"] == ([_said_of("second-C2", *found)] if found else [])
+    sold = others["sold_in_the_run"]
+    assert tuple(s["pieces"] for s in sold) == pieces
+    assert tuple(s["with_a_recorded_defect"] for s in sold) == with_defects
+
+
+@pytest.mark.parametrize("change, found", [
+    ("INSERT INTO {pieces} SELECT * FROM {pieces} WHERE plan_id = 'second-C1' AND piece_idx = 0",
+     [(1, COUNTED), (1, COVERED)]),
+    ("UPDATE {plans} SET total_value = total_value + 1, net_value = net_value + 1"
+     " WHERE plan_id = 'second-C1'", [(1, COUNTED)]),
+    ("UPDATE {known} SET piece_idx = 2 WHERE plan_id = 'second-C1' AND segmentation_id = 'i1-s0'",
+     [(1, IN_ITS_PIECE), (2, WORST)]),
+    # of a piece that is scrapped too: the file gives the chances that made it scrap
+    ("UPDATE {pieces} SET sev_hi = 0.72 WHERE plan_id = 'second-C1' AND piece_idx = 3",
+     [(1, WORST)])])
+def test_the_complaint_s_own_plan_is_refused_if_its_rows_do_not_agree(store, change, found):
+    """Its file would tell of a piece what is true of another. A file on another coil names it."""
+    _done(store, change)
+    said = _said_of("second-C1", *found)
+    with pytest.raises(LookupError) as refusal:
+        _file(store)
+    assert str(refusal.value) == ("the rows of the plan 'second-C1' do not agree: "
+                                  + "; ".join(said["found"]))
+    assert _file(store, coil="C2", x=10.0)["D3"]["plans_at_fault"] == [said]
+    assert _file(store, "first")["D3"]["plans_at_fault"] == []
+
+
+def test_the_plans_at_fault_are_told_before_the_totals(store):
+    head = "| plan | a coil of this customer | found |\n| --- | --- | --- |\n"
+    text = _text(store)
+    assert head not in text and case_facts.NOTES["faults"] not in text
+    # a run stopped after the plans of its last coils: they have a row, and no piece. The store has
+    # lost the row of the coil C3
+    store.append(contract.COILS_TABLE, [{"coil_id": "C4", "customer": "OEM_X"}])
+    for coil in ("C4", "C3"):
+        plan, _, _ = _plan("second", "C2", 2, 1, 3.5)
+        store.append(contract.PLANS_TABLE, [{**plan, "plan_id": f"second-{coil}", "coil_id": coil}])
+    _done(store, "DELETE FROM {pieces} {of_c2} AND piece_idx = 1")
+    text = _text(store)
+    assert "\nThe contract of the tables finds a fault in these plans of the run `second`. " \
+           f"{case_facts.NOTES['faults']}\n\n{head}" \
+           f"| second-C2 | no | 1 {COUNTED}; 1 {COVERED}; 1 {IN_ITS_PIECE} |\n" \
+           f"| second-C3 | not stated | 1 {COUNTED} |\n" \
+           f"| second-C4 | yes | 1 {COUNTED} |\n\n" \
+           "Sold from all the coils of OEM_X in the run `second`, this one included:\n" in text
+    told = case.as_json(_file(store))
+    assert [(p["coil_id"], p["of_the_customer"], len(p["found"]))
+            for p in json.loads(told)["D3"]["plans_at_fault"]] == [
+        ("C2", False, 3), ("C3", None, 1), ("C4", True, 1)]
+    assert "OEM_Y" not in text + told               # the file goes to one customer
+    # and in the file of a coil whose customer is not known, before those of the run
+    store.db.execute(f"UPDATE {contract.COILS_TABLE} SET customer = NULL WHERE coil_id = 'C1'")
+    text = _text(store)
+    assert text.index(head) < text.index("Sold from all the coils of the run `second`:")
+    assert text.count("| not stated | 1 ") == 3 and "OEM_" not in text
+
+
+def test_an_area_that_a_piece_does_not_state_is_not_left_out_of_a_sum(store):
+    """The area of the others would seem to be that of all."""
+    _done(store, "UPDATE {pieces} SET area_m2 = NULL {of_c2} AND piece_idx = 1")
+    found = _file(store)
+    assert "| B | 2 | not stated | 2 | 0.03 |" in case.render(found)
+    areas = {s["quality"]: s["area_m2"]
+             for s in json.loads(case.as_json(found))["D3"]["sold_in_the_run"]}
+    assert areas == {"A": 58.0, "B": None, "C": 44.0}
+    # nor is that of the only one of its quality
+    _done(store, "UPDATE {pieces} SET grade = 'D' {of_c2} AND piece_idx = 1")
+    assert "| D | 1 | not stated | 1 | 0.01 |" in _text(store)
+
+
 # -- the promise ----------------------------------------------------------------------------------
 
 def test_the_chances_of_a_piece_are_those_of_all_its_defects(store):
@@ -774,7 +932,8 @@ def test_no_model_vouches_for_a_piece_without_a_recorded_defect(store):
 def test_the_rule_is_that_of_the_plan(store):
     def rule(policy, promise, **settings):
         store.update(contract.PLANS_TABLE, [{"plan_id": "second-C1", **config_of(
-            CuttingConstraints(**settings), (100, 20), policy, promise)}], keys=("plan_id",))
+            CuttingConstraints(cut_cost=1.0, **settings), (100, 20), policy, promise)}],
+            keys=("plan_id",))
         [line] = [line for line in _text(store).split("\n") if line.startswith("- Its policy is ")]
         return line
 

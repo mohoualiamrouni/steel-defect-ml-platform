@@ -24,7 +24,7 @@ from datamining.cutting.plan_rows import settings_of
 from steeldefect_platform.contract import (
     CHAMPION_MOVES_TABLE, COILS_TABLE, DECISION_IMAGES_TABLE, DECISIONS_TABLE, DRIFT_COILS_TABLE,
     DRIFT_TABLE, IMAGES_TABLE, KEYS, MANIFEST_TABLE, PLAN_DEFECTS_TABLE, PLAN_PIECES_TABLE,
-    PLANS_TABLE,
+    PLANS_TABLE, plan_faults,
 )
 from steeldefect_platform.obt_schema import OBT_TABLE, table_columns
 from steeldefect_platform.storage import in_utc, time_zone
@@ -51,7 +51,16 @@ NOTES = {
               "classifier says of an image on which the A/B gate judged its promotion: it may have "
               "been chosen for that.",
     "sold": "Every piece of the run that is not scrap is taken as sold: the store does not say "
-            "what was delivered.",
+            "what was delivered. A coil of which the store holds no plan of this run is in no "
+            "total, and the file does not name it: the decision step plans none without a recorded "
+            "defect and none kept to test the models, and a plan may have been lost. A coil whose "
+            "customer the store does not state is in the totals of the run only. The pieces of a "
+            "plan that does not say which defects it was made from (P3's) count as pieces without "
+            "a recorded defect.",
+    "faults": "A plan at fault is left by a run that did not finish, by rows that were lost or are "
+              "held twice, by a new inspection of its coil, or by another job that planned under "
+              "the name of the run. The totals count its rows as the store holds them: they may be "
+              "too small, too large or right.",
     "chances": "A chance is what the models saw in the defects recorded on a piece, taken as "
                "independent. It allows for no defect that was not recorded, and for nothing that "
                "the severity model was not taught, such as the scrap bands of a simulated coil. "
@@ -72,9 +81,11 @@ NOTES = {
                 "computed: the distances, and what is said of the inspection, from "
                 "`obt_segmentations`; the chances and the counts of defects from "
                 "`cutting_plan_defects`; the totals from the `cutting_plans` of the run, their "
-                "`cutting_plan_pieces` and the customers of `coils`; whether an image taught a "
-                "model from `model_training_images`, and whether the gate judged the promotion of "
-                "the classifier on it from `ab_decision_images`."}
+                "`cutting_plan_pieces` and the customers of `coils`; the faults of these plans by "
+                "the checks of `steeldefect_platform/contract.py` that read no table but these, "
+                "`cutting_plan_defects` and `obt_segmentations`; whether an image taught a model "
+                "from `model_training_images`, and whether the gate judged the promotion of the "
+                "classifier on it from `ab_decision_images`."}
 #: What a file quotes of a row besides its key, by table: the columns that must hold a value for the
 #: file to say what it says, then those that it can do without.
 QUOTED: Dict[str, Tuple[Sequence[str], Sequence[str]]] = {
@@ -83,9 +94,9 @@ QUOTED: Dict[str, Tuple[Sequence[str], Sequence[str]]] = {
                        "classifier_model_version", "severity_model_version", "source_version",
                        "created_ts")),
     PLAN_PIECES_TABLE: (("x0_m", "x1_m", "y0_m", "y1_m", "area_m2", "grade"), ("grade_chance",)),
-    PLAN_DEFECTS_TABLE: (("piece_idx", "class_probabilities", "severity", "severity_lo",
-                          "severity_hi", "p_grade_a", "p_grade_b", "p_grade_c", "p_scrap"),
-                         ("area_frac",)),
+    PLAN_DEFECTS_TABLE: (("piece_idx", "area_frac", "class_probabilities", "severity",
+                          "severity_lo", "severity_hi", "p_grade_a", "p_grade_b", "p_grade_c",
+                          "p_scrap"), ()),
     OBT_TABLE: (("image_id", "line_id", "event_ts", "pos_x_m", "pos_y_m"),
                 ("campaign_id", "source_version")),
     IMAGES_TABLE: ((), ("image_uri", "source_version")),
@@ -106,6 +117,9 @@ _MOVE = {CHAMPION_MOVES_TABLE: ("moved_ts", "kind", "status", "detail"),
          DECISIONS_TABLE: ("event_ts", "event", "promotion_status", "promotion_detail")}
 APPLIED = "applied"
 SCRAP = "scrap"
+#: The tables that say what a plan cut and what was recorded there: the contract's checks that read
+#: no other tell a plan whose rows do not agree.
+OF_A_PLAN = (PLANS_TABLE, PLAN_PIECES_TABLE, PLAN_DEFECTS_TABLE, COILS_TABLE, OBT_TABLE)
 #: A place this close to a piece (m) is on it: the ends of the pieces are printed to the centimetre,
 #: and a place on a cut belongs to the pieces on both sides.
 ON_THE_CUT_M = 0.01
@@ -244,16 +258,17 @@ def _defects(store, plan: Row, cut: Mapping[int, Row], x: float, y: float) -> Li
     """The defects that the plan was made from, the nearest to the place first: their rows, that
     of their piece, their distance to the place, whether their image taught the two models that
     the plan names, and whether the gate judged the promotion of the classifier on it. A plan that
-    a stopped run left without some of its rows raises LookupError: its file would say that nothing
-    is recorded where a defect is."""
+    has not one row for each defect of its coil, as when its run stopped on its way, raises
+    LookupError: its file would say that nothing is recorded where a defect is, or count one
+    twice."""
     places = {r["segmentation_id"]: r for r in _recorded(store, plan["coil_id"])}
     found = rows(store, PLAN_DEFECTS_TABLE, "plan_id = :plan", {"plan": plan["plan_id"]})
-    known_to_it = {known["segmentation_id"] for known in found}
-    if known_to_it != set(places) or len(cut) != plan["n_pieces"]:
+    if (sorted(known["segmentation_id"] for known in found) != sorted(places)
+            or len(cut) != plan["n_pieces"]):
         raise LookupError(f"the plan {plan['plan_id']!r} has {len(cut)} of its {plan['n_pieces']} "
-                          f"pieces and {len(known_to_it)} defects, and its coil has {len(places)}: "
-                          f"its run did not finish, the store lost rows, or the coil was inspected "
-                          f"again since")
+                          f"pieces and {len(found)} defects, and its coil has {len(places)}: its "
+                          f"run did not finish, the store lost rows or holds one twice, or the "
+                          f"coil was inspected again since")
     images = {r["image_id"]: r for r in rows(
         store, IMAGES_TABLE, f"image_id IN (SELECT image_id FROM {OBT_TABLE} WHERE coil_id ="
                              f" :coil)", {"coil": plan["coil_id"]})}
@@ -310,13 +325,14 @@ def _inspection(store, coil_id: str, defects: Sequence[Mapping[str, Any]]) -> Di
 
 def _sold_in_the_run(store, run_id: str, customer: Optional[str] = None) -> List[Dict[str, Any]]:
     """The pieces of a run, or those of a customer's coils, by the quality they are sold as: how
-    many, their area, how many have a recorded defect, and how many of these the models expect to
-    be worse than that quality (None if there is none, or if one has no chance on record)."""
+    many, their area (None if one does not state it), how many have a recorded defect, and how many
+    of these the models expect to be worse than that quality (None if there is none, or if one has
+    no chance on record)."""
     theirs = "" if customer is None else (f" AND p.coil_id IN (SELECT coil_id FROM {COILS_TABLE}"
                                           f" WHERE customer = :customer)")
     found = store.query(
         f"SELECT k.grade, COUNT(*) AS pieces, SUM(k.area_m2) AS area_m2,"
-        f" COUNT(d.n) AS with_defects,"
+        f" COUNT(k.area_m2) AS measured, COUNT(d.n) AS with_defects,"
         f" SUM(CASE WHEN d.n IS NULL THEN 0.0 ELSE 1.0 - k.grade_chance END) AS worse,"
         f" SUM(CASE WHEN d.n IS NOT NULL AND k.grade_chance IS NULL THEN 1 ELSE 0 END) AS unstated"
         f" FROM {PLAN_PIECES_TABLE} k JOIN {PLANS_TABLE} p ON p.plan_id = k.plan_id"
@@ -325,10 +341,25 @@ def _sold_in_the_run(store, run_id: str, customer: Optional[str] = None) -> List
         f" WHERE p.run_id = :run AND k.grade <> '{SCRAP}'{theirs}"
         f" GROUP BY k.grade ORDER BY k.grade",
         {"run": run_id, **({} if customer is None else {"customer": customer})})
-    return [{"quality": r.grade, "pieces": int(r.pieces), "area_m2": float(r.area_m2),
+    return [{"quality": r.grade, "pieces": int(r.pieces),
+             "area_m2": float(r.area_m2) if r.measured == r.pieces else None,
              "with_a_recorded_defect": int(r.with_defects),
              "expected_worse": None if r.unstated or not r.with_defects else float(r.worse)}
             for r in found.itertuples(index=False)]
+
+
+def _at_fault(store, run_id: str, customer: Optional[str], faults: Mapping[str, List[str]]
+              ) -> List[Dict[str, Any]]:
+    """The plans of a run in which the contract finds ``faults``, with their coil, and whether it is
+    one of the ``customer`` (None if the store does not state one of the two). The other customers
+    are not named: what is written from the file goes to this one."""
+    found = store.query(f"SELECT DISTINCT p.plan_id, p.coil_id, c.customer FROM {PLANS_TABLE} p"
+                        f" LEFT JOIN {COILS_TABLE} c ON c.coil_id = p.coil_id"
+                        f" WHERE p.run_id = :run ORDER BY p.plan_id", {"run": run_id})
+    return [{"plan_id": p.plan_id, "coil_id": p.coil_id, "of_the_customer":
+             None if customer is None or pd.isna(p.customer) else p.customer == customer,
+             "found": faults[p.plan_id]}
+            for p in found.itertuples(index=False) if p.plan_id in faults]
 
 
 def move_of(row: Row) -> Tuple[pd.Timestamp, str, str, Optional[str]]:
@@ -378,9 +409,9 @@ def _every_row(part: Any) -> Iterator[Row]:
 
 
 def case_file(store, complaint: Complaint) -> Dict[str, Any]:
-    """The facts of a complaint. A coil or a plan that the store does not hold whole raises
-    LookupError; a place farther than the tolerance from the coil, or a tolerance that is no
-    distance, ValueError."""
+    """The facts of a complaint. Its own coil or plan raises LookupError if the store does not hold
+    it whole, or if the rows of the plan do not agree; a place farther than the tolerance from the
+    coil, or a tolerance that is no distance, ValueError."""
     within = complaint.tolerance_m
     if not 0 <= within < np.inf:
         raise ValueError(f"the tolerance is a distance in metres, not {within}")
@@ -389,6 +420,10 @@ def case_file(store, complaint: Complaint) -> Dict[str, Any]:
     cut = {p["piece_idx"]: p for p in rows(store, PLAN_PIECES_TABLE, "plan_id = :plan",
                                            {"plan": plan["plan_id"]})}
     defects = _defects(store, plan, cut, x, y)
+    faults = plan_faults(store, complaint.run_id, OF_A_PLAN)
+    if plan["plan_id"] in faults:
+        raise LookupError(f"the rows of the plan {plan['plan_id']!r} do not agree: "
+                          f"{'; '.join(faults[plan['plan_id']])}")
     pieces = _pieces(cut, defects, x, y)
     near = sorted((p for p in pieces if p["distance_m"] <= max(within, ON_THE_CUT_M)),
                   key=lambda p: (p["distance_m"], p["piece"]["piece_idx"]))
@@ -410,7 +445,8 @@ def case_file(store, complaint: Complaint) -> Dict[str, Any]:
                                             and p["piece"]["piece_idx"] not in reached],
                "sold_to_the_customer": None if coil["customer"] is None else _sold_in_the_run(
                    store, complaint.run_id, coil["customer"]),
-               "sold_in_the_run": _sold_in_the_run(store, complaint.run_id)},
+               "sold_in_the_run": _sold_in_the_run(store, complaint.run_id),
+               "plans_at_fault": _at_fault(store, complaint.run_id, coil["customer"], faults)},
         "D4": {"plan": plan, "other_plans_of_the_coil": other_plans,
                "severity_below": dict(zip(constraints.grade_names,
                                           constraints.quality_thresholds)),

@@ -300,7 +300,9 @@ store to read it, and changes nothing there.
   and names the nearest defect that is.
 - **What else was sold (D3)**: the coil's other pieces one by one; then, by quality, those of all
   the customer's coils in the run and those of the whole run, with how many of them the models
-  expected to be worse than they were sold for.
+  expected to be worse than they were sold for. If the contract of the tables finds that the rows of
+  another plan of the run do not agree, the plan is named before these totals, with what is found
+  and whether its coil is this customer's. No other customer is named.
 - **Why the inspection promised this quality (D4)**: the policy, the chance that it asked for, the
   chances that the models gave the piece, the versions of the two models, what the store had last
   recorded of `@champion` when the plan was made, its moves in the platform's own words, the other
@@ -322,12 +324,13 @@ scrapped because even C had 0.706. A piece without a recorded defect is sold as 
 chance of 1 for it, but no model was asked, and the file says so.
 
 The file starts from the run that made the plan, since a later classifier may have scored the images
-again. It refuses a plan that does not say which defects it was made from (P3's), or that a stopped
-run left without some of its rows: it would find no defect where one is recorded. Each row that it
-quotes carries its table and its key, and it names the tables behind what it computes. `--json`
-gives the same facts and the same warnings to a program, so whatever is written from the file can be
-checked against the store. A rollback made by hand in the registry leaves no row there: the file
-says what the store had last recorded of `@champion`, not what it was.
+again. It refuses a plan that does not say which defects it was made from (P3's), or whose rows do
+not agree, as when its run stopped on its way: it would find no defect where one is recorded, or
+give chances that are not the plan's. Each row that it quotes carries its table and its key, and it
+names the tables behind what it computes. `--json` gives the same facts and the same warnings to a
+program, so whatever is written from the file can be checked against the store. A rollback made by
+hand in the registry leaves no row there: the file says what the store had last recorded of
+`@champion`, not what it was.
 
 No model is loaded, and no label nor table of the simulator's truth is read. One thing shows
 through: on a coil of the pool, an image that did not teach the severity model lies under a scrap

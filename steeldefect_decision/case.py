@@ -139,13 +139,14 @@ def _the_place(case: Mapping[str, Any]) -> List[str]:
 def _totals(sold: Sequence[Mapping[str, Any]]) -> List[str]:
     return _table(("sold as", "pieces", "area (m²)", "with a recorded defect",
                    "of these, expected to be worse"),
-                  [[s["quality"], str(s["pieces"]), f"{s['area_m2']:.1f}",
+                  [[s["quality"], str(s["pieces"]), _said(s["area_m2"], ".1f"),
                     str(s["with_a_recorded_defect"]), _said(s["expected_worse"], ".2f")
                     if s["with_a_recorded_defect"] else "not asked"] for s in sold])
 
 
 def _what_was_sold(case: Mapping[str, Any]) -> List[str]:
-    """The coil's other pieces, then those of the customer's coils in the run, and the run's."""
+    """The coil's other pieces, then those of the customer's coils in the run, and the run's, after
+    the plans that these totals may count wrongly."""
     others, lines = case["D3"]["other_pieces_of_the_coil"], []
     run, customer = case["complaint"]["run_id"], case["D2"]["coil"]["customer"]
     for p in others:
@@ -162,7 +163,15 @@ def _what_was_sold(case: Mapping[str, Any]) -> List[str]:
     of_the_customer = [] if customer is None else [
         f"Sold from all the coils of {customer} in the run `{run}`, this one included:",
         *_totals(case["D3"]["sold_to_the_customer"])]
-    return [*of_the_coil, *of_the_customer, f"Sold from all the coils of the run `{run}`:",
+    whose = {None: "not stated", True: "yes", False: "no"}
+    at_fault = [[p["plan_id"], whose[p["of_the_customer"]], "; ".join(p["found"])]
+                for p in case["D3"]["plans_at_fault"]]
+    of_the_plans = [] if not at_fault else [
+        f"The contract of the tables finds a fault in these plans of the run `{run}`. "
+        f"{case['notes']['faults']}",
+        *_table(("plan", "a coil of this customer", "found"), at_fault)]
+    return [*of_the_coil, *of_the_plans, *of_the_customer,
+            f"Sold from all the coils of the run `{run}`:",
             *_totals(case["D3"]["sold_in_the_run"]),
             "What is expected comes from the chances of the plan, whose limits D4 gives.", ""]
 
