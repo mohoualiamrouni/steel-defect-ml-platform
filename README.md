@@ -720,10 +720,13 @@ does not call the optimiser: `python -m steeldefect_decision` plans the coils of
 ([the decision step](docs/inspection-loop.md#the-decision-step)). For a complaint about a place on a
 coil, `python -m steeldefect_decision.case` writes what the store holds for an 8D report ([the case
 file](docs/inspection-loop.md#the-case-file-of-a-complaint)): facts that can be checked against its
-rows, and no cause. A list of the sold pieces whose defects look most like the complaint's was
-written, measured on NEU-DET and left out. Asked about one of two crops that share at least half of
-their pixels, it had the other among its first five lines 78.8% of the time, averaged over 93 places
-(36.3% under two lights, over seven places). Its rule, set before the run, asked for 80% ([plan and
+rows, and no cause. `python -m steeldefect_decision.draft` writes a shorter text from it for the
+quality team, with lines left to people for what the store does not hold.
+
+A list of the sold pieces whose defects look most like the complaint's was written, measured on
+NEU-DET and left out. Asked about one of two crops that share at least half of their pixels, it had
+the other among its first five lines 78.8% of the time, averaged over 93 places (36.3% under two
+lights, over seven places). Its rule, set before the run, asked for 80% ([plan and
 result](docs/protocols/look-alikes.md)). The monitoring has its own section below.
 
 ## Serving
@@ -946,7 +949,8 @@ steeldefect_perception/  frozen DINOv2 backbone, calibrated head, H5 and H5-G an
                        other sets' images teach about a defect (outside.py, for H10)
 steeldefect_simulator/   near-duplicate search, frozen split and coil layouts on NEU-DET
 steeldefect_loop/        the loop: oracle, TypiClust, training node, gate, champion moves
-steeldefect_decision/    from class probabilities to cutting plans, and the cutting regret
+steeldefect_decision/    from class probabilities to cutting plans, the cutting regret, and the
+                       case file and draft of a complaint
 steeldefect_serving/     ONNX export, ONNX Runtime API and batch mode, container's checks
 steeldefect_monitoring/  drift test permuting whole coils, novelty scores
 Dockerfile             the serving container (runtime only, model mounted read-only)
