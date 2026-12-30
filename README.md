@@ -63,9 +63,9 @@ registered result.
 | P2 (H2): morphology fused with the EfficientNet-B0 embedding, against that embedding alone; NMI of k-means, 20 seeds | all 1,800 images | 0.8805 against 0.8757 | +0.0048, -0.0167 to +0.0144 | not met: H2 requires a gain of 0.03 and an interval above 0 | none |
 | P1: TypiClust against random sampling at 100 labels; macro-F1, 5 seeds | the test sets of five splits by image | 0.9071 against 0.9396 | no interval | TypiClust's mean is 0.0325 lower: active learning saves no labels at that budget | none |
 | H5: DINOv2 against EfficientNet-B0, a head on 50 labels; macro-F1, 20 labeled sets | H5's 360 test images, split by image | 0.9729 against 0.9424 | +0.0305, +0.0143 to +0.0469 | holds on this split by image; by unit, exploratory: +0.0129 to +0.0494 | [H5](docs/protocols/h5-perception.md) |
-| H5-G: the same, on a split that no near-duplicate group crosses | the simulator's 360 test images, in 208 units | 0.9699 against 0.9534 | +0.0164, -0.0013 to +0.0383 | does not hold: the gain is not shown on 208 groups | [H5-G](docs/protocols/h5g-perception-by-group.md) |
+| H5-G: the same, on a split that no near-duplicate group crosses | the simulator's 360 test images, in 208 units | 0.9699 against 0.9534 | +0.0164, -0.0013 to +0.0383 | does not hold: the gain is not shown on 208 groups; by place, exploratory: -0.0012 to +0.0436 | [H5-G](docs/protocols/h5g-perception-by-group.md) |
 | H8: morphology fused with DINOv2, against DINOv2 alone; unit-weighted NMI of k-means, k = 6, 20 seeds | 1,440 non-test images, in 777 units | 0.9798 against 0.8990 | +0.0807, -0.0743 to +0.0917 | inconclusive: the interval holds 0 and 0.03 | [H8](docs/protocols/h8-clustering-dinov2.md) |
-| H6: TypiClust against uniform draws in the loop, at 17 labels; macro-F1, 20 seeds | the simulator's 360 test images, in 208 units | 0.9679 against 0.8729 | +0.0950, +0.0664 to +0.1319 | holds | [H6](docs/protocols/h6-inspection-loop.md) |
+| H6: TypiClust against uniform draws in the loop, at 17 labels; macro-F1, 20 seeds | the simulator's 360 test images, in 208 units | 0.9679 against 0.8729 | +0.0950, +0.0664 to +0.1319 | holds; by place, exploratory: +0.0672 to +0.1334 | [H6](docs/protocols/h6-inspection-loop.md) |
 | H9: the cutting plans made with the loop's last champion, against those made with its first, under the coil simulator; worth of a coil in m² of grade A, 20 seeds | the simulator's 360 test images, in 208 units, laid on 3,513 coils | 1,279.19 against 1,277.44 | +1.76, +1.23 to +2.28 | holds: 0.14% of a coil's worth, with a sign that was expected | [H9](docs/protocols/h9-cutting-regret.md) |
 | H7: kNN distance (k = 1) against the maximum softmax probability as a novelty score; AUROC, six held-out classes | the A/B slice's 360 images, in 188 units | 0.9388 against 0.9629 | -0.0241, -0.0569 to +0.0108 | not shown: neither score is shown to be better | [H7](docs/protocols/h7-monitoring.md) |
 
@@ -88,8 +88,13 @@ for H6's sets of 17, of 50 with uniform draws and 55 with TypiClust. At least 17
 on average, share steel with a labeled image. H7's heads learned from 812 to 900 images of the pool,
 which show the places of 149 to 183 of the 300 images of the A/B slice whose class each head knows.
 The readings of H5 to H9 stay as they were registered. But the scores may be higher than on steel
-that a model has never seen, and the intervals are likely too narrow, by an amount that has not been
-computed.
+that a model has never seen, and the intervals count more units than there are places. For H5-G and
+H6 they were computed again by place ([docs/protocols/by-place.md](docs/protocols/by-place.md),
+exploratory): H5-G's is 1.13 times as wide as the registered one, and H6's 1.01, 1.16, 1.23 and 1.21
+times at 17, 28, 39 and 50 labels. The bullets below give them, with the gains on the test images
+whose place no labeled image shows. Those images are fewer, and their classes are mixed otherwise: a
+gain that moves there is not shown to come from the places seen. H5, H7, H8 and H9 were not read
+again by place: their intervals are likely too narrow, by an amount that has not been computed.
 
 P1 and P2 were evaluated on NEU-DET (`experiments/neu/run_neu_p1p2.py`, summary in
 `results/neu/outputs_neu_p1p2_summary.json`). Both use a frozen ImageNet EfficientNet-B0 embedding
@@ -220,7 +225,12 @@ after the audit. The audit is exploratory.
   region as independent: this interval decides nothing. The bound by group is close to 0: run
   again after the result with other seeds, or with ten times the replicates, the same bootstrap
   puts it between -0.0021 and +0.0003 (in no protocol; the notes at the end of
-  `docs/protocols/h5g-perception-by-group.md` give these looks, which decide nothing).
+  `docs/protocols/h5g-perception-by-group.md` give these looks, which decide nothing). Read again by
+  place of steel, with the test's 147 places as units, the interval runs from -0.0012 to +0.0436. On
+  the test images whose place no labeled image shows, at least 241 for each labeled set, the gain is
+  +0.0174 (-0.0085 to +0.0461). Both intervals hold 0. These two readings are exploratory, their
+  plan committed first ([docs/protocols/by-place.md](docs/protocols/by-place.md)), and change
+  nothing of what H5-G says.
 - With one image per group (208 images) DINOv2 reaches 0.9576 and EfficientNet-B0 0.9504: a gain
   of +0.0072, with an interval from -0.0192 to +0.0357, and EfficientNet-B0 does better in 9 of
   the 20 sets. An exact McNemar test on those images favours DINOv2 at p < 0.05 in 1 of the 20
@@ -322,14 +332,25 @@ and with it the move from the design document's 50 labels to 17: H5-G's 0.9699 a
 - **H6 holds.** At 17 labels (one image per class, then one cycle of 11 picks), TypiClust's
   heads reach a mean test macro-F1 of 0.9679 and uniform draws' 0.8729: a gain of +0.0950, with
   a 95% interval from +0.0664 to +0.1319 when the seeds and the test's 208 units (near-duplicate
-  groups and lone images) are resampled together. All 20 seeds favour TypiClust.
+  groups and lone images) are resampled together. All 20 seeds favour TypiClust. Read again by place
+  of steel, with the test's 147 places as units (exploratory, its plan committed first:
+  [docs/protocols/by-place.md](docs/protocols/by-place.md)), the interval runs from +0.0672 to
+  +0.1334. On the test images whose place neither strategy's labels show, at least 259 for each
+  seed, the gain is +0.0938 (+0.0617 to +0.1362).
 - The gain shrinks as labels accumulate: +0.0445 (+0.0258 to +0.0679) at 28 labels, +0.0246
   (+0.0106 to +0.0412) at 39 and +0.0165 (+0.0052 to +0.0312) at 50, with Holm's adjusted p-values
   all at 0.0015: each holds (tested because H6 holds). At 6 labels, where both strategies hold the
   same initial set, their heads predicted alike. The learning curves, at 6, 17, 28, 39 and 50
   labels: TypiClust 0.8142, 0.9679, 0.9789, 0.9849 and 0.9869; uniform draws 0.8142, 0.8729,
   0.9344, 0.9604 and 0.9704 (at 17 labels the SD over the seeds is 0.0134 for TypiClust and 0.0630
-  for uniform draws). At 50 labels uniform draws reach 0.9704, H5-G's level.
+  for uniform draws). At 50 labels uniform draws reach 0.9704, H5-G's level. Read again by place
+  (exploratory, as above: each budget holds as it was registered), each taken by itself, the three
+  intervals run from +0.0236 to +0.0725 at 28 labels, +0.0111 to +0.0488 at 39 and +0.0055 to
+  +0.0370 at 50; on the images left, at least 243, 233 and 221 for each seed, the gains are +0.0440
+  (+0.0085 to +0.0780), +0.0251 (+0.0006 to +0.0527) and +0.0194 (-0.0002 to +0.0468). So at 50
+  labels the gain is not shown on the images left. There, the bounds at 39 and 50 labels, +0.0006
+  and -0.0002, are nearer to 0 than the noise of the 2,000 draws, about 0.0008 by the width of these
+  intervals: with another generator, either could fall on the other side.
 - One image per group: +0.0894 (+0.0607 to +0.1228) on the 208 images; by image, +0.0950 (+0.0682
   to +0.1291), a little narrower than by group. Calibration at 17 labels, means over the 20 seeds:
   an ECE of 0.0352 and a Brier score of 0.0524 for TypiClust's heads, 0.0863 and 0.1905 for uniform
@@ -478,6 +499,9 @@ had one:
 - The search for the photographs behind NEU-DET (28 to 30 December;
   [docs/neu-photographs.md](docs/neu-photographs.md)) read the pixels and the names of all 1,800
   images, these 360 included. It scored no model.
+- The reading of H5-G and H6 by place (30 December;
+  [docs/protocols/by-place.md](docs/protocols/by-place.md)) read once more the predictions that
+  their runs had saved for these images. No head scored them again.
 
 No result per image is published.
 

@@ -99,4 +99,81 @@ runs, it is void.
 
 ## Results
 
-To be written after the run.
+Run on 30 December 2026, at commit `fd8aa1a`, in 13 seconds. The predictions that the two runs
+saved, with the published units, gave back the five published differences and their bounds to the
+last digit. The numbers below are in `results/neu/outputs_by_place_neu_summary.json`, but for two
+columns of the first table: the published intervals are in the summaries of the two runs,
+`outputs_perception_neu_groups_summary.json` and `outputs_loop_h6_neu_summary.json`, and *times as
+wide* is the width of the interval by place over that of the published one. The intervals are at
+95%, and each is taken by itself.
+
+**1. By place, and 2. on the places that no label shows.**
+
+| Comparison | Labels | Difference | Its interval, published: 208 units | By place: 147 places | Times as wide | On the images left | Its interval by place |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| H5-G | 50 | +0.0164 | −0.0013 to +0.0383 | −0.0012 to +0.0436 | 1.13 | +0.0174 | −0.0085 to +0.0461 |
+| H6 | 17 | +0.0950 | +0.0664 to +0.1319 | +0.0672 to +0.1334 | 1.01 | +0.0938 | +0.0617 to +0.1362 |
+| H6 | 28 | +0.0445 | +0.0258 to +0.0679 | +0.0236 to +0.0725 | 1.16 | +0.0440 | +0.0085 to +0.0780 |
+| H6 | 39 | +0.0246 | +0.0106 to +0.0412 | +0.0111 to +0.0488 | 1.23 | +0.0251 | +0.0006 to +0.0527 |
+| H6 | 50 | +0.0165 | +0.0052 to +0.0312 | +0.0055 to +0.0370 | 1.21 | +0.0194 | −0.0002 to +0.0468 |
+
+By place, H6's interval lies above 0 at 17, 28, 39 and 50 labels. H5-G's holds 0, as the registered
+one does.
+
+On the images left, H6's interval lies above 0 at 17, 28 and 39 labels and holds 0 at 50, where the
+gain is not shown. The bounds at 39 and 50 labels, +0.0006 and −0.0002, are nearer to 0 than the
+noise of the 2,000 draws, about 0.0008 by the width of these intervals: with another generator,
+either could fall on the other side. H5-G's interval holds 0, as the registered one does. These
+images are fewer, and the classes no longer count 60 of them each: a difference that moves from one
+reading to the other is not shown to come from the places seen.
+
+The scores behind these differences, averaged over the 20 labeled sets:
+
+| Comparison | Labels | Side | Test images whose place its labels show | Images left: least, mean | Macro-F1 on the 360 | Macro-F1 on the images left |
+| --- | --- | --- | --- | --- | --- | --- |
+| H5-G | 50 | DINOv2 | 26.4% | 241, 264.9 | 0.9699 | 0.9591 |
+| H5-G | 50 | EfficientNet-B0 | 26.4% | 241, 264.9 | 0.9534 | 0.9417 |
+| H6 | 17 | TypiClust | 15.2% | 259, 286.9 | 0.9679 | 0.9619 |
+| H6 | 17 | uniform draws | 13.8% | 259, 286.9 | 0.8729 | 0.8682 |
+| H6 | 28 | TypiClust | 22.5% | 243, 260.1 | 0.9789 | 0.9698 |
+| H6 | 28 | uniform draws | 20.8% | 243, 260.1 | 0.9344 | 0.9258 |
+| H6 | 39 | TypiClust | 26.8% | 233, 245.8 | 0.9849 | 0.9755 |
+| H6 | 39 | uniform draws | 25.0% | 233, 245.8 | 0.9604 | 0.9504 |
+| H6 | 50 | TypiClust | 28.2% | 221, 238.5 | 0.9869 | 0.9790 |
+| H6 | 50 | uniform draws | 27.8% | 221, 238.5 | 0.9704 | 0.9596 |
+
+The places of the test that no label shows: for each class, the fewest that one of the 20 labeled
+sets leaves (for H6, the two sets of a seed together). They come from different sets: none leaves as
+few in every class.
+
+| Class | Places in the test | H5-G, 50 labels | H6, 17 labels | H6, 28 labels | H6, 39 labels | H6, 50 labels |
+| --- | --- | --- | --- | --- | --- | --- |
+| crazing | 35 | 31 | 31 | 28 | 26 | 25 |
+| inclusion | 14 | 10 | 11 | 10 | 10 | 10 |
+| patches | 42 | 36 | 39 | 37 | 36 | 34 |
+| pitted_surface | 10 | 6 | 7 | 4 | 4 | 4 |
+| rolled-in_scale | 36 | 32 | 33 | 31 | 31 | 30 |
+| scratches | 10 | 5 | 6 | 5 | 5 | 5 |
+
+**3. What a seen place is worth**, in share of right names (0.01 is one name in a hundred).
+
+| Comparison | Labels | Side | What a seen place is worth | Its interval |
+| --- | --- | --- | --- | --- |
+| H5-G | 50 | DINOv2 | +0.0250 | +0.0033 to +0.0522 |
+| H5-G | 50 | EfficientNet-B0 | +0.0072 | −0.0153 to +0.0287 |
+| H5-G | 50 | DINOv2 less EfficientNet-B0 | +0.0177 | −0.0087 to +0.0552 |
+| H6 | 17 | TypiClust | +0.0197 | −0.0126 to +0.0711 |
+| H6 | 17 | uniform draws | +0.0440 | −0.0064 to +0.0864 |
+| H6 | 28 | TypiClust | +0.0031 | −0.0102 to +0.0180 |
+| H6 | 28 | uniform draws | +0.0541 | +0.0114 to +0.0887 |
+| H6 | 39 | TypiClust | −0.0037 | −0.0131 to +0.0046 |
+| H6 | 39 | uniform draws | +0.0167 | −0.0147 to +0.0400 |
+| H6 | 50 | TypiClust | +0.000014 | −0.0054 to +0.0081 |
+| H6 | 50 | uniform draws | +0.0180 | −0.0016 to +0.0416 |
+
+The interval lies above 0 for DINOv2's heads in H5-G and for those of the uniform draws at 28
+labels. It holds 0 for the heads of the eight other sides, which does not show that a seen place is
+worth nothing to them. In H5-G, it is not shown that a seen place is worth more to one of the two
+embeddings.
+
+No reading of H5-G or of H6 changes.

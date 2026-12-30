@@ -33,15 +33,16 @@ What each run gave, in the words of its protocol or of the README. The README re
 hypothesis's reading with its estimate, interval and caveats, the served model's criteria with their
 measures, the simulator's counts, the recommendation alone of H6's pilot (its numbers are in its
 plan's Results), of H9's pilot, what it announced for the test and what the size of the gain rests
-on, and, of the look-alike list, the number that its rule reads and the same under two lights. The
-runs' tracked summaries, with the latency files for the served model, hold every registered result;
-this table gives no estimate or interval, so that it cannot drift from them. Four protocols ask the
-README to report a secondary analysis that points the other way in the primary's paragraph; the
-fourth column says how that rule applied.
+on, of the look-alike list, the number that its rule reads and the same under two lights, and, of
+the reading by place, its first two readings. The runs' tracked summaries, with the latency files
+for the served model, hold every registered result; this table gives no estimate or interval, so
+that it cannot drift from them. Four protocols ask the README to report a secondary analysis that
+points the other way in the primary's paragraph; the fourth column says how that rule applied.
 
-The units and the groups of these readings are those that the simulator's search found. A later
-search found that they are not whole places of steel, and that images of one place lie on both sides
-of the simulator's split: [../neu-photographs.md](../neu-photographs.md) says what this changes. The
+The units and the groups of these readings are those that the simulator's search found, but for the
+look-alike list and the reading by place, which count places of steel. The later search behind these
+two found that the simulator's units are not whole places, and that images of one place lie on both
+sides of its split: [../neu-photographs.md](../neu-photographs.md) says what this changes. The
 readings below stay as they were registered.
 
 | Protocol | Question | Reading | A secondary that points the other way | In the README |
@@ -56,6 +57,7 @@ readings below stay as they were registered.
 | [The pilot of H9](h9-pilot.md) | what the loop's labels are worth to a cutting plan, on the pool alone | both of its checks passed: H9 can be registered | no such rule; two readings have the other sign, the gain on a coil with a scrap band and the gain when the severity model is left wrong: the README gives both in H9's bullet | [Results](../../README.md#results-on-public-real-data-neu-det), with H9 |
 | [H9](h9-cutting-regret.md) | what the loop's labels are worth to a cutting plan, on the test, under the coil simulator | holds; both sizes fall inside the pilot's intervals; a gain is shown at each of the three other costs after Holm's adjustment; the severity intervals pass the design's criterion | the gain had every coil a scrap band, at the declared setting and at four others: in the primary's bullet, with the intervals | [Results](../../README.md#results-on-public-real-data-neu-det) |
 | [The look-alike list](look-alikes.md) | whether a list of the sold pieces that look most like a complaint's, written for the case file, finds a place again, seen in two crops that share at least half of their pixels, had one of them lain on another coil (exploratory) | the plan's rule is not met: the list is left out of the case file | no such rule; the README gives the share under two lights beside the first number, as the plan asks | [Data contract](../../README.md#data-contract), with the case file |
+| [H5-G and H6 by place](by-place.md) | the differences of H5-G and H6 with the places of steel as units, and on the test images whose place no label shows (exploratory) | no reading changes; by place, H6's interval lies above 0 at 17, 28, 39 and 50 labels and H5-G's holds 0; on the places that no label shows, H6's lies above 0 at 17, 28 and 39 labels and holds 0 at 50, where the gain is not shown, and H5-G's holds 0 | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det), with H5-G and H6 |
 | [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share; the search missed most of the pairs ([../neu-photographs.md](../neu-photographs.md)) | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
 
 ## How the move is checked

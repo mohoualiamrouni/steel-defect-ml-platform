@@ -285,3 +285,8 @@ the text above this heading with it.
   its images. No reading above changes, and none is tested again:
   [neu-photographs.md](../neu-photographs.md) says what was found, and an analysis of its own, its
   plan first, will give this difference with the places as units.
+- **The difference by place (added on 30 December 2026).** [by-place.md](by-place.md), exploratory,
+  its plan committed first, read the saved predictions once more. With the test's 147 places as
+  units, the interval of the primary difference runs from −0.0012 to +0.0436. On the test images
+  whose place no labeled image shows, at least 241 for each labeled set, the difference is +0.0174
+  (−0.0085 to +0.0461). No reading above changes.

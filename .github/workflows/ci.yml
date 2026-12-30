@@ -189,17 +189,23 @@ jobs:
           OMP_NUM_THREADS: "2"
         run: python -m steeldefect_serving package-ci --output "$RUNNER_TEMP/model"
 
-      # The public registry sometimes answers 429, too many requests: wait, and ask again. The
-      # Dockerfile names the image by its digest, so the build then finds it on the machine.
+      # Amazon's mirror sometimes refuses the CI's shared addresses, for minutes on end. Docker
+      # Hub serves the same image, and the digest says that it is the same: it is asked then, and its
+      # name goes into the job's copy of the Dockerfile. The build finds the image on the machine.
       - name: Pull the base image
         run: |
           base=$(sed -n 's/^FROM //p' Dockerfile)
+          hub="docker.io/library/${base##*/}"
+          pull() {
+            docker pull "$base" && return
+            docker pull "$hub" && sed -i "s|^FROM .*|FROM $hub|" Dockerfile
+          }
           for wait in 20 60 120 240; do
-            if docker pull "$base"; then exit 0; fi
-            echo "refused: again in $wait s"
+            if pull; then exit 0; fi
+            echo "refused by both: again in $wait s"
             sleep "$wait"
           done
-          docker pull "$base"
+          pull
 
       - name: Build the image
         run: |

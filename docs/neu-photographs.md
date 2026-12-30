@@ -188,14 +188,17 @@ look at H5 by unit, the audit of its leaks and the coils of the simulator.
   class each head knows. The scores may be higher than on steel that a model has never seen. In each
   comparison both sides are scored on the same images; which of them gains more from this is not
   known.
-- **Their intervals are likely too narrow**, since they count more units than there are places. By
-  how much has not been computed. H8 counts each unit once, so its estimates rest on them too.
+- **Their intervals count more units than there are places.** With the places as units, H5-G's is
+  1.13 times as wide as the registered one, and H6's 1.01, 1.16, 1.23 and 1.21 times at 17, 28, 39
+  and 50 labels ([by-place.md](protocols/by-place.md)). For H5, H7, H8 and H9 it has not been
+  computed. H8 counts each unit once, so its estimates rest on them too.
 - **On the simulated coils, two images of one place can lie on two coils.** The simulator keeps a
   published group on one coil; in its layout α = 1, 538 linked pairs of the pool lie on two.
 
-An analysis of its own will read the differences of H5-G and H6 again: with the places as units, and
-on the test images whose place no labeled image shows. Its plan will be committed before any score
-is computed, and it will change no reading.
+An analysis of its own, exploratory, has read the differences of H5-G and H6 again: with the places
+as units, and on the test images whose place no labeled image shows
+([by-place.md](protocols/by-place.md)). Its plan was written after the results of H5-G and H6 were
+known, and committed before any of its three readings was computed. It changes no reading.
 
 ## What it does not say
 
