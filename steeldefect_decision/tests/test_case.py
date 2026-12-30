@@ -52,13 +52,19 @@ def _after(hours):
     return START + dt.timedelta(hours=hours)
 
 
+def _worst(coil, piece):
+    """The severity that a piece states, with its interval: the worst of its defects'."""
+    held = [of[5] for of in DEFECTS.values() if of[0] == coil and of[3] == piece]
+    return dict(zip(("max_severity", "sev_lo", "sev_hi"), map(max, zip((0.0,) * 3, *held))))
+
+
 def _plan(run, coil, head, severity, hours, policy=planning.EXPECTED, stated=True):
     """The rows of a plan: its own, its pieces', its defects'."""
     plan_id = f"{run}-{coil}"
     cut = [{"plan_id": plan_id, "coil_id": coil, "piece_idx": k, "x0_m": x0, "x1_m": x1,
             "y0_m": y0, "y1_m": y1, "area_m2": (x1 - x0) * (y1 - y0), "grade": grade,
             "piece_value": (x1 - x0) * (y1 - y0) * WORTH[grade],
-            "grade_chance": chance if stated else None}
+            "grade_chance": chance if stated else None, **_worst(coil, k)}
            for k, (x0, x1, y0, y1, grade, chance) in enumerate(CUT[coil])]
     known = [{"plan_id": plan_id, "segmentation_id": f"{i}-s0", "piece_idx": piece,
               "area_frac": area, "severity": severities[0], "severity_lo": severities[1],
@@ -604,7 +610,13 @@ def test_the_figures_of_a_file_stay_on_their_side_of_its_limits(store):
             {"plan_id": "second-C1", "segmentation_id": number, **values}],
             keys=("plan_id", "segmentation_id"))
 
+    def piece(number, **values):
+        store.update(contract.PLAN_PIECES_TABLE, [
+            {"plan_id": "second-C1", "piece_idx": number, **values}],
+            keys=("plan_id", "piece_idx"))
+
     known("i1-s0", severity=0.59996, severity_lo=0.39996, severity_hi=0.60004)
+    piece(1, max_severity=0.59996, sev_lo=0.39996, sev_hi=0.60004)
     known("i4-s0", p_grade_a=0.0, p_grade_b=0.89966, p_grade_c=0.1, p_scrap=0.00034)
     assert "| 0.59996 (0.39996 to 0.60004) |" in _text(store)
     assert "| 3 | scrap | 1 | 0.000 | 0.8997 | 1.000 |" in _text(store, x=70.0)
@@ -619,9 +631,7 @@ def test_the_figures_of_a_file_stay_on_their_side_of_its_limits(store):
     assert "- Piece 1 is 0.996 m from the place: " in text
     text = _text(store, x=95.0, y=1.3044)
     assert "nearest recorded defect of the coil is 1.004 m away, on piece 4 (B)" in text
-    store.update(contract.PLAN_PIECES_TABLE, [
-        {"plan_id": "second-C1", "piece_idx": 4, "grade_chance": 0.90004}],
-        keys=("plan_id", "piece_idx"))
+    piece(4, grade_chance=0.90004)
     assert "| B | 1 | 0.90004 |" in _text(store)
 
 
@@ -1002,6 +1012,9 @@ def test_an_interval_without_an_end_is_strict_json(store):
     store.update(contract.PLAN_DEFECTS_TABLE, [{"plan_id": "second-C1", "segmentation_id": "i1-s0",
                                                 "severity_hi": float("inf")}],
                  keys=("plan_id", "segmentation_id"))
+    store.update(contract.PLAN_PIECES_TABLE, [{"plan_id": "second-C1", "piece_idx": 1,
+                                               "sev_hi": float("inf")}],
+                 keys=("plan_id", "piece_idx"))
     assert contract.violations(store) == []
     found = _file(store)
     read = json.loads(case.as_json(found), parse_constant=pytest.fail)

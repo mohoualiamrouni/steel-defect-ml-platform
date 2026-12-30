@@ -21,10 +21,11 @@ not:
    (``tests/test_contract_readers.py`` checks the code).
 5. **Determinism.** :func:`checksums` digests each table without its volatile columns
    (:data:`VOLATILE`: times, random ids): two runs with the same seed give the same digests.
-6. **Plans.** The pieces of a cutting plan tile its coil, and its value and its shares of the
-   grades are theirs; every defect of a coil that the decision step planned lies in the piece that
-   its row names; the store says which images taught that step's severity model; no coil of the
-   test is planned.
+6. **Plans.** A coil has at most one plan in a run. The pieces of a cutting plan tile its coil,
+   and its value and its shares of the grades are theirs; every defect of a coil that the decision
+   step planned lies in the piece that its row names, and a piece states the worst severity of its
+   defects; the store says which images taught that step's severity model; no coil of the test is
+   planned.
 
 Schema evolution adds columns and never removes or renames one (:func:`ensure_table`).
 """
@@ -33,7 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Sequence, Tuple
 
 import numpy as np
 
@@ -341,9 +342,10 @@ def embedding_violations(store) -> List[str]:
 
 def _plan_checks() -> List[Tuple[str, Tuple[str, ...], str]]:
     """What must not be found among the plans: what to say of it, the tables it is read from, and
-    the query that counts it. An older plan states no cost, and P3's plans name no head and no
-    defect: a NULL counts only where the decision step always writes a value. ``:eps`` allows for
-    the rounding of a sum."""
+    the query that finds it, one row each time, with the ``plan_id`` of the plan at fault (NULL for
+    a row of the OBT, which is of no plan in particular). An older plan states no cost, and P3's
+    plans name no head and no defect: a NULL counts only where the decision step always writes a
+    value. ``:eps`` allows for the rounding of a sum."""
     plans, pieces, defects = PLANS_TABLE, PLAN_PIECES_TABLE, PLAN_DEFECTS_TABLE
     share = "SUM(CASE WHEN grade = '{}' THEN area_m2 ELSE 0.0 END) AS {}"
     of_pieces = (f"(SELECT plan_id, COUNT(*) AS n, SUM(area_m2) AS area, SUM(piece_value) AS value,"
@@ -353,11 +355,11 @@ def _plan_checks() -> List[Tuple[str, Tuple[str, ...], str]]:
     return [
         ("plan(s) do not have the pieces they count, or are not worth their sum",
          (plans, pieces),
-         f"SELECT COUNT(*) FROM {plans} p LEFT JOIN {of_pieces} k ON k.plan_id = p.plan_id"
+         f"SELECT p.plan_id FROM {plans} p LEFT JOIN {of_pieces} k ON k.plan_id = p.plan_id"
          f" WHERE k.n IS NULL OR k.n <> p.n_pieces"
          f" OR ABS(k.value - p.total_value) > :eps * (1.0 + ABS(p.total_value))"),
         ("plan(s) state shares of the grades that are not their pieces'", (plans, pieces),
-         f"SELECT COUNT(*) FROM {plans} p JOIN {of_pieces} k ON k.plan_id = p.plan_id"
+         f"SELECT p.plan_id FROM {plans} p JOIN {of_pieces} k ON k.plan_id = p.plan_id"
          f" WHERE ABS(k.in_a - p.grade_A_frac * k.area) > :eps * k.area"
          f" OR ABS(k.in_b - p.grade_B_frac * k.area) > :eps * k.area"
          f" OR ABS(k.in_c - p.grade_C_frac * k.area) > :eps * k.area"
@@ -365,12 +367,12 @@ def _plan_checks() -> List[Tuple[str, Tuple[str, ...], str]]:
         # the three that follow say that the pieces tile the coil: rectangles in it, of which no
         # two overlap, and which cover its area
         ("plan(s) have pieces that do not cover their coil", (plans, pieces, COILS_TABLE),
-         f"SELECT COUNT(*) FROM {plans} p JOIN {of_pieces} k ON k.plan_id = p.plan_id"
+         f"SELECT p.plan_id FROM {plans} p JOIN {of_pieces} k ON k.plan_id = p.plan_id"
          f" JOIN {COILS_TABLE} c ON c.coil_id = p.coil_id"
          f" WHERE ABS(k.area - c.length_m * c.width_m) > :eps * c.length_m * c.width_m"),
         ("piece(s) are not a rectangle of their plan's coil, or not of the area they state",
          (plans, pieces, COILS_TABLE),
-         f"SELECT COUNT(*) FROM {pieces} k JOIN {plans} p ON p.plan_id = k.plan_id"
+         f"SELECT p.plan_id FROM {pieces} k JOIN {plans} p ON p.plan_id = k.plan_id"
          f" JOIN {COILS_TABLE} c ON c.coil_id = p.coil_id"
          f" WHERE k.coil_id IS NULL OR k.coil_id <> p.coil_id OR k.x0_m IS NULL OR k.x1_m IS NULL"
          f" OR k.y0_m IS NULL OR k.y1_m IS NULL OR k.area_m2 IS NULL"
@@ -378,65 +380,80 @@ def _plan_checks() -> List[Tuple[str, Tuple[str, ...], str]]:
          f" OR k.y0_m < 0.0 OR k.y1_m <= k.y0_m OR k.y1_m > c.width_m + :eps"
          f" OR ABS((k.x1_m - k.x0_m) * (k.y1_m - k.y0_m) - k.area_m2) > :eps * (1.0 + k.area_m2)"),
         ("pair(s) of pieces of one plan overlap", (pieces,),
-         f"SELECT COUNT(*) FROM {pieces} a JOIN {pieces} b ON b.plan_id = a.plan_id"
+         f"SELECT a.plan_id FROM {pieces} a JOIN {pieces} b ON b.plan_id = a.plan_id"
          f" AND b.piece_idx > a.piece_idx"
          f" WHERE a.x0_m < b.x1_m - :eps AND b.x0_m < a.x1_m - :eps"
          f" AND a.y0_m < b.y1_m - :eps AND b.y0_m < a.y1_m - :eps"),
         ("plan(s) state cuts or a net value that do not follow from their pieces", (plans,),
-         f"SELECT COUNT(*) FROM {plans} WHERE n_cuts <> n_pieces - 1"
+         f"SELECT plan_id FROM {plans} WHERE n_cuts <> n_pieces - 1"
          f" OR ABS(net_value - total_value + cut_cost * n_cuts) > :eps * (1.0 + ABS(total_value))"),
+        # a row held twice too: whatever joins the plans of the run counts the coil twice
+        ("plan(s) share their coil and their run with another", (plans,),
+         f"SELECT p.plan_id FROM {plans} p JOIN (SELECT run_id, coil_id FROM {plans}"
+         f" GROUP BY run_id, coil_id HAVING COUNT(*) > 1) q"
+         f" ON q.run_id = p.run_id AND q.coil_id = p.coil_id"),
         ("plan(s) are made for a coil of the test", (plans, IMAGES_TABLE),
-         f"SELECT COUNT(DISTINCT p.plan_id) FROM {plans} p JOIN {IMAGES_TABLE} i"
+         f"SELECT DISTINCT p.plan_id FROM {plans} p JOIN {IMAGES_TABLE} i"
          f" ON i.coil_id = p.coil_id WHERE i.split = '{TEST_SPLIT}'"),
         ("defect(s) of a coil are missing from its plan", (plans, defects, OBT_TABLE),
-         f"SELECT COUNT(*) FROM {plans} p JOIN {OBT_TABLE} o ON o.coil_id = p.coil_id"
+         f"SELECT p.plan_id FROM {plans} p JOIN {OBT_TABLE} o ON o.coil_id = p.coil_id"
          f" LEFT JOIN {defects} d ON d.plan_id = p.plan_id"
          f" AND d.segmentation_id = o.segmentation_id"
          f" WHERE p.classifier_model_version IS NOT NULL AND o.defect_kind = 'local'"
          f" AND d.segmentation_id IS NULL"),
         ("defect(s) do not lie in the piece that their row names",
          (plans, pieces, defects, OBT_TABLE),
-         f"SELECT COUNT(*) FROM {defects} d JOIN {plans} p ON p.plan_id = d.plan_id"
+         f"SELECT d.plan_id FROM {defects} d JOIN {plans} p ON p.plan_id = d.plan_id"
          f" JOIN {OBT_TABLE} o ON o.segmentation_id = d.segmentation_id"
          f" LEFT JOIN {pieces} k ON k.plan_id = d.plan_id AND k.piece_idx = d.piece_idx"
          f" WHERE k.plan_id IS NULL OR o.coil_id <> p.coil_id"
          f" OR o.pos_x_m < k.x0_m - {_PLACE_M} OR o.pos_x_m > k.x1_m + {_PLACE_M}"
          f" OR o.pos_y_m < k.y0_m - {_PLACE_M} OR o.pos_y_m > k.y1_m + {_PLACE_M}"),
+        # a run made again with other areas, and stopped before its defects, leaves those of its
+        # first call; it is not seen if no worst severity has changed
+        ("piece(s) do not state the worst severities of their defects", (pieces, defects),
+         f"SELECT k.plan_id FROM {pieces} k JOIN (SELECT plan_id, piece_idx,"
+         f" MAX(severity) AS worst, MAX(severity_lo) AS worst_lo, MAX(severity_hi) AS worst_hi"
+         f" FROM {defects} GROUP BY plan_id, piece_idx) d"
+         f" ON d.plan_id = k.plan_id AND d.piece_idx = k.piece_idx"
+         f" WHERE k.max_severity IS NULL OR k.sev_lo IS NULL OR k.sev_hi IS NULL"
+         f" OR ABS(k.max_severity - d.worst) > :eps OR ABS(k.sev_lo - d.worst_lo) > :eps"
+         f" OR ABS(k.sev_hi - d.worst_hi) > :eps"),
         ("plan(s) of the decision step lack a value that it always writes", (plans,),
-         f"SELECT COUNT(*) FROM {plans} WHERE classifier_model_version IS NOT NULL"
+         f"SELECT plan_id FROM {plans} WHERE classifier_model_version IS NOT NULL"
          f" AND (severity_model_version IS NULL OR n_pieces IS NULL OR total_value IS NULL"
          f" OR n_cuts IS NULL OR cut_cost IS NULL OR net_value IS NULL OR expected_value IS NULL"
          f" OR policy IS NULL OR config_json IS NULL OR config_sha256 IS NULL OR run_id IS NULL)"),
         ("plan(s) name a severity model, and no row says which images taught it",
          (plans, MANIFEST_TABLE),
-         f"SELECT COUNT(*) FROM {plans} p LEFT JOIN (SELECT DISTINCT"
+         f"SELECT p.plan_id FROM {plans} p LEFT JOIN (SELECT DISTINCT"
          f" 'models:/' || model_name || '/' || model_version AS uri FROM {MANIFEST_TABLE}) m"
          f" ON m.uri = p.severity_model_version"
          f" WHERE p.classifier_model_version IS NOT NULL AND m.uri IS NULL"),
         ("defect(s) of a plan lack a value that the decision step always writes", (defects,),
-         f"SELECT COUNT(*) FROM {defects} WHERE area_frac IS NULL OR class_probabilities IS NULL"
+         f"SELECT plan_id FROM {defects} WHERE area_frac IS NULL OR class_probabilities IS NULL"
          f" OR severity IS NULL OR severity_lo IS NULL OR severity_hi IS NULL"
          f" OR p_grade_a IS NULL OR p_grade_b IS NULL OR p_grade_c IS NULL OR p_scrap IS NULL"),
         ("defect(s) have chances of the grades that are negative, or do not sum to 1", (defects,),
-         f"SELECT COUNT(*) FROM {defects}"
+         f"SELECT plan_id FROM {defects}"
          f" WHERE p_grade_a < -:eps OR p_grade_b < -:eps OR p_grade_c < -:eps OR p_scrap < -:eps"
          f" OR ABS(p_grade_a + p_grade_b + p_grade_c + p_scrap - 1.0) > :eps"),
         # two runs of the same two models may measure the areas again: the OBT holds the severity
         # of one of them
         ("defect(s) of the OBT hold a severity that no plan of the same two models gives",
          (plans, defects, OBT_TABLE),
-         f"SELECT COUNT(*) FROM (SELECT o.segmentation_id FROM {defects} d"
+         f"SELECT CAST(NULL AS STRING) AS plan_id FROM {defects} d"
          f" JOIN {plans} p ON p.plan_id = d.plan_id"
          f" JOIN {OBT_TABLE} o ON o.segmentation_id = d.segmentation_id"
          f" WHERE o.classifier_model_version = p.classifier_model_version"
          f" AND o.severity_model_version = p.severity_model_version"
-         f" GROUP BY o.segmentation_id HAVING MIN(ABS(o.severity - d.severity)) > :eps) x"),
+         f" GROUP BY o.segmentation_id HAVING MIN(ABS(o.severity - d.severity)) > :eps"),
         ("plan(s) are worth more than the best one", (SIM_PLAN_VALUES_TABLE,),
-         f"SELECT COUNT(*) FROM {SIM_PLAN_VALUES_TABLE}"
+         f"SELECT plan_id FROM {SIM_PLAN_VALUES_TABLE}"
          f" WHERE value_without_band > oracle_value_without_band + :eps"
          f" OR drawn_value > best_drawn_value + :eps"),
         ("value(s) are older than their plan", (SIM_PLAN_VALUES_TABLE, plans),
-         f"SELECT COUNT(*) FROM {SIM_PLAN_VALUES_TABLE} v JOIN {plans} p ON p.plan_id = v.plan_id"
+         f"SELECT v.plan_id FROM {SIM_PLAN_VALUES_TABLE} v JOIN {plans} p ON p.plan_id = v.plan_id"
          f" WHERE v.created_ts < p.created_ts"),
     ]
 
@@ -452,9 +469,10 @@ _PLANS_NEED: Tuple[Tuple[str, str, str], ...] = (
 
 
 def plan_violations(store) -> List[str]:
-    """Plans whose pieces, defects and numbers do not agree, plans of the test's coils, and plans
-    that the simulator's truth values above the best one. A plans table from before the decision
-    step is not checked: :func:`ensure_table` gives it the columns."""
+    """Plans whose pieces, defects and numbers do not agree, second plans of a coil in one run,
+    plans of the test's coils, and plans that the simulator's truth values above the best one. A
+    plans table from before the decision step is not checked: :func:`ensure_table` gives it the
+    columns."""
     if not store.has_table(PLANS_TABLE) or \
             {name for name, _ in table_columns(PLANS_TABLE)} - set(store.columns(PLANS_TABLE)):
         return []
@@ -466,10 +484,29 @@ def plan_violations(store) -> List[str]:
             out.append(f"plans: {n} plan(s) have no {what}: {table} does not exist")
     for what, tables, sql in _plan_checks():
         if all(store.has_table(t) for t in tables):
-            n = _count(store, sql, {"eps": 1e-6} if ":eps" in sql else {})
+            n = _count(store, f"SELECT COUNT(*) FROM ({sql}) f", _rounding(sql))
             if n:
                 out.append(f"plans: {n} {what}")
     return out
+
+
+def _rounding(sql: str) -> Dict[str, float]:
+    return {"eps": 1e-6} if ":eps" in sql else {}
+
+
+def plan_faults(store, run_id: str, tables: Iterable[str]) -> Dict[str, List[str]]:
+    """What :func:`plan_violations` says of the plans of one run, by their ``plan_id``, from the
+    checks that read no other table than these ``tables``. A plan in which they find nothing is not
+    there."""
+    read, out = set(tables), {}
+    for what, needed, sql in _plan_checks():
+        if read.issuperset(needed) and all(store.has_table(t) for t in needed):
+            found = store.query(f"SELECT f.plan_id, COUNT(*) AS n FROM ({sql}) f WHERE f.plan_id IN"
+                                f" (SELECT plan_id FROM {PLANS_TABLE} WHERE run_id = :run)"
+                                f" GROUP BY f.plan_id", {"run": run_id, **_rounding(sql)})
+            for plan_id, n in zip(found["plan_id"], found["n"]):
+                out.setdefault(plan_id, []).append(f"{n} {what}")
+    return dict(sorted(out.items()))
 
 
 def violations(store, production: bool = False) -> List[str]:

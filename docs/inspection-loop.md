@@ -273,9 +273,10 @@ row holds the class of one head and the severity of another; when the loop score
 severity is emptied, and P3's severity job writes the name of its own model beside its severities. A
 run plans with one head, one severity model and one configuration: its name is refused to any other.
 A run that stopped on its way is completed by the same call. Until then the contract reports the
-plans that lack their pieces or their defects, but not a run stopped before its last write, which
-leaves the OBT without the severities. Plans made again are to be valued again: the contract reports
-values that are older than their plan.
+plans that lack their pieces or their defects, and those whose pieces do not state the worst
+severities of their defects (left by an earlier call, with other areas), but not a run stopped before
+its last write, which leaves the OBT without the severities. Plans made again are to be valued
+again: the contract reports values that are older than their plan.
 
 No coil of the test is planned in a store: only a registered evaluation reads the test. The plans of
 the pool's coils are made for the images that taught the models, and those of the A/B subset for the

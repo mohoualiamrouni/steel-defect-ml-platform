@@ -83,9 +83,12 @@ def _write(root, defects=DEFECTS, runs=None, vectors=None, models=None, other=OT
     for run, planned in runs.items():
         for coil, cut in planned.items():
             plan, of_plan = _plan(run, coil, cut)
+            of_defects = _known(plan, of_plan, defects, other)
+            holding = {d["piece_idx"] for d in of_defects}
             plans.append(plan)
-            pieces += of_plan
-            known += _known(plan, of_plan, defects, other)
+            pieces += [{**p, "max_severity": 0.5, "sev_lo": 0.4, "sev_hi": 0.6}
+                       if p["piece_idx"] in holding else p for p in of_plan]
+            known += of_defects
     out = SQLiteStore(root)
     for table, its_rows in {
             contract.COILS_TABLE: [

@@ -701,9 +701,10 @@ the run that wrote it (`run_id`, which the seeded OBT leaves empty). Six invaria
   `LABEL_READERS` name the labels table (a test reads the code);
 - **determinism**: `contract.checksums` digests each table without its volatile columns
   (write times, random ids), and two runs with the same seed give the same digests;
-- **plans**: the pieces of a cutting plan tile its coil and add up to its value, every defect of a
-  coil that the decision step planned lies in the piece that its row names, the store says which
-  images taught that step's severity model, and no coil of the test has a plan.
+- **plans**: a coil has at most one plan in a run, the pieces of a cutting plan tile its coil and
+  add up to its value, every defect of a coil that the decision step planned lies in the piece that
+  its row names, a piece states the worst severity of its defects, the store says which images
+  taught that step's severity model, and no coil of the test has a plan.
 
 The stores (Spark and Delta on Databricks, SQLite and Parquet on a laptop and in the CI), the CI's
 fixture, the coil simulator and the inspection loop are described in
