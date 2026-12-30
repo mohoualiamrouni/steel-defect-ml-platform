@@ -633,7 +633,11 @@ does not call the optimiser: `python -m steeldefect_decision` plans the coils of
 ([the decision step](docs/inspection-loop.md#the-decision-step)). For a complaint about a place on a
 coil, `python -m steeldefect_decision.case` writes what the store holds for an 8D report ([the case
 file](docs/inspection-loop.md#the-case-file-of-a-complaint)): facts that can be checked against its
-rows, and no cause. The monitoring has its own section below.
+rows, and no cause. A list of the sold pieces whose defects look most like the complaint's was
+written, measured on NEU-DET and left out. Asked about one of two crops that share at least half of
+their pixels, it had the other among its first five lines 78.8% of the time, averaged over 93 places
+(36.3% under two lights, over seven places). Its rule, set before the run, asked for 80% ([plan and
+result](docs/protocols/look-alikes.md)). The monitoring has its own section below.
 
 ## Serving
 

@@ -14,8 +14,9 @@ pytest.importorskip("xgboost")
 from datamining.cutting.constraints import CuttingConstraints, severity_grades  # noqa: E402
 from datamining.cutting.guillotine_optimizer import n_cuts  # noqa: E402
 from steeldefect_decision import (  # noqa: E402
-    campaign, case, case_facts, evaluation, planning, regret, severity, step, truth,
+    alike, campaign, case, case_facts, evaluation, planning, regret, severity, step, truth,
 )
+from steeldefect_decision.tests.listed import by_hand  # noqa: E402
 from steeldefect_loop import ci_embeddings, loop  # noqa: E402
 from steeldefect_loop import world as world_module  # noqa: E402
 from steeldefect_loop.oracle import Oracle  # noqa: E402
@@ -272,6 +273,17 @@ def test_a_complaint_at_a_defect_finds_its_piece_and_what_taught_the_models(loop
             grade: (len(p), p["n"].count(), pytest.approx((1 - p["grade_chance"]).sum())
                     if p["n"].count() else None)
             for grade, p in of.groupby("grade")}
+
+
+@pytest.mark.parametrize("n", [1, 5, 40])
+def test_the_look_alikes_of_a_defect_are_those_of_the_rows(looped, world, n):
+    """On a run of 1,440 defects, whose vectors are the fixture's."""
+    of_the_test = len({world.coil_of[i] for i in world.ids("test")})
+    for defect_id in looped.rows(DEFECTS)["segmentation_id"].iloc[n::360]:
+        found = alike.look_alikes(looped.store, RUN, defect_id, n)
+        assert found == by_hand(looped.store, RUN, defect_id, n)
+        assert len(found["of_other_coils"]) == n and found["common_of"] > 100
+        assert found["in_no_piece"] == 0 and found["coils_not_planned"] == of_the_test
 
 
 def test_a_case_file_gives_the_chances_that_the_plan_was_made_with(looped):

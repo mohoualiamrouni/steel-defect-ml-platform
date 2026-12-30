@@ -309,3 +309,14 @@ band. **The file names no cause**: the store says what the inspection knew when 
 quality, not why a defect was made. Nor does it say what was delivered; every piece that is not
 scrap is taken as sold. The coils, the customers, the severities and the complaints are simulated,
 and the file says so at its head.
+
+**Nor does it say which other pieces may bear the same mark.** A worn roll marks more than one coil.
+An option that listed the sold pieces whose recorded defects look most like the complaint's, by the
+cosine between the vectors that the store holds, was written, then measured on NEU-DET, which holds
+places seen twice ([the plan and its result](protocols/look-alikes.md)). Of two crops that share at
+least half of their pixels, had one lain on another coil, the list would have shown it among its
+first five lines 78.8% of the time, averaged over 93 places, against 3.5% when the images of a class
+are exchanged at random. The 72 pairs taken under two lights are the nearest to the case of two
+coils: their share, averaged over seven places, is 36.3%. The rule, set before the run, asked for
+80%: the option was left out. `alike.py`, which made the list, is kept as the run read it: the
+measure takes from it how common a likeness is, and no command calls it.

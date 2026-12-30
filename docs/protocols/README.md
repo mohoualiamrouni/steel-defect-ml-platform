@@ -1,9 +1,9 @@
 # Pre-registered protocols
 
 Each protocol here was committed before the run it governs. Notes written after a run go below
-the document's notes mark (`## Notes after the run`, or `## Results` in the two pilots' plans). The
-text above the mark does not change: where a summary records a protocol's SHA-256, it is that
-text's.
+the document's notes mark (`## Notes after the run`, or `## Results` in the plans of the two pilots
+and of the look-alike list). The text above the mark does not change: where a summary records a
+protocol's SHA-256, it is that text's.
 
 The files moved on 26/12/2026, out of the repository root and out of the packages. The
 protocols' own text cites the old paths: this table gives where each file is now.
@@ -19,6 +19,7 @@ protocols' own text cites the old paths: this table gives where each file is now
 | [h8-clustering-dinov2.md](h8-clustering-dinov2.md) (H8) | `defect_clustering/PROTOCOL_H8.md` | `run_clustering_dinov2_neu.py` | `outputs_clustering_dinov2_neu_summary.json` | `outputs_clustering_h8_check.json` |
 | [h9-pilot.md](h9-pilot.md) (the pilot of H9) | written here | `run_regret_pilot_neu.py`; exploratory: `run_regret_pilot_after_neu.py` | `outputs_regret_pilot_neu_summary.json`; exploratory: `outputs_regret_pilot_after_neu_summary.json` | |
 | [h9-cutting-regret.md](h9-cutting-regret.md) (H9) | written here | `run_regret_neu.py` | `outputs_regret_neu_summary.json` | |
+| [look-alikes.md](look-alikes.md) (the look-alike list of a case file; exploratory) | written here | `run_look_alikes_neu.py` | `outputs_look_alikes_neu_summary.json` | |
 | [../simulator.md](../simulator.md) (the simulator's rules) | `steeldefect_simulator/SIMULATOR.md` | `run_simulator_neu.py` | `outputs_simulator_neu_summary.json` | |
 
 P1 and P2 on NEU-DET have no protocol: their runner is `experiments/neu/run_neu_p1p2.py`, their
@@ -29,11 +30,12 @@ summary `results/neu/outputs_neu_p1p2_summary.json`.
 What each run gave, in the words of its protocol or of the README. The README reports each
 hypothesis's reading with its estimate, interval and caveats, the served model's criteria with their
 measures, the simulator's counts, the recommendation alone of H6's pilot (its numbers are in its
-plan's Results), and, of H9's pilot, what it announced for the test and what the size of the gain
-rests on. The runs' tracked summaries, with the latency files for the served model, hold every
-registered result; this table gives no estimate or interval, so that it cannot drift from them. Four
-protocols ask the README to report a secondary analysis that points the other way in the primary's
-paragraph; the fourth column says how that rule applied.
+plan's Results), of H9's pilot, what it announced for the test and what the size of the gain rests
+on, and, of the look-alike list, the number that its rule reads and the same under two lights. The
+runs' tracked summaries, with the latency files for the served model, hold every registered result;
+this table gives no estimate or interval, so that it cannot drift from them. Four protocols ask the
+README to report a secondary analysis that points the other way in the primary's paragraph; the
+fourth column says how that rule applied.
 
 The units and the groups of these readings are those that the simulator's search found. A later
 search found that they are not whole places of steel, and that images of one place lie on both sides
@@ -51,6 +53,7 @@ readings below stay as they were registered.
 | [H8](h8-clustering-dinov2.md) | morphology fused with DINOv2, unit-weighted NMI of k-means | inconclusive: the interval holds 0 and 0.03 | none, by the protocol's rule: no interval excludes 0 on the side opposite the estimate | [Results](../../README.md#results-on-public-real-data-neu-det) |
 | [The pilot of H9](h9-pilot.md) | what the loop's labels are worth to a cutting plan, on the pool alone | both of its checks passed: H9 can be registered | no such rule; two readings have the other sign, the gain on a coil with a scrap band and the gain when the severity model is left wrong: the README gives both in H9's bullet | [Results](../../README.md#results-on-public-real-data-neu-det), with H9 |
 | [H9](h9-cutting-regret.md) | what the loop's labels are worth to a cutting plan, on the test, under the coil simulator | holds; both sizes fall inside the pilot's intervals; a gain is shown at each of the three other costs after Holm's adjustment; the severity intervals pass the design's criterion | the gain had every coil a scrap band, at the declared setting and at four others: in the primary's bullet, with the intervals | [Results](../../README.md#results-on-public-real-data-neu-det) |
+| [The look-alike list](look-alikes.md) | whether a list of the sold pieces that look most like a complaint's, written for the case file, finds a place again, seen in two crops that share at least half of their pixels, had one of them lain on another coil (exploratory) | the plan's rule is not met: the list is left out of the case file | no such rule; the README gives the share under two lights beside the first number, as the plan asks | [Data contract](../../README.md#data-contract), with the case file |
 | [The simulator's rules](../simulator.md) | the near-duplicates among NEU-DET's images | most images are crops of a region that other images share; the search missed most of the pairs ([../neu-photographs.md](../neu-photographs.md)) | no such rule | [Results](../../README.md#results-on-public-real-data-neu-det) |
 
 ## How the move is checked
@@ -91,10 +94,11 @@ move and whether it had its notes mark.
 python experiments/neu/run_loop_h6_neu.py --check   # the inputs' checks only
 ```
 
-Eight runners have a `--check` mode: those of H5-G, the two pilots, H6, H7, H8, H9 and the served model. Five
-stop after the inputs' checks. The one of H9's pilot also fits the heads of H6's pilot again, on the pool.
-H5-G's also computes H5 again, which scores H5's test images (72 of them are in the simulator's test), and
-H8's computes H2 again on all 1,800 images: the README lists both among the reads of the test images.
+Nine of these runners have a `--check` mode: those of H5-G, the two pilots, H6, H7, H8, H9, the
+served model and the look-alike list. Six stop after the inputs' checks. The one of H9's pilot also
+fits the heads of H6's pilot again, on the pool. H5-G's also computes H5 again, which scores H5's
+test images (72 of them are in the simulator's test), and H8's computes H2 again on all 1,800
+images: the README lists both among the reads of the test images.
 
 The calibration and latency records under `results/neu/` are frozen: `tests/test_provenance.py`
 fails if their bytes change. To check one again, write the new record elsewhere and compare:
