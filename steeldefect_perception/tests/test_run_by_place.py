@@ -256,6 +256,9 @@ def test_what_the_run_reads_and_executes_is_registered():
 
 # -- the pages, after the run ----------------------------------------------------------------------
 
+RESULTS = "docs/results-neu.md"
+
+
 @pytest.fixture(scope="module")
 def summary():
     with open(registered_run.path_of(runner.SUMMARY_FILE), encoding="utf-8") as fh:
@@ -263,7 +266,7 @@ def summary():
 
 
 def text(name):
-    """A page on one line, its minus signs as in the README."""
+    """A page on one line, its minus signs in ASCII."""
     with open(registered_run.path_of(name), encoding="utf-8") as fh:
         return " ".join(fh.read().split()).replace("\u2212", "-")
 
@@ -283,7 +286,7 @@ def the_two_readings(of):
 def test_the_pages_give_the_numbers_of_the_summary(summary):
     assert summary["protocol"]["sha256"] == runner.PLAN.protocol_sha256()
     assert summary["published_numbers_given_back"] is True
-    readme, found = text("README.md"), summary["readings"]
+    page, found = text(RESULTS), summary["readings"]
     results = text(runner.PLAN.protocol).split("## Results")[1]
     shown = {}
     for key, of in found.items():
@@ -292,14 +295,14 @@ def test_the_pages_give_the_numbers_of_the_summary(summary):
         rows = re.findall(re.escape(f"| {name} | {n} | {num(place['estimate'])} | ")
                           + r"[^|]+ \| ([^|]+) \| [\d.]+ \| ([^|]+) \| ([^|]+) \|", results)
         assert rows == [(span(place), num(left["estimate"]), span(left))], (key, rows)
-        assert span(place) in readme, key
-        assert f"{num(left['estimate'])} ({span(left)})" in readme, key
-        assert str(left["images_kept"]["least"]) in readme, key
+        assert span(place) in page, key
+        assert f"{num(left['estimate'])} ({span(left)})" in page, key
+        assert str(left["images_kept"]["least"]) in page, key
         for side, worth in of["worth_of_a_seen_place"].items():
             assert f"| {num(worth['estimate'])} | {span(worth)} |" in results, (key, side)
         shown[key] = [r["ci_low"] > 0 for r in (place, left)]
-    # where an interval of H6 holds 0, the README says that the gain is not shown there
-    bullets = {key: re.search(re.escape(opening) + r".*?(?= - )", readme).group() for key, opening in
+    # where an interval of H6 holds 0, the page says that the gain is not shown there
+    bullets = {key: re.search(re.escape(opening) + r".*?(?= - )", page).group() for key, opening in
                (("h6_17", "**H6 holds.**"), ("others", "The gain shrinks as labels accumulate"))}
     assert ("the gain is not shown" in bullets["h6_17"]) is not all(shown["h6_17"])
     assert ("the gain is not shown" in bullets["others"]) is not all(
@@ -337,12 +340,13 @@ def test_the_places_left_by_class_come_from_several_sets(images, published, summ
 
 
 def test_every_page_gives_the_widths_and_the_two_readings(published, summary):
-    """The published intervals and how much wider those by place are; then, where the README and
-    the notes of H5-G and H6 say it, the interval by place, and the images left with their gain."""
+    """The published intervals and how much wider those by place are; then, where the page of the
+    results and the notes of H5-G and H6 say it, the interval by place, and the images left with
+    their gain."""
     found, h6_run = summary["readings"], published["h6"]["results"]
     was = {"h5g": published["h5g"]["primary"], "h6_17": h6_run["primary"],
            **{f"h6_{r['budget']}": r for r in h6_run["secondary_budgets"]}}
-    readme, results = text("README.md"), text(runner.PLAN.protocol).split("## Results")[1]
+    page, results = text(RESULTS), text(runner.PLAN.protocol).split("## Results")[1]
     wide = {key: "{:.2f}".format((of["by_place"]["ci_high"] - of["by_place"]["ci_low"])
                                  / (was[key]["ci_high"] - was[key]["ci_low"]))
             for key, of in found.items()}
@@ -350,14 +354,14 @@ def test_every_page_gives_the_widths_and_the_two_readings(published, summary):
         assert f"| {span(was[key])} | {span(of['by_place'])} | {wide[key]} |" in results, key
     said = ("H5-G's is {} times as wide as the registered one, and H6's {}, {}, {} and {} times at "
             "17, 28, 39 and 50 labels").format(*wide.values())
-    assert said in readme and said in text("docs/neu-photographs.md")
+    assert said in page and said in text("docs/neu-photographs.md")
     for key, row, bullet, note in (
             ("h5g", "| H5-G: ", "- **H5-G does not hold.**", "h5g-perception-by-group.md"),
             ("h6_17", "| H6: ", "- **H6 holds.**", "h6-inspection-loop.md")):
         place, left = the_two_readings(found[key])
-        line = readme.split(row)[1].split("](docs/protocols/")[0]
+        line = page.split(row)[1].split("](protocols/")[0]
         assert f"; by place, exploratory: {span(place)} |" in line, key
-        for where in (readme.split(bullet)[1].split(" - ")[0],
+        for where in (page.split(bullet)[1].split(" - ")[0],
                       text(f"docs/protocols/{note}").split("by place (added on")[1]):
             assert f" runs from {span(place)}. On the test images whose place " in where, key
             assert f", at least {left['images_kept']['least']} for each " in where, key
@@ -367,7 +371,7 @@ def test_every_page_gives_the_widths_and_the_two_readings(published, summary):
             "left, at least {}, {} and {} for each seed, the gains are {}, {} and {}.").format(
         *(span(place) for place, _ in others),
         *(left["images_kept"]["least"] for _, left in others),
-        *(f"{num(left['estimate'])} ({span(left)})" for _, left in others)) in readme
+        *(f"{num(left['estimate'])} ({span(left)})" for _, left in others)) in page
 
 
 def test_the_pages_say_which_intervals_hold_0(summary):
@@ -386,7 +390,7 @@ def test_the_pages_say_which_intervals_hold_0(summary):
     assert (f"| no reading changes; by place, H6's {everywhere} and H5-G's holds 0; on the places "
             f"that no label shows, H6's {but_at_50}, and H5-G's holds 0 |"
             ) in text("docs/protocols/README.md")
-    of_h5g = text("README.md").split("- **H5-G does not hold.**")[1].split(" - ")[0]
+    of_h5g = text(RESULTS).split("- **H5-G does not hold.**")[1].split(" - ")[0]
     assert f"({span(the_two_readings(found['h5g'])[1])}). Both intervals hold 0." in of_h5g
     worth = {(key, side): of for key, v in found.items()
              for side, of in v["worth_of_a_seen_place"].items() if side != "first_less_second"}
@@ -414,5 +418,5 @@ def test_the_bounds_that_the_noise_of_the_draws_could_move(summary):
     said = ("the bounds at 39 and 50 labels, {} and {}, are nearer to 0 than the noise of the "
             "2,000 draws, about 0.0008 by the width of these intervals").format(
         *(low for low, _ in near.values()))
-    for page in ("README.md", runner.PLAN.protocol):
+    for page in (RESULTS, runner.PLAN.protocol):
         assert said in text(page).replace("The bounds", "the bounds"), page

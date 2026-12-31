@@ -109,5 +109,5 @@ numbers, not the served path's. Nothing here is a line-rate claim.
   normalisation appended, and the whole converted to ONNX. The model folder carries the licence
   and a notice of these changes.
 - **Head.** It is fitted on NEU-DET's labels, which have no published licence, and it is not
-  redistributed (see the README).
+  redistributed (see [results-neu.md](results-neu.md#the-dataset)).
 - **Code.** MIT.

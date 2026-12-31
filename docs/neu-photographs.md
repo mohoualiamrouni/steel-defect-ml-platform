@@ -214,7 +214,8 @@ python experiments/neu/run_neu_photographs.py --check      # eight minutes on a 
 python experiments/neu/draw_neu_photographs.py             # the figure, from the lists
 ```
 
-The images are not in this repository; [results-neu.md](results-neu.md#reproducing-the-numbers) says
+The images are not in this repository;
+[results-neu.md](results-neu.md#the-images-where-to-get-them-and-where-to-put-them) says
 which archive to download and where to put its images. The lists were made with the versions of
 `requirements-lock.txt`. The rules are in `steeldefect_perception/photographs.py`, the search in
 `steeldefect_perception/strips.py`, the counts in

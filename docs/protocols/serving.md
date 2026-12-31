@@ -209,3 +209,5 @@ redistributed) and the rebuilt run.
   run_serving_neu.py`). That rebuild writes its summary at the root, where it stays when a later
   commit is checked out: delete it there. `--check`, the inputs' checks only, still runs on the
   moved runner. The latency records are frozen: to time again, give `--output` another file.
+- **Where this is reported (added on 30 December 2026).** The README became a short page. What it
+  said of the served model moved, with its words and its numbers, to [serving.md](../serving.md).

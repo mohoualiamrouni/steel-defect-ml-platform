@@ -15,7 +15,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45    # 24.6 minutes on 30 December 2026: 30 was near
     steps:
       # The whole history: tests/test_provenance.py reads the commit that moved the NEU runs'
       # files (docs/provenance/moves.json) and the commit before it.
@@ -64,7 +64,7 @@ jobs:
   # fails and this job passes, the cause is a new upstream release and not the commit.
   locked:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7      # the whole history, as in `test`
         with:

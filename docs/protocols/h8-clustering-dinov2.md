@@ -480,3 +480,7 @@ this heading (`f808c874…`), and a test compares it.
   bootstrap draws, are 409 places: with the places as units, both the estimates and the intervals
   would differ. No reading above changes, and none is tested again:
   [neu-photographs.md](../neu-photographs.md) says what was found.
+- **Where this is reported (added on 30 December 2026).** The README became a short page, which
+  keeps the estimate and the interval, rounded, and the reading. What this protocol asks of the
+  README moved, with its words and its numbers, to
+  [results-neu.md](../results-neu.md#h8-morphology-fused-with-dinov2).

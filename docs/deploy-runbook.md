@@ -4,7 +4,7 @@ Goal: deploy `databricks.yml` on a real workspace and capture **three screenshot
 (synthetic data: this shows that the **architecture** runs, not production numbers).
 
 > **No workspace handy?** `python -m steeldefect_platform.demo_industrialization`
-> runs the *operational* guarantees locally in ~70 s (no cluster, no GPU):
+> runs the *operational* guarantees locally, in 1 to 3 minutes on a laptop (no cluster, no GPU):
 > the real data-quality gate (it raises loudly on a dirty batch), drift
 > MMD/ADWIN power with confidence intervals, and a real MLflow alias
 > promote→rollback round-trip. It prints a metrics table and writes

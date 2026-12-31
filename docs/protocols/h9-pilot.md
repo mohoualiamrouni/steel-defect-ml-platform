@@ -532,3 +532,8 @@ made for an image of the test, and no prediction on it was read.
 groups had missed 2,529 of 3,680 pairs. The pool's 589 units are 344 places, and at least 118 to 125
 of the 278 images of each pseudo-test show steel that an image of its pseudo-pool shows. No reading
 above changes: [neu-photographs.md](../neu-photographs.md) says what was found.
+
+**Where the README's text is (added on 30 December 2026).** The README became a short page. The list
+of the reads of the test images is in [results-neu.md](../results-neu.md#reads-of-the-test-images),
+and what this pilot announced for the test is there too, [with
+H9](../results-neu.md#h9-what-the-loops-labels-are-worth-to-a-cutting-plan).

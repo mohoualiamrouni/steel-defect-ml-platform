@@ -21,6 +21,7 @@ tn-report/
 # docs/ holds private local material (internship, references) beside the public documents:
 # everything in it is ignored except the public files and folders listed here.
 docs/*
+!docs/data-contract.md
 !docs/deploy-runbook.md
 !docs/inspection-loop.md
 !docs/model-card.md
@@ -29,9 +30,11 @@ docs/*
 !docs/monitoring.md
 !docs/protocols/
 !docs/provenance/
+!docs/quickstart.md
 !docs/results-neu.md
 !docs/serving.md
 !docs/simulator.md
+!docs/status.md
 !docs/strip-sets.md
 figures/
 

@@ -177,3 +177,10 @@ worth nothing to them. In H5-G, it is not shown that a seen place is worth more 
 embeddings.
 
 No reading of H5-G or of H6 changes.
+
+**Where this is reported (added on 30 December 2026).** The README became a short page. What this
+plan asks of it moved, with its words and its numbers, to [results-neu.md](../results-neu.md): the
+intervals by place beside the registered ones, with
+[H5-G](../results-neu.md#h5-g-the-same-on-a-split-by-near-duplicate-group) and
+[H6](../results-neu.md#h6-typiclust-against-uniform-draws-in-the-loop), and the [list of the reads
+of these images](../results-neu.md#reads-of-the-test-images).

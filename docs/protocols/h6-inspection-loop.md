@@ -304,3 +304,9 @@ above this heading (`42dca30e…`), and a test compares it.
   units, the interval of the primary difference runs from +0.0672 to +0.1334. On the test images
   whose place neither strategy's labels show, at least 259 for each seed, the difference is +0.0938
   (+0.0617 to +0.1362). That page gives the three other budgets. No reading above changes.
+- **Where this is reported (added on 30 December 2026).** The README became a short page, which
+  keeps the estimate and the interval, rounded, and the reading. What this protocol asks of the
+  README moved, with its words and its numbers, to
+  [results-neu.md](../results-neu.md#h6-typiclust-against-uniform-draws-in-the-loop): the estimate,
+  its interval, the secondary analyses, and the [list of the reads of these
+  images](../results-neu.md#reads-of-the-test-images).
